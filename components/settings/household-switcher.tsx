@@ -4,7 +4,7 @@ import { Check, Home } from "lucide-react";
 import { switchHouseholdAction } from "@/app/(app)/ayarlar/actions";
 import { roleLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 export interface HouseholdOption {
   id: string;
@@ -31,7 +31,8 @@ export function HouseholdSwitcher({ households, currentId }: { households: House
               run(() => switchHouseholdAction(h.id), { success: `Etkin hane: ${h.name}` });
             }}
             className={cn(
-              "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted disabled:opacity-60",
+              // Kapsayıcı overflow-hidden: odak çerçevesi içeride çizilir.
+              "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 disabled:opacity-60",
               i > 0 && "border-t",
             )}
           >

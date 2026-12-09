@@ -20,7 +20,7 @@ import { useOfflineStore, useSyncMeta, useTourData } from "@/lib/offline/hooks";
 import { quantityStep } from "@/lib/offline/view";
 import { checklistProgress, outageChecklist } from "@/lib/outage/checklist";
 import { eatFirst, offlineLotsToInputs, powerbankBudget } from "@/lib/outage/plan";
-import { endOutage, getActiveOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
+import { endOutage, getActiveOutage, resumeOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
 import { OUTAGE_TYPE_LABEL, OUTAGE_TYPES, type OutageKit, type OutageType, toEngineOutages } from "@/lib/outage/types";
 import { useCachedFamilyCard, useDeviceToday, useOutageKit } from "./emergency-store";
 import { AutonomySummary, ChecklistView, EatFirstView, RationView } from "./sections";
@@ -214,7 +214,22 @@ export function OutageApp({
               variant="outline"
               className="h-12"
               onClick={() => {
-                if (window.confirm("Kesinti bitti mi? İşaretler bu cihazdan kaldırılacak.")) void endOutage(getOfflineDb(), householdId);
+                // Onay yerine geri alma: yanlışlıkla dokunulursa işaretler ve türlerle birlikte geri gelir.
+                endOutage(getOfflineDb(), householdId)
+                  .then(() =>
+                    toast.success("Kesinti bitti olarak kaydedildi.", {
+                      description: "İşaretler bu cihazdan kaldırıldı.",
+                      duration: 8000,
+                      action: {
+                        label: "Geri al",
+                        onClick: () =>
+                          void resumeOutage(getOfflineDb(), householdId).catch((e: unknown) =>
+                            toast.error(e instanceof Error ? e.message : "Geri alınamadı."),
+                          ),
+                      },
+                    }),
+                  )
+                  .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Kaydedilemedi."));
               }}
             >
               Kesinti bitti
@@ -285,7 +300,7 @@ export function OutageApp({
               <li key={`${n.label}-${n.number}`} className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
                 <span className="min-w-0">{n.label}</span>
                 {href ? (
-                  <a href={href} className="shrink-0 rounded-lg border px-3 py-2 font-semibold tabular-nums">
+                  <a href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
                     {n.number}
                   </a>
                 ) : (
@@ -297,7 +312,7 @@ export function OutageApp({
           {card.outOfAreaName && card.outOfAreaPhone ? (
             <li className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
               <span className="min-w-0">Bölge dışı: {card.outOfAreaName}</span>
-              <a href={telHref(card.outOfAreaPhone) ?? undefined} className="shrink-0 rounded-lg border px-3 py-2 font-semibold tabular-nums">
+              <a href={telHref(card.outOfAreaPhone) ?? undefined} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
                 {card.outOfAreaPhone}
               </a>
             </li>

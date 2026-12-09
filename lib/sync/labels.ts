@@ -41,3 +41,14 @@ export function conflictFieldsText(fields: readonly string[]): string {
 export function conflictMessage(title: string, fields: readonly string[]): string {
   return `${title}: ${conflictFieldsText(fields)} başka biri tarafından da değiştirilmişti; sizin girdiğiniz değer kaydedildi.`;
 }
+
+/** İlk harfi Türkçe kurallarla büyütür ("işaret" → "İşaret"). */
+export function capitalizeTr(text: string): string {
+  return text ? text.charAt(0).toLocaleUpperCase("tr-TR") + text.slice(1) : text;
+}
+
+/** Başlıksız çakışma açıklaması (senkron günlüğü için): "Miktar ve tarih başka biri tarafından da değiştirilmişti; …" */
+export function conflictDetail(fields: readonly string[]): string {
+  const text = conflictFieldsText(fields) || "kayıt";
+  return `${capitalizeTr(text)} başka biri tarafından da değiştirilmişti; sizin girdiğiniz değer kaydedildi.`;
+}

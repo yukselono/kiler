@@ -12,20 +12,18 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { getOfflineDb } from "@/lib/offline/db";
 import { onSyncEvent, startAutoSync, type SyncEvent, syncNow } from "@/lib/offline/sync";
-import { lotTitle } from "@/lib/offline/view";
+import { describeTarget } from "@/lib/offline/sync-log";
+import type { SyncMutation } from "@/lib/sync/protocol";
 import { conflictMessage } from "@/lib/sync/labels";
 
 let toastOwners = 0;
 let stopToasts: (() => void) | null = null;
 
-async function lotName(lotId: string | null): Promise<string> {
-  if (!lotId) return "Ürün";
-  const db = getOfflineDb();
-  const lot = await db.lots.get(lotId);
-  if (!lot) return "Bir lot";
-  const [item, product] = await Promise.all([db.catalog.get(lot.catalogItemId), lot.productId ? db.products.get(lot.productId) : undefined]);
-  return lotTitle(item ?? null, product ?? null);
+/** Reddedilen "oluştur" kaydının yerel kopyası silinmiş olabilir; ad o zaman mutasyondan bulunur. */
+function lotName(lotId: string | null, mutation?: SyncMutation): Promise<string> {
+  return describeTarget(getOfflineDb(), lotId, mutation);
 }
+
 
 async function showEvent(e: SyncEvent) {
   if (e.type === "conflicts") {
@@ -35,7 +33,7 @@ async function showEvent(e: SyncEvent) {
     if (e.items.length > 5) toast.warning(`${e.items.length - 5} lotta daha çakışma vardı; sizin değerleriniz kaydedildi.`);
   } else if (e.type === "rejected") {
     for (const r of e.items.slice(0, 5)) {
-      toast.error(`${await lotName(r.lotId)}: ${r.error}`, { duration: 10_000 });
+      toast.error(`${await lotName(r.lotId, r.mutation)}: ${r.error}`, { duration: 10_000 });
     }
     if (e.items.length > 5) toast.error(`${e.items.length - 5} değişiklik daha kaydedilemedi.`);
   } else if (e.type === "reset") {

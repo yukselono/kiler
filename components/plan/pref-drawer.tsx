@@ -6,10 +6,10 @@
  */
 import { Settings2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { saveCatalogPrefAction } from "@/app/(app)/plan/pref-actions";
 import { ChoiceChips, Field, NativeSelect, TextInput } from "@/components/app/form";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { Priority } from "@/lib/engine/types";
@@ -50,7 +50,7 @@ export function PrefButton({ data }: { data: PrefDrawerData }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" className="h-10 px-2" onClick={() => setOpen(true)} data-testid="pref-open">
+      <Button variant="ghost" className="h-11 px-2" onClick={() => setOpen(true)} data-testid="pref-open">
         <Settings2 /> Tercihler
       </Button>
       {open ? <PrefDrawer data={data} open={open} onOpenChange={setOpen} /> : null}
@@ -63,7 +63,7 @@ function PrefDrawer({ data, open, onOpenChange }: { data: PrefDrawerData; open: 
   const [store, setStore] = useState(data.preferredSource ?? DEFAULT);
   const [priority, setPriority] = useState<Priority | typeof DEFAULT>(data.priority ?? DEFAULT);
   const [intervalText, setIntervalText] = useState(data.checkIntervalDays ? String(data.checkIntervalDays) : "");
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const ids = { product: `pref-product-${data.catalogItemId}`, store: `pref-store-${data.catalogItemId}`, interval: `pref-interval-${data.catalogItemId}` };
 
   const selected = data.products.find((p) => p.id === productId);
@@ -81,27 +81,24 @@ function PrefDrawer({ data, open, onOpenChange }: { data: PrefDrawerData; open: 
 
   function save() {
     if (intervalError) return;
-    startTransition(async () => {
-      const res = await saveCatalogPrefAction({
-        catalogItemId: data.catalogItemId,
-        preferredProductId: productId || null,
-        preferredSource: store || null,
-        priority: priority || null,
-        checkIntervalDays: intervalValue,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      if (res.data.warning) toast.warning(res.data.warning);
-      else
-        toast.success(
-          res.data.checksUpdated
-            ? `Tercihler kaydedildi; ${res.data.checksUpdated} kontrol görevinin tarihi güncellendi.`
+    // `{ warning }` dönerse (kaydedildi ama öneriler hesaplanamadı) ortak yardımcı uyarı gösterir.
+    void run(
+      () =>
+        saveCatalogPrefAction({
+          catalogItemId: data.catalogItemId,
+          preferredProductId: productId || null,
+          preferredSource: store || null,
+          priority: priority || null,
+          checkIntervalDays: intervalValue,
+        }),
+      {
+        success: (d) =>
+          d.checksUpdated
+            ? `Tercihler kaydedildi; ${d.checksUpdated} kontrol görevinin tarihi güncellendi.`
             : "Tercihler kaydedildi; öneriler yeniden hesaplandı.",
-        );
-      onOpenChange(false);
-    });
+        onSuccess: () => onOpenChange(false),
+      },
+    );
   }
 
   return (

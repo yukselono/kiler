@@ -4,7 +4,14 @@ import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
-const Toaster = ({ ...props }: ToasterProps) => {
+/**
+ * Bildirim düğmeleri görünüşte küçük kalır; dokunma alanı görünmez katmanla ~44px'e çıkar. Sonner kendi
+ * stilinde odak çerçevesini kapattığı için (katmansız CSS katmanlı yardımcıları ezer) odak çerçevesi `!` ile zorlanır.
+ */
+const hitArea =
+  "after:absolute after:-inset-3 focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-ring!"
+
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
   return (
@@ -36,9 +43,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      // Türkçe ekran okuyucu etiketleri (varsayılanları İngilizce: "Notifications", "Close toast").
+      containerAriaLabel="Bildirimler"
       toastOptions={{
+        closeButtonAriaLabel: "Bildirimi kapat",
+        ...toastOptions,
         classNames: {
           toast: "cn-toast",
+          closeButton: hitArea,
+          actionButton: `relative ${hitArea}`,
+          cancelButton: `relative ${hitArea}`,
+          ...toastOptions?.classNames,
         },
       }}
       {...props}

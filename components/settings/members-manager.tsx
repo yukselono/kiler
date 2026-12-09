@@ -15,10 +15,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { roleLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { ROLE_DESCRIPTION, type RoleKey } from "./roles";
 import { SectionTitle } from "./settings-header";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 type Role = RoleKey;
 

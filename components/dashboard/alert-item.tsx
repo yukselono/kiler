@@ -6,11 +6,12 @@
  */
 import { BellOff, Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { acknowledgeAlertAction, snoozeAlertAction } from "@/app/(app)/pano/actions";
+import { useId, useState } from "react";
+import { acknowledgeAlertAction, type AlertPreviousState, restoreAlertAction, snoozeAlertAction } from "@/app/(app)/pano/actions";
+import { useAction } from "@/components/app/use-action";
 import { SEVERITY_ICON } from "@/components/dashboard/severity-icon";
 import { Button } from "@/components/ui/button";
+import type { ActionResult } from "@/lib/actions/result";
 import { formatDateTr } from "@/lib/dates";
 import { severityLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
@@ -56,18 +57,15 @@ export function SeverityTag({ severity }: { severity: Severity }) {
 }
 
 export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean }) {
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const snoozeId = useId();
-  function act(fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) {
-    startTransition(async () => {
-      const res = await fn();
-      if (!res.ok) {
-        toast.error(res.error ?? "İşlem başarısız.");
-        return;
-      }
-      setSnoozeOpen(false);
-      toast.success(ok);
+  /** Kapatma ve erteleme geri alınabilir: uyarı önceki durumuna döner. */
+  function act(fn: () => Promise<ActionResult<AlertPreviousState | null>>, ok: string) {
+    void run(fn, {
+      success: ok,
+      onSuccess: () => setSnoozeOpen(false),
+      undo: (prev) => (prev ? { action: () => restoreAlertAction(a.id, prev), success: "Geri alındı; uyarı yeniden açık." } : undefined),
     });
   }
   return (
@@ -84,7 +82,7 @@ export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean
       ) : null}
       <div className="mt-2 flex flex-wrap gap-1">
         {a.href ? (
-          <Button asChild variant="ghost" className="h-10 px-2">
+          <Button asChild variant="ghost" className="h-11 px-2">
             <Link href={a.href}>
               {a.hrefLabel ?? "Aç"} <ChevronRight />
             </Link>
@@ -92,12 +90,12 @@ export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean
         ) : null}
         {writable ? (
           <>
-            <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={() => act(() => acknowledgeAlertAction(a.id), "Tamam, kapatıldı.")}>
+            <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => act(() => acknowledgeAlertAction(a.id), "Tamam, kapatıldı.")}>
               <Check /> Gördüm
             </Button>
             <Button
               variant="ghost"
-              className="h-10 px-2"
+              className="h-11 px-2"
               disabled={pending}
               aria-expanded={snoozeOpen}
               aria-controls={snoozeId}

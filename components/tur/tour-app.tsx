@@ -30,6 +30,7 @@ import { LabelScanDrawer } from "./label-scan";
 import { LocationPicker } from "./location-picker";
 import { LocationView } from "./location-view";
 import { useSyncToasts } from "./sync-agent";
+import { SyncLogButton } from "./sync-log";
 import { SyncStatusPill } from "./sync-status";
 import { TourSummaryView } from "./tour-summary";
 import { useTourActions } from "./use-tour-actions";
@@ -194,7 +195,10 @@ export function TourApp({
           <h1 className="text-2xl font-semibold tracking-tight">{view === "summary" ? "Tur özeti" : "Tur modu"}</h1>
           <p className="truncate text-sm text-muted-foreground">{householdName}</p>
         </div>
-        <SyncStatusPill householdId={householdId} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <SyncLogButton />
+          <SyncStatusPill householdId={householdId} />
+        </div>
       </header>
 
       {!canEdit ? (

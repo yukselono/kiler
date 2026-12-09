@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { applyConsumption, consumeCandidates, consumePatch, fefoSort, planConsumption, undoConsumption, undoPatch } from "@/lib/offline/consume";
 import { type OfflineLot, prepareOfflineStore } from "@/lib/offline/db";
 import type { QueueContext } from "@/lib/offline/queue";
-import { endOutage, getActiveOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
+import { endOutage, getActiveOutage, resumeOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
 import { newOfflineDb } from "./helpers";
 
 const HH = "11111111-1111-4111-8111-111111111111";
@@ -145,6 +145,22 @@ describe("kesinti oturumu (yalnızca cihazda)", () => {
 
     await endOutage(db, HH);
     expect(await getActiveOutage(db, HH)).toBeNull();
+    db.close();
+  });
+
+  it("bitirilen oturum geri alınınca işaretler ve türlerle sürer", async () => {
+    const db = newOfflineDb();
+    await prepareOfflineStore(db, HH, USER);
+    expect(await resumeOutage(db, HH)).toBeNull(); // oturum yok
+    await startOutage(db, HH, ["elektrik", "su"], new Date("2026-12-09T08:00:00Z"));
+    await toggleOutageItem(db, HH, "elektrik-buzdolabi", true);
+    expect(await resumeOutage(db, HH)).toBeNull(); // zaten sürüyor
+
+    await endOutage(db, HH);
+    expect(await resumeOutage(db, "baska-hane")).toBeNull();
+    const resumed = await resumeOutage(db, HH);
+    expect(resumed).toMatchObject({ endedAt: null, types: ["elektrik", "su"], done: ["elektrik-buzdolabi"], startedAt: "2026-12-09T08:00:00.000Z" });
+    expect(await getActiveOutage(db, HH)).toEqual(resumed);
     db.close();
   });
 

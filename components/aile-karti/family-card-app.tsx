@@ -10,7 +10,7 @@ import { saveFamilyCardAction, setQuakeCheckAction } from "@/app/(app)/aile-kart
 import { useOnline } from "@/components/app/offline-banner";
 import { Field, StickyActions, TextArea, TextInput } from "@/components/app/form";
 import { useCachedFamilyCard } from "@/components/kesinti/emergency-store";
-import { useAction } from "@/components/settings/use-action";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import {
   CONTACTS_MAX,
@@ -127,7 +127,7 @@ export function FamilyCardApp({
               <li key={`${n.number}-${i}`} className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
                 <span className="min-w-0">{n.label}</span>
                 {href ? (
-                  <a href={href} className="shrink-0 rounded-lg border px-3 py-2 font-semibold tabular-nums">
+                  <a href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
                     {n.number}
                   </a>
                 ) : (
@@ -182,7 +182,7 @@ function PhoneRow({ label, name, phone }: { label: string; name: string | null; 
       </div>
       {phone ? (
         href ? (
-          <a href={href} className="shrink-0 rounded-lg border px-3 py-2 font-semibold tabular-nums">
+          <a href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
             {phone}
           </a>
         ) : (

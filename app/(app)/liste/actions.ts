@@ -6,7 +6,7 @@ import { z } from "zod";
 import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { db } from "@/lib/db/client";
-import { listItem } from "@/lib/db/schema";
+import { type ListItem, listItem } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { rememberStore } from "@/lib/services/catalog-prefs";
 import { addToList } from "@/lib/services/list";
@@ -64,11 +64,29 @@ export async function updateListItemAction(id: string, patch: z.input<typeof ite
   });
 }
 
-export async function deleteListItemAction(id: string): Promise<ActionResult<undefined>> {
+/** Silinen kalemi geri eklemek için gereken alanlar ("Geri al"). */
+export type DeletedListItem = Pick<ListItem, "catalogItemId" | "planId" | "title" | "quantity" | "unit" | "store" | "link" | "note">;
+
+/** Kalemi siler; geri alma için silinen kalemin alanlarını döndürür (`restoreListItemAction`). */
+export async function deleteListItemAction(id: string): Promise<ActionResult<DeletedListItem>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await owned(ctx.householdId, id);
+    const row = await owned(ctx.householdId, id);
     await db.delete(listItem).where(eq(listItem.id, id));
+    refresh();
+    const { catalogItemId, planId, title, quantity, unit, store, link, note } = row;
+    return { catalogItemId, planId, title, quantity, unit, store, link, note };
+  });
+}
+
+/**
+ * Silinen kalemi geri ekler. Girdi `addToList` ile doğrulanır (plan bu haneye ait olmalı, başka hanenin kalemi
+ * eklenmez); aynı kalem bu arada listeye yeniden eklendiyse miktarı büyük olan kalır.
+ */
+export async function restoreListItemAction(item: DeletedListItem): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    await addToList(db, ctx.householdId, ctx.user.id, [item]);
     refresh();
     return undefined;
   });

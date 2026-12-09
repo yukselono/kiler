@@ -355,7 +355,7 @@ function PreviewView({
 
       {plan.ignored.length ? (
         <details className="rounded-xl border bg-card p-4">
-          <summary className="min-h-8 cursor-pointer text-sm font-medium">Alınmayan {plan.ignored.length} satır (başlık, açıklama, toplam)</summary>
+          <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Alınmayan {plan.ignored.length} satır (başlık, açıklama, toplam)</summary>
           <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
             {plan.ignored.map((g) => (
               <li key={`${g.sheet}-${g.rowNumber}`}>
@@ -371,7 +371,7 @@ function PreviewView({
 
       {plan.orders.length ? (
         <details className="rounded-xl border bg-card p-4">
-          <summary className="min-h-8 cursor-pointer text-sm font-medium">Siparişler ({plan.orders.length})</summary>
+          <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Siparişler ({plan.orders.length})</summary>
           <ul className="mt-2 space-y-2 text-sm">
             {plan.orders.map((o) => (
               <li key={o.key} className="rounded-lg border p-2">
@@ -407,7 +407,7 @@ function SheetLotsView({ lots }: { lots: PlannedLot[] }) {
   const skipped = lots.filter((l) => l.action === "skip").length;
   return (
     <details className="rounded-xl border bg-card p-4" open={skipped > 0} data-testid="import-sheet-lots">
-      <summary className="min-h-8 cursor-pointer text-sm font-medium">
+      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
         Lotlar ({lots.length - skipped}
         {skipped ? `, ${skipped} atlanacak` : ""})
       </summary>
@@ -585,7 +585,7 @@ function ReportView({ report, planId, onReset }: { report: ImportReport; planId:
 
       {warnings.length || infos.length ? (
         <details className="rounded-xl border bg-card p-4" open={warnings.length > 0 && warnings.length <= 10}>
-          <summary className="min-h-8 cursor-pointer text-sm font-medium">
+          <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
             Notlar ({warnings.length} uyarı, {infos.length} bilgi)
           </summary>
           <ul className="mt-2 space-y-1 text-sm">

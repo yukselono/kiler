@@ -20,6 +20,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { InstallCard } from "@/components/app/install-card";
 import { PageHeader } from "@/components/app/page-header";
 import { HouseholdSwitcher } from "@/components/settings/household-switcher";
 import { SectionTitle } from "@/components/settings/settings-header";
@@ -70,7 +71,7 @@ function MenuGroup({ title, items }: { title: string; items: MenuItem[] }) {
       <ul className="overflow-hidden rounded-2xl border bg-card">
         {items.map(({ href, title: t, subtitle, icon: Icon }, i) => (
           <li key={href} className={i > 0 ? "border-t" : undefined}>
-            <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted">
+            <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
                 <Icon className="size-5" aria-hidden />
               </span>
@@ -176,6 +177,7 @@ async function SettingsMenu() {
       <MenuGroup title="Hane" items={household} />
       <MenuGroup title="Paylaşım ve bildirimler" items={sharing} />
       <MenuGroup title="Veri ve hesap" items={data} />
+      <InstallCard placement="ayarlar" className="mt-6" />
 
       <div className="space-y-2 pt-6">
         <Link

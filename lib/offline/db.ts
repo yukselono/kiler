@@ -9,6 +9,8 @@
  *   outage — sürmekte olan kesinti oturumu (türler, işaretlenen maddeler)          [sürüm 2]
  *   kit    — kesinti kiti: günlük ihtiyaçlar, kişi başı pay, motor kalemleri         [sürüm 2]
  *   familyCard — aile acil durum kartının son görülen kopyası                       [sürüm 2]
+ *   syncLog — sunucunun reddettiği ya da çakışan değişikliklerin kalıcı günlüğü     [sürüm 3]
+ *             (lib/offline/sync-log.ts; son 100 kayıt, hane değişince korunur)
  *
  * Hane (ya da kullanıcı) değişince görüntü tabloları temizlenir (`prepareOfflineStore`). Başka haneye
  * ait bekleyen kayıtlar kuyrukta kalır ve kendi hanelerine gönderilir; farklı bir hesap açılırsa
@@ -76,6 +78,25 @@ export interface CachedFamilyCard {
   cachedAt: string;
 }
 
+/** Senkron günlüğü kaydı: reddedilen ya da başkasıyla çakışan bir değişiklik (lib/offline/sync-log.ts). */
+export interface SyncLogEntry {
+  /** Otomatik artan kimlik (eklenme sırası) */
+  id?: number;
+  /** Sunucunun bildirdiği an (ISO) */
+  at: string;
+  householdId: string;
+  /** conflict: kaydedildi ama başkası da değiştirmişti; rejected: kaydedilemedi */
+  kind: "conflict" | "rejected";
+  /** Etkilenen kayıt (ör. "Ton balığı") */
+  title: string;
+  /** Yapılmak istenen değişiklik (ör. "miktar değişikliği") */
+  change: string;
+  /** Sunucunun iletisi ya da çakışma açıklaması */
+  message: string;
+  mutationId: string | null;
+  lotId: string | null;
+}
+
 export const OFFLINE_DB_NAME = "kiler-offline";
 
 export class KilerOfflineDb extends Dexie {
@@ -89,6 +110,7 @@ export class KilerOfflineDb extends Dexie {
   declare outage: EntityTable<OutageSession, "id">;
   declare kit: EntityTable<OutageKit, "householdId">;
   declare familyCard: EntityTable<CachedFamilyCard, "householdId">;
+  declare syncLog: EntityTable<SyncLogEntry, "id">;
 
   constructor(name: string = OFFLINE_DB_NAME, options?: DexieOptions) {
     super(name, options);
@@ -106,6 +128,10 @@ export class KilerOfflineDb extends Dexie {
       outage: "id",
       kit: "householdId",
       familyCard: "householdId",
+    });
+    // Sürüm 3: senkron günlüğü (yalnızca yeni tablo)
+    this.version(3).stores({
+      syncLog: "++id, householdId",
     });
   }
 
@@ -134,10 +160,11 @@ export function emptyMeta(householdId: string | null, userId: string | null): Sy
 
 /**
  * Depoyu bu hane ve kullanıcı için hazırlar. Hane ya da kullanıcı değiştiyse görüntü tabloları
- * temizlenir ve `reset: true` döner (arayüz tam senkron başlatmalı).
+ * temizlenir ve `reset: true` döner (arayüz tam senkron başlatmalı). Senkron günlüğü hane değişince
+ * kalır (aynı kişinin değişiklikleri), başka bir hesap açılınca silinir.
  */
 export async function prepareOfflineStore(db: KilerOfflineDb, householdId: string, userId: string): Promise<{ reset: boolean }> {
-  return db.transaction("rw", [...db.snapshotTables, db.queue, db.meta], async () => {
+  return db.transaction("rw", [...db.snapshotTables, db.queue, db.meta, db.syncLog], async () => {
     const meta = await db.meta.get("state");
     const userChanged = !!meta?.userId && meta.userId !== userId;
     if (meta && meta.householdId === householdId && !userChanged) {
@@ -145,15 +172,16 @@ export async function prepareOfflineStore(db: KilerOfflineDb, householdId: strin
       return { reset: false };
     }
     await Promise.all(db.snapshotTables.map((t) => t.clear()));
-    if (userChanged) await db.queue.clear();
+    if (userChanged) await Promise.all([db.queue.clear(), db.syncLog.clear()]);
     await db.meta.put(emptyMeta(householdId, userId));
     return { reset: true };
   });
 }
 
-/** Her şeyi siler (ör. hane üyeliği sona erdiyse). */
+/** Her şeyi siler (ör. hane üyeliği sona erdiyse, çıkışta, hesap silinirken); senkron günlüğü dahil. */
 export async function clearOfflineStore(db: KilerOfflineDb): Promise<void> {
-  await db.transaction("rw", [...db.snapshotTables, db.queue, db.meta], async () => {
-    await Promise.all([...db.snapshotTables, db.queue, db.meta].map((t) => t.clear()));
+  const tables = [...db.snapshotTables, db.queue, db.meta, db.syncLog];
+  await db.transaction("rw", tables, async () => {
+    await Promise.all(tables.map((t) => t.clear()));
   });
 }

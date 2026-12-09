@@ -4,29 +4,36 @@ import { CalendarPlus, Copy, RefreshCw, Trash } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { deleteCalendarFeedAction, type FeedLinks, rotateCalendarFeedAction } from "@/app/(app)/ayarlar/takvim/actions";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "./settings-header";
-import { useAction } from "./use-action";
 
 const when = (iso: string) => new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
 
 export function CalendarFeedManager({ status }: { status: { rotatedAt: string; lastAccessedAt: string | null } | null }) {
   const [links, setLinks] = useState<FeedLinks | null>(null);
   const { pending, run } = useAction();
+  const [confirming, setConfirming] = useState<"rotate" | "delete" | null>(null);
   const exists = !!status || !!links;
 
-  const rotate = () => {
-    if (exists && !window.confirm("Bağlantı yenilensin mi? Eski bağlantıyla abone olunan takvimler güncellenmez; yeni bağlantıyla yeniden abone olmanız gerekir.")) return;
-    run(() => rotateCalendarFeedAction(), {
+  const rotate = () =>
+    void run(() => rotateCalendarFeedAction(), {
       success: exists ? "Yeni bağlantı oluşturuldu; eski bağlantı artık çalışmıyor." : "Takvim bağlantısı oluşturuldu.",
-      onSuccess: (l) => setLinks(l),
+      onSuccess: (l) => {
+        setConfirming(null);
+        setLinks(l);
+      },
     });
-  };
 
-  const remove = () => {
-    if (!window.confirm("Takvim bağlantısı silinsin mi? Abone olunan takvimler güncellenmeyi bırakır.")) return;
-    run(() => deleteCalendarFeedAction(), { success: "Takvim bağlantısı silindi.", onSuccess: () => setLinks(null) });
-  };
+  const remove = () =>
+    void run(() => deleteCalendarFeedAction(), {
+      success: "Takvim bağlantısı silindi.",
+      onSuccess: () => {
+        setConfirming(null);
+        setLinks(null);
+      },
+    });
 
   const copy = async (text: string) => {
     try {
@@ -88,12 +95,12 @@ export function CalendarFeedManager({ status }: { status: { rotatedAt: string; l
             <p>Henüz takvim bağlantınız yok.</p>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
-            <Button type="button" className="h-12" disabled={pending} onClick={rotate}>
+            <Button type="button" className="h-12" disabled={pending} onClick={() => (exists ? setConfirming("rotate") : rotate())}>
               {exists ? <RefreshCw aria-hidden /> : <CalendarPlus aria-hidden />}
               {exists ? "Bağlantıyı yenile" : "Bağlantı oluştur"}
             </Button>
             {exists ? (
-              <Button type="button" variant="destructive" className="h-12" disabled={pending} onClick={remove}>
+              <Button type="button" variant="destructive" className="h-12" disabled={pending} onClick={() => setConfirming("delete")}>
                 <Trash aria-hidden /> Bağlantıyı sil
               </Button>
             ) : null}
@@ -105,6 +112,26 @@ export function CalendarFeedManager({ status }: { status: { rotatedAt: string; l
           ) : null}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={confirming === "rotate"}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title="Bağlantı yenilensin mi?"
+        description="Eski bağlantı hemen çalışmayı bırakır; ona abone olan takvimler güncellenmez. Yeni bağlantıyla yeniden abone olmanız gerekir."
+        confirmLabel="Bağlantıyı yenile"
+        pending={pending}
+        onConfirm={rotate}
+      />
+      <ConfirmDialog
+        open={confirming === "delete"}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title="Takvim bağlantısı silinsin mi?"
+        description="Abone olunan takvimler güncellenmeyi bırakır. İstediğiniz zaman yeni bir bağlantı oluşturabilirsiniz."
+        confirmLabel="Bağlantıyı sil"
+        destructive
+        pending={pending}
+        onConfirm={remove}
+      />
 
       <section aria-labelledby="icerik">
         <SectionTitle id="icerik">Takvimde neler var?</SectionTitle>

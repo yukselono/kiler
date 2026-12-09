@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { acceptInviteAction } from "@/app/davet/[token]/actions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 /** Daveti kabul eder ya da (zaten üyeyse) haneye geçer; başarıda sunucu /pano'ya yönlendirir. */
 export function AcceptInviteButton({

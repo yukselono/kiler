@@ -2,20 +2,24 @@
 
 import { Check, ExternalLink, PackagePlus, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   addManualListItemAction,
   clearCheckedAction,
   createOrderFromListAction,
   deleteListItemAction,
+  restoreListItemAction,
   toggleListItemAction,
   updateListItemAction,
 } from "@/app/(app)/liste/actions";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Field, NativeSelect, TextArea, TextInput } from "@/components/app/form";
+import { type RunOptions, useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import type { ActionResult } from "@/lib/actions/result";
 import { formatNumber, STORES } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
 
@@ -32,15 +36,14 @@ export interface ListRow {
   priority: "kritik" | "onemli" | "iyi" | "doktora" | null;
 }
 
-type ActionRes = { ok: true } | { ok: false; error: string };
-
 const priorityRank = { kritik: 0, onemli: 1, iyi: 2, doktora: 3 } as const;
 
 export function ShoppingList({ items, writable, today }: { items: ListRow[]; writable: boolean; today: string }) {
-  const [pending, startTransition] = useTransition();
+  const { pending, run: runAction } = useAction();
   const [editing, setEditing] = useState<ListRow | null>(null);
   const [ordering, setOrdering] = useState<{ store: string; ids: string[] } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const open = items.filter((i) => !i.checked);
   const done = items.filter((i) => i.checked);
@@ -55,17 +58,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
     return [...map.entries()].sort((a, b) => (a[0] === "Diğer" ? 1 : b[0] === "Diğer" ? -1 : a[0].localeCompare(b[0], "tr")));
   }, [open]);
 
-  function run(fn: () => Promise<ActionRes>, ok?: string, after?: () => void) {
-    startTransition(async () => {
-      const res = await fn();
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      if (ok) toast.success(ok);
-      after?.();
-    });
-  }
+  const run: Run = (fn, ok, after, extra) => void runAction(fn, { success: ok, onSuccess: after ? () => after() : undefined, ...extra });
 
   async function share() {
     const text = groups
@@ -123,7 +116,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
                 {store} <span className="text-sm font-normal text-muted-foreground">({rows.length})</span>
               </h2>
               {writable ? (
-                <Button variant="ghost" className="h-10 px-2" onClick={() => setOrdering({ store, ids: rows.map((r) => r.id) })}>
+                <Button variant="ghost" className="h-11 px-2" onClick={() => setOrdering({ store, ids: rows.map((r) => r.id) })}>
                   <ShoppingCart /> Sipariş verdim
                 </Button>
               ) : null}
@@ -140,7 +133,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
                     onClick={() => run(() => toggleListItemAction(r.id, true), undefined)}
                     className="flex size-11 shrink-0 items-center justify-center rounded-lg border-2 border-muted-foreground/40 hover:border-primary disabled:opacity-50"
                   />
-                  <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => writable && setEditing(r)} disabled={!writable}>
+                  <button type="button" className="min-h-11 min-w-0 flex-1 rounded-md py-1 text-left" onClick={() => writable && setEditing(r)} disabled={!writable}>
                     <span className="block font-medium">
                       {r.title}
                       {r.priority === "kritik" ? <span className="ml-2 text-xs font-semibold text-destructive">Kritik</span> : null}
@@ -167,7 +160,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Alınanlar</h2>
             {writable ? (
-              <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={() => run(() => clearCheckedAction(), "Alınanlar temizlendi.")}>
+              <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => setConfirmClear(true)}>
                 <Trash2 /> Temizle
               </Button>
             ) : null}
@@ -195,7 +188,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
                   </span>
                 </span>
                 {writable && r.catalogItemId ? (
-                  <Button asChild variant="outline" className="h-10 px-2">
+                  <Button asChild variant="outline" className="h-11 px-2">
                     <Link href={`/envanter/yeni?kalem=${r.catalogItemId}&miktar=${r.quantity}`}>
                       <PackagePlus /> Stoğa ekle
                     </Link>
@@ -207,6 +200,16 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
         </section>
       ) : null}
 
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="Alınanlar listeden silinsin mi?"
+        description={`${done.length} kalem listeden kaldırılır. Stoğa eklemediğiniz kalemler varsa önce “Stoğa ekle” ile girin; bu işlem geri alınamaz.`}
+        confirmLabel="Listeden sil"
+        destructive
+        pending={pending}
+        onConfirm={() => run(() => clearCheckedAction(), "Alınanlar temizlendi.", () => setConfirmClear(false))}
+      />
       <EditDrawer row={editing} onClose={() => setEditing(null)} run={run} pending={pending} />
       <OrderDrawer value={ordering} onClose={() => setOrdering(null)} run={run} pending={pending} today={today} />
       <AddDrawer open={adding} onClose={() => setAdding(false)} run={run} pending={pending} />
@@ -214,7 +217,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
   );
 }
 
-type Run = (fn: () => Promise<ActionRes>, ok?: string, after?: () => void) => void;
+type Run = <T>(fn: () => Promise<ActionResult<T>>, ok?: string, after?: () => void, extra?: Pick<RunOptions<T>, "undo">) => void;
 
 function storeOptions(current?: string) {
   return Array.from(new Set([...STORES, ...(current ? [current] : [])])).map((s) => ({ value: s, label: s }));
@@ -257,7 +260,12 @@ function EditDrawer({ row, onClose, run, pending }: { row: ListRow | null; onClo
             className="h-12"
             aria-label="Listeden sil"
             disabled={pending}
-            onClick={() => row && run(() => deleteListItemAction(row.id), "Listeden silindi.", onClose)}
+            onClick={() =>
+              row &&
+              run(() => deleteListItemAction(row.id), `“${row.title}” listeden silindi.`, onClose, {
+                undo: (deleted) => ({ action: () => restoreListItemAction(deleted), success: "Listeye geri eklendi." }),
+              })
+            }
           >
             <Trash2 />
           </Button>

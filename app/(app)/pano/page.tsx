@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DateBadge } from "@/components/app/date-badge";
+import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
@@ -125,7 +126,7 @@ export default async function DashboardPage() {
             </Link>
           </div>
           {d.otherStocks.map((s) => (
-            <Link key={s.plan.id} href={`/plan?plan=${s.plan.id}`} className="block space-y-1 rounded-lg p-1 hover:bg-muted">
+            <Link key={s.plan.id} href={`/plan?plan=${s.plan.id}`} className="block min-h-11 space-y-1 rounded-lg p-1.5 hover:bg-muted">
               <div className="flex justify-between text-sm">
                 <span>{s.plan.name}</span>
                 <span className="tabular-nums">%{Math.round(s.score.score * 100)}</span>
@@ -149,6 +150,7 @@ export default async function DashboardPage() {
 
       <EmergencyCard cardFilled={!isFamilyCardEmpty(familyCard)} />
       <EmergencyWarmup householdId={ctx.householdId} userId={ctx.user.id} />
+      <InstallCard placement="pano" />
 
       {d.lotCount === 0 ? (
         <section className="space-y-3 rounded-2xl border border-dashed p-4">
@@ -178,7 +180,7 @@ export default async function DashboardPage() {
         icon={<CalendarClock className="size-5 text-warning" />}
         action={
           d.expiring.length > 5 ? (
-            <Link href="/envanter?tarih=soon" className="text-sm font-medium text-primary">
+            <Link href="/envanter?tarih=soon" className="inline-flex min-h-11 items-center text-sm font-medium text-primary">
               Tümü ({d.expiring.length})
             </Link>
           ) : null
@@ -205,7 +207,7 @@ export default async function DashboardPage() {
           </ul>
         )}
         {d.expired.length > 3 ? (
-          <Link href="/envanter?tarih=expired" className="text-sm font-medium text-destructive">
+          <Link href="/envanter?tarih=expired" className="inline-flex min-h-11 items-center text-sm font-medium text-destructive">
             Tarihi geçmiş {d.expired.length} lot var →
           </Link>
         ) : null}
@@ -240,7 +242,7 @@ export default async function DashboardPage() {
         icon={<AlertTriangle className="size-5 text-destructive" />}
         action={
           d.criticalGaps.length ? (
-            <Link href={`/plan?plan=${ps?.plan.id ?? ""}&goster=kritik`} className="text-sm font-medium text-primary">
+            <Link href={`/plan?plan=${ps?.plan.id ?? ""}&goster=kritik`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary">
               Tümü ({d.criticalGaps.length})
             </Link>
           ) : null
@@ -293,7 +295,7 @@ export default async function DashboardPage() {
                 <ul className="mt-1 space-y-1">
                   {seasonPayload.items.slice(0, 6).map((i) => (
                     <li key={i.lot.lotId}>
-                      <Link href={`/envanter/${i.lot.lotId}`} className="underline-offset-2 hover:underline">
+                      <Link href={`/envanter/${i.lot.lotId}`} className="inline-flex min-h-11 items-center underline-offset-2 hover:underline">
                         {i.lot.line}
                       </Link>
                       <span className="block text-xs text-muted-foreground">{i.risks.map((r) => r.message).join(" ")}</span>

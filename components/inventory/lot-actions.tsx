@@ -2,11 +2,12 @@
 
 import { Archive, Ban, Check, Gift, MapPin, PackageOpen, ShoppingBag, Utensils } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { completeCheckAction, consumeLotAction, updateLotAction } from "@/app/(app)/envanter/actions";
 import { NativeSelect, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
+import { type UndoOptions, useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { ActionResult } from "@/lib/actions/result";
@@ -29,24 +30,35 @@ export function LotActions({
   locations: { id: string; name: string }[];
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const { pending, run: runAction } = useAction();
   const [drawer, setDrawer] = useState<null | "partial" | "move">(null);
   const [amount, setAmount] = useState("1");
   const [target, setTarget] = useState(locationId ?? "");
   const inactive = ["consumed", "discarded", "donated"].includes(status);
 
-  function run(fn: () => Promise<ActionResult<unknown>>, ok: string, back = false) {
-    startTransition(async () => {
-      const res = await fn();
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(ok);
-      setDrawer(null);
-      if (back) router.push("/envanter");
+  function run(fn: () => Promise<ActionResult<unknown>>, ok: string, opts: { back?: boolean; undo?: UndoOptions } = {}) {
+    void runAction(fn, {
+      success: ok,
+      undo: opts.undo,
+      onSuccess: () => {
+        setDrawer(null);
+        if (opts.back) router.push("/envanter");
+      },
     });
   }
+
+  /**
+   * Tüketildi / atıldı / bağışlandı geri alınabilir: lot önceki durumuna döner (sürüm denetimi olmadan; bu
+   * arada başkası değiştirdiyse son yazan kazanır). Sunucu işlemi açık sayfayı yeniler; lot listede yeniden görünür.
+   */
+  const undoStatus = (): UndoOptions => ({
+    action: () => updateLotAction(lotId, { status: status as "active" | "opened" | "in_bag" }),
+    success: "Geri alındı; lot yeniden stokta.",
+  });
+  const undoAmount = (): UndoOptions => ({
+    action: () => updateLotAction(lotId, { quantity }),
+    success: "Geri alındı; miktar eski haline döndü.",
+  });
 
   if (inactive) {
     return (
@@ -64,7 +76,7 @@ export function LotActions({
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
-        <Button className="h-12" disabled={pending} onClick={() => run(() => consumeLotAction(lotId), "Tüketildi olarak işaretlendi.", true)} data-testid="lot-consume">
+        <Button className="h-12" disabled={pending} onClick={() => run(() => consumeLotAction(lotId), "Tüketildi olarak işaretlendi.", { back: true, undo: undoStatus() })} data-testid="lot-consume">
           <Utensils /> Tüketildi
         </Button>
         <Button variant="outline" className="h-12" disabled={pending || quantity <= 1} onClick={() => setDrawer("partial")}>
@@ -91,10 +103,10 @@ export function LotActions({
             <ShoppingBag /> Çantaya ayır
           </Button>
         )}
-        <Button variant="outline" className="h-12" disabled={pending} onClick={() => run(() => consumeLotAction(lotId, { status: "donated" }), "Bağışlandı olarak işaretlendi.", true)}>
+        <Button variant="outline" className="h-12" disabled={pending} onClick={() => run(() => consumeLotAction(lotId, { status: "donated" }), "Bağışlandı olarak işaretlendi.", { back: true, undo: undoStatus() })}>
           <Gift /> Bağışlandı
         </Button>
-        <Button variant="destructive" className="h-12" disabled={pending} onClick={() => run(() => consumeLotAction(lotId, { status: "discarded" }), "Atıldı olarak işaretlendi.", true)}>
+        <Button variant="destructive" className="h-12" disabled={pending} onClick={() => run(() => consumeLotAction(lotId, { status: "discarded" }), "Atıldı olarak işaretlendi.", { back: true, undo: undoStatus() })}>
           <Ban /> Atıldı
         </Button>
       </div>
@@ -119,7 +131,7 @@ export function LotActions({
                   onClick={() => {
                     const n = parseDecimal(amount);
                     if (!n || n <= 0) return toast.error("Geçerli bir miktar girin.");
-                    run(() => consumeLotAction(lotId, { amount: n }), "Stok güncellendi.");
+                    run(() => consumeLotAction(lotId, { amount: n }), "Stok güncellendi.", { undo: n < quantity ? undoAmount() : undoStatus() });
                   }}
                 >
                   Kaydet
@@ -148,19 +160,13 @@ export function LotActions({
 }
 
 export function CheckDoneButton({ checkId }: { checkId: string }) {
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   return (
     <Button
       variant="outline"
       className="h-11"
       disabled={pending}
-      onClick={() =>
-        startTransition(async () => {
-          const res = await completeCheckAction(checkId);
-          if (res.ok) toast.success(res.data ? `Yapıldı. Sonraki kontrol: ${res.data}` : "Yapıldı.");
-          else toast.error(res.error);
-        })
-      }
+      onClick={() => void run(() => completeCheckAction(checkId), { success: (next) => (next ? `Yapıldı. Sonraki kontrol: ${next}` : "Yapıldı.") })}
     >
       <Check /> Yapıldı
     </Button>

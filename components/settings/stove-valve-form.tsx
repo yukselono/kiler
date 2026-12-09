@@ -8,7 +8,7 @@ import { useState } from "react";
 import { saveStoveValveAction } from "@/app/(app)/ayarlar/hane/stove-actions";
 import { ChoiceChips } from "@/components/app/form";
 import { VALVE_TYPES, type ValveType, valveTypeHelp, valveTypeLabel } from "@/lib/engine/valve";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 const UNKNOWN = "bilinmiyor";
 type Choice = ValveType | typeof UNKNOWN;

@@ -16,10 +16,10 @@ import {
 import { Field, TextInput } from "@/components/app/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { SectionTitle } from "./settings-header";
 import { SignOutButton } from "./sign-out-button";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr-TR");
 
@@ -158,6 +158,7 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
   const revoke = useAction();
   const revokeOthers = useAction();
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<{ kind: "one"; session: SessionRow } | { kind: "others" } | null>(null);
   const others = sessions.filter((s) => !s.current).length;
 
   return (
@@ -195,10 +196,7 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
                     className="h-12 w-full gap-2"
                     disabled={revoke.pending || revokeOthers.pending}
                     aria-busy={revoke.pending && pendingId === s.id}
-                    onClick={() => {
-                      setPendingId(s.id);
-                      revoke.run(() => revokeSessionAction(s.id), { success: "Oturum kapatıldı." });
-                    }}
+                    onClick={() => setConfirming({ kind: "one", session: s })}
                   >
                     <LogOut aria-hidden /> {revoke.pending && pendingId === s.id ? "Kapatılıyor…" : "Bu oturumu kapat"}
                   </Button>
@@ -213,9 +211,7 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
             variant="outline"
             className="h-12 w-full"
             disabled={revoke.pending || revokeOthers.pending}
-            onClick={() =>
-              revokeOthers.run(() => revokeOtherSessionsAction(), { success: "Diğer tüm oturumlar kapatıldı." })
-            }
+            onClick={() => setConfirming({ kind: "others" })}
           >
             {revokeOthers.pending ? "Kapatılıyor…" : `Diğer tüm oturumları kapat (${others})`}
           </Button>
@@ -224,6 +220,28 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
           Kapatılan bir oturumun o cihazda tamamen sona ermesi birkaç dakika sürebilir.
         </p>
       </div>
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title={confirming?.kind === "others" ? `Diğer ${others} oturum kapatılsın mı?` : "Bu oturum kapatılsın mı?"}
+        description={
+          confirming?.kind === "one"
+            ? `${confirming.session.label} cihazında yeniden giriş yapmak gerekir.`
+            : "Bu cihaz dışındaki tüm cihazlarda yeniden giriş yapmak gerekir. Tanımadığınız bir cihaz varsa bu en hızlı çözümdür."
+        }
+        confirmLabel={confirming?.kind === "others" ? "Hepsini kapat" : "Oturumu kapat"}
+        destructive
+        pending={revoke.pending || revokeOthers.pending}
+        onConfirm={() => {
+          if (confirming?.kind === "one") {
+            const id = confirming.session.id;
+            setPendingId(id);
+            void revoke.run(() => revokeSessionAction(id), { success: "Oturum kapatıldı.", onSuccess: () => setConfirming(null) });
+          } else if (confirming?.kind === "others") {
+            void revokeOthers.run(() => revokeOtherSessionsAction(), { success: "Diğer tüm oturumlar kapatıldı.", onSuccess: () => setConfirming(null) });
+          }
+        }}
+      />
     </section>
   );
 }

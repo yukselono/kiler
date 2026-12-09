@@ -163,6 +163,25 @@
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  /* Klavye odağı her etkileşimli öğede görünür. Kendi halkası olan bileşenler (shadcn: outline-none +
+     focus-visible:ring) yardımcı katmanda olduğu için bu kuralı ezer; çift çerçeve oluşmaz. */
+  :where(
+      a[href],
+      button,
+      summary,
+      label[for],
+      [role="button"],
+      [role="checkbox"],
+      [role="radio"],
+      [role="switch"],
+      [role="tab"],
+      input[type="checkbox"],
+      input[type="radio"],
+      [tabindex]:not([tabindex="-1"])
+    ):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   html {
     @apply font-sans;
   }
@@ -223,6 +242,14 @@
 .kiler-score-arc {
   animation: kiler-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* Grafiklerde renge ek ayırt edici: çapraz çizgili desen (ör. kritik kalemli sütunlar) */
+.kiler-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    color-mix(in oklch, var(--foreground) 40%, transparent) 4px 6px
+  );
+}
 /* Panodaki öne çıkan kart */
 .kiler-hero {
   background-image: linear-gradient(135deg, var(--hero-1), var(--hero-2) 55%, var(--hero-3));
@@ -234,6 +261,15 @@
   .kiler-logo-animated .kiler-logo-sparkle,
   .kiler-score-arc {
     animation: none;
+  }
+  /* Çekmece, pencere ve bildirim geçişleri (tw-animate-css, vaul, sonner) de anında olur; yumuşak kaydırma kapanır. */
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 /* Mobil: alt sekme çubuğu ve güvenli alanlar */

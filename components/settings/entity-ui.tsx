@@ -32,7 +32,7 @@ export function SummaryRow({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60"
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2"
       >
         {icon ? (
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">{icon}</span>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { setRotationAutopilotAction } from "@/app/(app)/ayarlar/donen-kiler/actions";
 import { SwitchRow } from "@/components/app/form";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 export function RotationAutopilotForm({ householdId, initial, writable }: { householdId: string; initial: boolean; writable: boolean }) {
   const [enabled, setEnabled] = useState(initial);

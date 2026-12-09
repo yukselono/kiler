@@ -39,7 +39,15 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["exceljs", "pdfmake", "embedded-postgres"],
   async redirects() {
-    return [{ source: "/", destination: "/pano", permanent: false }];
+    // Oturum çerezi olan ziyaretçi tanıtım sayfası yerine doğrudan panoya gider; çerezi olmayan statik tanıtım
+    // sayfasını görür (app/page.tsx). Çerez adı Better Auth'un varsayılanıdır; HTTPS'te `__Secure-` önekiyle yazılır.
+    // Çerez süresi dolmuşsa pano zaten girişe yönlendirir.
+    return ["better-auth.session_token", "__Secure-better-auth.session_token"].map((key) => ({
+      source: "/",
+      has: [{ type: "cookie" as const, key }],
+      destination: "/pano",
+      permanent: false,
+    }));
   },
   async headers() {
     return [

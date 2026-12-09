@@ -2,15 +2,17 @@
 
 import { CalendarDays, Minus, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { createLotAction, updateLotAction } from "@/app/(app)/envanter/actions";
 import { createProductAction } from "@/app/(app)/envanter/product-actions";
 import { ChoiceChips, Field, FormError, inputClass, NativeSelect, StickyActions, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import type { ActionResult } from "@/lib/actions/result";
 import { formatLotDate } from "@/lib/dates";
 import { STOVE_RULE, VALVE_CONSUMABLE_RULES } from "@/lib/engine/valve";
 import { dateTypeHelp, dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
@@ -101,7 +103,7 @@ export function LotForm({
   const [productChoice, setProductChoice] = useState<string>(initial?.productId ?? "");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const set = (patch: Partial<LotFormValue>) => setV((x) => ({ ...x, ...patch }));
 
   const item = catalog.find((c) => c.id === v.catalogItemId) ?? null;
@@ -133,44 +135,47 @@ export function LotForm({
     if (!(v.quantity >= 0)) return setError("Miktar geçersiz.");
     const np = productChoice === NEW_PRODUCT ? productPayload(newProduct) : null;
     if (np && !np.ok) return setError(np.error);
-    startTransition(async () => {
-      let productId = productChoice && productChoice !== NEW_PRODUCT ? productChoice : null;
-      if (np?.ok) {
-        // Önce ürün (paket kalorisi ve valf tipiyle), sonra lot
-        const created = await createProductAction({ catalogItemId: v.catalogItemId, ...np.data });
-        if (!created.ok) return setError(created.error);
-        productId = created.data;
-        setProductChoice(created.data);
-        setNewProduct(EMPTY_PRODUCT);
-      }
-      const base = {
-        catalogItemId: v.catalogItemId,
-        productId,
-        locationId: v.locationId,
-        quantity: v.quantity,
-        unit: v.unit,
-        dateType: v.dateType,
-        expiresOn: v.dateType === "none" ? null : v.expiresOn,
-        datePrecision: v.dateType === "none" || !v.expiresOn ? null : v.datePrecision,
-        status: v.status,
-        useWithinDaysAfterOpen: v.status === "opened" ? v.useWithinDaysAfterOpen : null,
-        price: v.price,
-        note: v.note?.trim() || null,
-      };
-      const orderLineId = initial?.orderLineId ?? null;
-      if (editing && initial?.id) {
-        const res = await updateLotAction(initial.id, base, initial.version);
-        if (!res.ok) return setError(res.error);
-        if (res.data.length) toast.warning(`Bu alanlar başka biri tarafından da değiştirilmişti: ${res.data.join(", ")}. Sizin değeriniz kaydedildi.`);
-        else toast.success("Lot güncellendi.");
-        router.push(`/envanter/${initial.id}`);
-        return;
-      }
-      const res = await createLotAction({ ...base, orderLineId });
-      if (!res.ok) return setError(res.error);
-      toast.success("Stoğa eklendi.");
-      router.push(`/envanter/${res.data}`);
-    });
+    // Önce ürün (paket kalorisi ve valf tipiyle), sonra lot; ikisi tek işlem gibi çalıştırılır.
+    void run(
+      async (): Promise<ActionResult<{ id: string; conflicts: string[] }>> => {
+        let productId = productChoice && productChoice !== NEW_PRODUCT ? productChoice : null;
+        if (np?.ok) {
+          const created = await createProductAction({ catalogItemId: v.catalogItemId, ...np.data });
+          if (!created.ok) return created;
+          productId = created.data;
+          setProductChoice(created.data);
+          setNewProduct(EMPTY_PRODUCT);
+        }
+        const base = {
+          catalogItemId: v.catalogItemId,
+          productId,
+          locationId: v.locationId,
+          quantity: v.quantity,
+          unit: v.unit,
+          dateType: v.dateType,
+          expiresOn: v.dateType === "none" ? null : v.expiresOn,
+          datePrecision: v.dateType === "none" || !v.expiresOn ? null : v.datePrecision,
+          status: v.status,
+          useWithinDaysAfterOpen: v.status === "opened" ? v.useWithinDaysAfterOpen : null,
+          price: v.price,
+          note: v.note?.trim() || null,
+        };
+        if (editing && initial?.id) {
+          const res = await updateLotAction(initial.id, base, initial.version);
+          return res.ok ? { ok: true, data: { id: initial.id, conflicts: res.data } } : res;
+        }
+        const res = await createLotAction({ ...base, orderLineId: initial?.orderLineId ?? null });
+        return res.ok ? { ok: true, data: { id: res.data, conflicts: [] } } : res;
+      },
+      {
+        onError: setError,
+        success: (d) => (d.conflicts.length ? null : editing ? "Lot güncellendi." : "Stoğa eklendi."),
+        onSuccess: (d) => {
+          if (d.conflicts.length) toast.warning(`Bu alanlar başka biri tarafından da değiştirilmişti: ${d.conflicts.join(", ")}. Sizin değeriniz kaydedildi.`);
+          router.push(`/envanter/${d.id}`);
+        },
+      },
+    );
   }
 
   const dateValue: DateValue = v.expiresOn ? { iso: v.expiresOn, precision: v.datePrecision ?? "day" } : null;
