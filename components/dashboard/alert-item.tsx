@@ -4,11 +4,12 @@
  * Uyarı kartı (pano ve /uyarilar): önem derecesi simge + metinle (yalnızca renkle değil), "Gördüm" ve
  * 1 / 7 / 30 gün erteleme (SPEC §7.2).
  */
-import { AlertOctagon, AlertTriangle, BellOff, Check, ChevronRight, Info, type LucideIcon, Megaphone } from "lucide-react";
+import { BellOff, Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { acknowledgeAlertAction, snoozeAlertAction } from "@/app/(app)/pano/actions";
+import { SEVERITY_ICON } from "@/components/dashboard/severity-icon";
 import { Button } from "@/components/ui/button";
 import { formatDateTr } from "@/lib/dates";
 import { severityLabel } from "@/lib/i18n/tr";
@@ -30,12 +31,6 @@ const iconTone: Record<Severity, string> = {
   low: "text-muted-foreground",
 };
 
-export const SEVERITY_ICON: Record<Severity, LucideIcon> = {
-  critical: AlertOctagon,
-  high: AlertTriangle,
-  medium: Megaphone,
-  low: Info,
-};
 
 export const SNOOZE_DAYS = [1, 7, 30] as const;
 
