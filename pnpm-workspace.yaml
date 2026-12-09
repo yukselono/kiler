@@ -12,3 +12,9 @@ allowBuilds:
   "@embedded-postgres/linux-ppc64": true
   "@embedded-postgres/linux-x64": true
   "@embedded-postgres/windows-x64": true
+
+# exceljs 4.4.0'ın eski geçişli bağımlılıklarındaki bilinen açıklar (unzipper Zip Slip, uuid, glob).
+# Uygulama yalnızca bellek içi okuma (JSZip) kullanır; yine de yamalı sürümlere sabitlenir.
+overrides:
+  "exceljs>unzipper": ^0.12.4
+  "exceljs>uuid": ^11.1.1

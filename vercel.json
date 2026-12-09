@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "pnpm build:vercel",
   "crons": [
     { "path": "/api/cron/daily", "schedule": "0 5 * * *" },
     { "path": "/api/cron/daily", "schedule": "0 7 * * *" },

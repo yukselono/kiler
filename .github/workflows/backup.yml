@@ -1,0 +1,78 @@
+# Günlük şifreli veritabanı yedeği (Neon Free planında zamanlanmış yedek yok; geçmiş penceresi 6 saat).
+#
+# Etkinleştirmek için (ayrıntılar: docs/yedekleme.md):
+#   - Gizli değer  BACKUP_DATABASE_URL  : Neon'un havuzsuz bağlantı dizesi (tercihen salt okunur rol)
+#   - Değişken     BACKUP_AGE_RECIPIENT : age açık anahtarı (age1…). Özel anahtar yalnızca sizde kalır.
+# İkisinden biri yoksa iş uyarı yazıp atlar.
+#
+# Depo herkese açık olduğundan yedek dosyaları (artifact) yalnızca age ile şifrelenmiş olarak yüklenir;
+# açık döküm diske yazılır, doğrulanır, şifrelenir ve silinir.
+name: Yedek
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # 04:30 Türkiye
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - name: Yapılandırmayı denetle
+        id: cfg
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ] || [ -z "$AGE_RECIPIENT" ]; then
+            echo "::warning::Yedek yapılandırılmamış: BACKUP_DATABASE_URL gizli değeri ve BACKUP_AGE_RECIPIENT değişkeni gerekli."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: pg_dump 18 ve age kur
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-18
+
+      - name: Döküm al, doğrula, şifrele
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+          PLAIN="$RUNNER_TEMP/kiler.dump"
+          OUT="kiler-$STAMP.dump.age"
+          /usr/lib/postgresql/18/bin/pg_dump --format=custom --compress=9 --no-owner --no-privileges \
+            --dbname="$BACKUP_DATABASE_URL" --file="$PLAIN"
+          TABLES=$(/usr/lib/postgresql/18/bin/pg_restore --list "$PLAIN" | grep -c " TABLE DATA " || true)
+          if [ "$TABLES" -lt 10 ]; then
+            echo "::error::Döküm beklenenden küçük ($TABLES tablo verisi)."
+            exit 1
+          fi
+          age --recipient "$AGE_RECIPIENT" --output "$OUT" "$PLAIN"
+          shred -u "$PLAIN" 2>/dev/null || rm -f "$PLAIN"
+          echo "file=$OUT" >> "$GITHUB_ENV"
+          echo "Yedek hazır: $OUT ($(du -h "$OUT" | cut -f1), $TABLES tablo verisi)"
+
+      - name: Şifreli yedeği yükle
+        if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.file }}
+          path: ${{ env.file }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

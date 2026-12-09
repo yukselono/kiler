@@ -1,0 +1,27 @@
+# Bağımlılık güncellemeleri: haftalık, küçük/yama sürümleri tek PR'da toplanır.
+# Güvenlik güncellemeleri depo ayarlarında "Dependabot security updates" açıkken ayrıca gelir.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Istanbul
+    open-pull-requests-limit: 5
+    groups:
+      kucuk-guncellemeler:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "Bağımlılık"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"

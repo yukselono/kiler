@@ -6,6 +6,7 @@
     "dev": "next dev",
     "dev:local": "tsx scripts/dev-local.ts",
     "build": "next build",
+    "build:vercel": "tsx scripts/deploy-migrate.ts && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
