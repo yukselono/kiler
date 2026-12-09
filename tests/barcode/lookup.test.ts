@@ -1,7 +1,7 @@
-/** Sunucu barkod araması: yerel ürün → barcode_cache (30 gün, olumsuz sonuç da) → Open Food Facts. PGlite ile. */
+/** Sunucu barkod araması: yerel ürün → barcode_cache (bulunan 30 gün, bulunamadı 7 gün) → Open Food Facts. PGlite ile. */
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BARCODE_CACHE_MAX_AGE_MS, findLocalProduct, lookupBarcode } from "@/lib/barcode/lookup";
+import { BARCODE_CACHE_MAX_AGE_MS, BARCODE_NEGATIVE_CACHE_MAX_AGE_MS, findLocalProduct, lookupBarcode } from "@/lib/barcode/lookup";
 import type { OffFetchResult } from "@/lib/barcode/openfoodfacts";
 import type { BarcodeProduct } from "@/lib/barcode/types";
 import type { Db } from "@/lib/db/client";
@@ -90,18 +90,18 @@ describe("lookupBarcode", () => {
     expect(fetchOff).toHaveBeenCalledTimes(1);
   });
 
-  it("bulunamadı sonucu da 30 gün önbellekte tutulur, sonra yeniden sorulur", async () => {
+  it("bulunamadı sonucu 7 gün önbellekte tutulur, sonra yeniden sorulur", async () => {
     const code = ean();
     const now = new Date();
     const fetchOff = offNotFound();
     expect(await lookupBarcode(db, seed.household.id, code, { fetchOff, now })).toEqual({ source: "none", product: null });
     expect(await cacheRow(code)).toMatchObject({ found: false, payload: null });
 
-    const later = new Date(now.getTime() + 29 * DAY);
+    const later = new Date(now.getTime() + 6 * DAY);
     expect(await lookupBarcode(db, seed.household.id, code, { fetchOff, now: later })).toEqual({ source: "none", product: null });
     expect(fetchOff).toHaveBeenCalledTimes(1);
 
-    const expired = new Date(now.getTime() + BARCODE_CACHE_MAX_AGE_MS + DAY);
+    const expired = new Date(now.getTime() + BARCODE_NEGATIVE_CACHE_MAX_AGE_MS + DAY);
     const refetch = offFound("Artık var");
     expect(await lookupBarcode(db, seed.household.id, code, { fetchOff: refetch, now: expired })).toMatchObject({ source: "openfoodfacts", product: { name: "Artık var" } });
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -120,6 +120,30 @@ describe("lookupBarcode", () => {
 
     await db.update(schema.barcodeCache).set({ found: false, payload: null }).where(eq(schema.barcodeCache.ean, code));
     expect(await lookupBarcode(db, seed.household.id, code, { fetchOff: offDown() })).toEqual({ source: "none", product: null, error: "off_unavailable" });
+  });
+
+  it("bulunan ürün 30 gün önbellekte kalır (7 günden sonra da yeniden sorulmaz)", async () => {
+    const code = ean();
+    const now = new Date();
+    const fetchOff = offFound("Uzun ömürlü");
+    await lookupBarcode(db, seed.household.id, code, { fetchOff, now });
+    const later = new Date(now.getTime() + BARCODE_NEGATIVE_CACHE_MAX_AGE_MS + DAY);
+    expect(await lookupBarcode(db, seed.household.id, code, { fetchOff, now: later })).toMatchObject({ source: "cache" });
+    expect(fetchOff).toHaveBeenCalledTimes(1);
+    expect(BARCODE_CACHE_MAX_AGE_MS).toBeGreaterThan(BARCODE_NEGATIVE_CACHE_MAX_AGE_MS);
+  });
+
+  it("kontrol hanesi tutmayan kod Open Food Facts'e sorulmaz, önbelleğe yazılmaz; yerel ürün yine bulunur", async () => {
+    const good = ean();
+    const bad = `${good.slice(0, -1)}${(Number(good.at(-1)) + 1) % 10}`;
+    const fetchOff = offFound();
+    expect(await lookupBarcode(db, seed.household.id, bad, { fetchOff })).toEqual({ source: "none", product: null });
+    expect(fetchOff).not.toHaveBeenCalled();
+    expect(await cacheRow(bad)).toBeUndefined();
+
+    await db.insert(schema.product).values({ householdId: seed.household.id, name: "Elle girilmiş", barcode: bad });
+    expect(await lookupBarcode(db, seed.household.id, bad, { fetchOff })).toMatchObject({ source: "local", product: { name: "Elle girilmiş" } });
+    expect(fetchOff).not.toHaveBeenCalled();
   });
 
   it("önbellek anahtarı kanonik EAN-13; yanıttaki barkod okutulan koddur", async () => {

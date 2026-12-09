@@ -3,7 +3,7 @@
 import { Loader2, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +12,17 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { safeNextPath } from "@/lib/safe-next";
 
-export function LoginForm({ devMailbox }: { devMailbox: boolean }) {
+/** Aynı adrese yeni kod için bekleme süresi (sunucudaki sınırla aynı: lib/security/otp-guard.ts). */
+const RESEND_WAIT_S = 60;
+
+/** Better Auth hatasını Türkçe mesaja çevirir (429: IP başına istek sınırı). */
+function authErrorMessage(error: { status?: number; message?: string }, fallback: string) {
+  if (error.status === 429) return "Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.";
+  if (error.message === "Invalid OTP") return "Kod hatalı.";
+  return error.message ?? fallback;
+}
+
+export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: boolean; inviteOnly?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
@@ -20,6 +30,13 @@ export function LoginForm({ devMailbox }: { devMailbox: boolean }) {
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [pending, setPending] = useState(false);
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
 
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
@@ -27,9 +44,10 @@ export function LoginForm({ devMailbox }: { devMailbox: boolean }) {
     const { error } = await authClient.emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" });
     setPending(false);
     if (error) {
-      toast.error(error.message ?? "Kod gönderilemedi.");
+      toast.error(authErrorMessage(error, "Kod gönderilemedi."));
       return;
     }
+    setWait(RESEND_WAIT_S);
     setStep("code");
     toast.success("Kod e-postanıza gönderildi.");
   }
@@ -40,7 +58,7 @@ export function LoginForm({ devMailbox }: { devMailbox: boolean }) {
     const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: otp.trim() });
     setPending(false);
     if (error) {
-      toast.error(error.message === "Invalid OTP" ? "Kod hatalı." : (error.message ?? "Giriş yapılamadı."));
+      toast.error(authErrorMessage(error, "Giriş yapılamadı."));
       return;
     }
     router.replace(next);
@@ -71,7 +89,9 @@ export function LoginForm({ devMailbox }: { devMailbox: boolean }) {
               Giriş kodu gönder
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              Şifre yok: e-postanıza gelen 6 haneli kodla giriş yaparsınız. Hesabınız yoksa oluşturulur.
+              {inviteOnly
+                ? "Şifre yok: e-postanıza gelen 6 haneli kodla giriş yaparsınız. Kiler şu an yalnızca davetle kullanılabiliyor; kod yalnızca hesabı ya da daveti olan adreslere gönderilir."
+                : "Şifre yok: e-postanıza gelen 6 haneli kodla giriş yaparsınız. Hesabınız yoksa oluşturulur."}
             </p>
           </form>
         ) : (
@@ -100,8 +120,13 @@ export function LoginForm({ devMailbox }: { devMailbox: boolean }) {
               <button type="button" className="text-muted-foreground underline" onClick={() => setStep("email")}>
                 E-postayı değiştir
               </button>
-              <button type="button" className="text-muted-foreground underline" onClick={sendCode} disabled={pending}>
-                Kodu yeniden gönder
+              <button
+                type="button"
+                className="text-muted-foreground underline disabled:no-underline disabled:opacity-70"
+                onClick={sendCode}
+                disabled={pending || wait > 0}
+              >
+                {wait > 0 ? `Kodu yeniden gönder (${wait} sn)` : "Kodu yeniden gönder"}
               </button>
             </div>
           </form>

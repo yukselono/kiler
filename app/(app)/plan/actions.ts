@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
@@ -10,10 +10,26 @@ import { db } from "@/lib/db/client";
 import { catalogItem, plan, target } from "@/lib/db/schema";
 import { type PlanForm, planSchema } from "@/lib/schemas";
 import { deletePlan, upsertPlan } from "@/lib/services/household";
-import { addToList, type ListAddInput } from "@/lib/services/list";
+import { addToList, type ListAddInput, listAddItemsSchema } from "@/lib/services/list";
 import { recomputeTargets } from "@/lib/services/targets";
 
-async function ownedPlan(householdId: string, planId: string) {
+/* Girdi doğrulaması: geçersiz uuid veritabanına gitmesin (500 yerine anlaşılır hata), sayılar sonlu ve sınırlı. */
+const planIdSchema = z.uuid("Plan bulunamadı.");
+const itemIdSchema = z.uuid("Kalem bulunamadı.");
+const daysSchema = z.number("Gün sayısı gerekli.").int("Gün sayısı tam sayı olmalı.").min(1, "En az 1 gün.").max(730, "En fazla 2 yıl.");
+const quantitySchema = z.number("Miktar sayı olmalı.").min(0, "Miktar negatif olamaz.").max(1_000_000, "Miktar çok büyük.");
+const noteSchema = z.string().trim().max(500, "Not en fazla 500 karakter olabilir.").nullish();
+const unitSchema = z.string().trim().max(20, "Birim en fazla 20 karakter olabilir.");
+
+/** Zod doğrulaması: ilk hatanın Türkçe mesajı (alan yolu olmadan). */
+function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new UserError(r.error.issues[0]?.message ?? "Girilen bilgiler geçersiz.");
+  return r.data;
+}
+
+async function ownedPlan(householdId: string, rawPlanId: unknown) {
+  const planId = parse(planIdSchema, rawPlanId);
   const [p] = await db
     .select()
     .from(plan)
@@ -38,7 +54,7 @@ export async function setPlanDaysAction(planId: string, days: number): Promise<A
   return runAction(async () => {
     const ctx = await assertMember("editor");
     const p = await ownedPlan(ctx.householdId, planId);
-    const d = z.number().int().min(1).max(730).parse(days);
+    const d = parse(daysSchema, days);
     const autoName = p.name.startsWith("Ev — ") || p.name === `Ev — ${p.days} gün`;
     await upsertPlan(db, ctx.householdId, {
       id: p.id,
@@ -59,10 +75,10 @@ export async function setPlanDaysAction(planId: string, days: number): Promise<A
 export async function deletePlanAction(planId: string): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await ownedPlan(ctx.householdId, planId);
+    const p = await ownedPlan(ctx.householdId, planId);
     const all = await db.select({ id: plan.id }).from(plan).where(eq(plan.householdId, ctx.householdId));
     if (all.length <= 1) throw new UserError("Son plan silinemez.");
-    await deletePlan(db, ctx.householdId, planId);
+    await deletePlan(db, ctx.householdId, p.id);
     refresh();
     return undefined;
   });
@@ -77,8 +93,9 @@ export async function setTargetOverrideAction(
 ): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await ownedPlan(ctx.householdId, planId);
-    const where = and(eq(target.planId, planId), eq(target.catalogItemId, catalogItemId));
+    const p = await ownedPlan(ctx.householdId, planId);
+    const itemId = parse(itemIdSchema, catalogItemId);
+    const where = and(eq(target.planId, p.id), eq(target.catalogItemId, itemId));
     const [row] = await db.select().from(target).where(where);
     if (!row) throw new UserError("Hedef bulunamadı.");
     if (quantity === null) {
@@ -88,10 +105,11 @@ export async function setTargetOverrideAction(
         await db.update(target).set({ isOverride: false, overrideQuantity: null, overrideNote: null }).where(where);
       }
     } else {
-      const q = z.number().min(0).max(1_000_000).parse(quantity);
+      const q = parse(quantitySchema, quantity);
+      const n = parse(noteSchema, note);
       await db
         .update(target)
-        .set({ isOverride: true, overrideQuantity: q, overrideNote: note?.trim() || null })
+        .set({ isOverride: true, overrideQuantity: q, overrideNote: n || null })
         .where(where);
     }
     refresh();
@@ -102,7 +120,17 @@ export async function setTargetOverrideAction(
 export async function addToListAction(items: ListAddInput[]): Promise<ActionResult<{ added: number; updated: number }>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    const res = await addToList(db, ctx.householdId, ctx.user.id, items);
+    const data = parse(listAddItemsSchema, items);
+    // Plan kimlikleri bu haneye ait olmalı.
+    const planIds = [...new Set(data.map((i) => i.planId).filter((x): x is string => !!x))];
+    if (planIds.length) {
+      const owned = await db
+        .select({ id: plan.id })
+        .from(plan)
+        .where(and(eq(plan.householdId, ctx.householdId), inArray(plan.id, planIds)));
+      if (owned.length !== planIds.length) throw new UserError("Plan bulunamadı.");
+    }
+    const res = await addToList(db, ctx.householdId, ctx.user.id, data);
     refresh();
     return res;
   });
@@ -121,17 +149,19 @@ export async function recomputeAction(): Promise<ActionResult<undefined>> {
 export async function addTargetAction(planId: string, catalogItemId: string, quantity: number, unit: string): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await ownedPlan(ctx.householdId, planId);
-    const q = z.number().positive().max(1_000_000).parse(quantity);
-    const [item] = await db.select().from(catalogItem).where(eq(catalogItem.id, catalogItemId));
+    const p = await ownedPlan(ctx.householdId, planId);
+    const itemId = parse(itemIdSchema, catalogItemId);
+    const q = parse(quantitySchema.positive("Miktar sıfırdan büyük olmalı."), quantity);
+    const u = parse(unitSchema, unit ?? "");
+    const [item] = await db.select().from(catalogItem).where(eq(catalogItem.id, itemId));
     if (!item || (item.householdId && item.householdId !== ctx.householdId)) throw new UserError("Kalem bulunamadı.");
     await db
       .insert(target)
       .values({
-        planId,
-        catalogItemId,
+        planId: p.id,
+        catalogItemId: itemId,
         quantity: 0,
-        unit: unit || item.unit,
+        unit: u || item.unit,
         priority: item.defaultPriority,
         reason: "Elle eklendi",
         trace: [],

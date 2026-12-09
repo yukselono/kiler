@@ -4,6 +4,7 @@
  */
 import { relations, sql } from "drizzle-orm";
 import {
+  bigint,
   bigserial,
   boolean,
   date,
@@ -97,6 +98,21 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
+/**
+ * Better Auth istek sınırı (rateLimit.storage = "database"): sunucusuz örnekler arasında ortak sayaç.
+ * Alan adları Better Auth'un `rateLimit` modeliyle aynı olmalı (key, count, lastRequest: ms).
+ */
+export const rateLimit = pgTable(
+  "rate_limit",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    count: integer("count").notNull(),
+    lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+  },
+  (t) => [index("rate_limit_last_request_idx").on(t.lastRequest)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Hane, üyelik, davet                                                 */
 /* ------------------------------------------------------------------ */
@@ -161,7 +177,13 @@ export const invite = pgTable(
     invitedBy: text("invited_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("invite_household_idx").on(t.householdId)],
+  (t) => [
+    index("invite_household_idx").on(t.householdId),
+    // Davet eden kişi başına günlük sınır (tüm haneler)
+    index("invite_invited_by_idx").on(t.invitedBy, t.createdAt),
+    // Yalnızca davetle kayıt modunda: adrese bekleyen davet var mı?
+    index("invite_email_idx").on(t.email),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -662,6 +684,18 @@ export const scoreSnapshot = pgTable(
   },
   (t) => [primaryKey({ columns: [t.householdId, t.planId, t.on] })],
 );
+
+/**
+ * Uygulamanın kendi istek sınırları (ör. barkod araması: kullanıcı başına dakikalık ve günlük).
+ * Sabit pencere: `windowStart` + pencere süresi geçince sayaç sıfırlanır. Anahtar başına tek satır.
+ * Better Auth'un `rate_limit` tablosundan ayrı tutulur: Better Auth kendi en uzun penceresinden eski satırları
+ * siler, bu da günlük sayaçları erken sıfırlardı.
+ */
+export const appRateLimit = pgTable("app_rate_limit", {
+  key: text("key").primaryKey(),
+  windowStart: ts("window_start").notNull(),
+  count: integer("count").notNull().default(0),
+});
 
 /* ------------------------------------------------------------------ */
 /* İlişkiler (db.query için)                                           */

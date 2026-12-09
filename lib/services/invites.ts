@@ -4,6 +4,9 @@
  * - Davet token'ı yalnızca e-postadaki bağlantıda bulunur; veritabanında SHA-256 özeti saklanır (SPEC §16).
  * - Davet 7 gün geçerlidir ve tek kullanımlıktır. İptal ve yeniden gönderim eski daveti hemen geçersiz kılar.
  * - Hanede her zaman en az bir sahip kalır.
+ * - Davet yalnızca davet edilen e-posta adresiyle giriş yapmış kullanıcı tarafından kabul edilebilir.
+ * - Kötüye kullanıma karşı: hane başına ve davet eden kişi başına (tüm haneler) günlük davet sınırı;
+ *   kullanıcı başına sahip olunabilecek hane sayısı sınırlı.
  *
  * Fonksiyonlar Next.js'e bağlı değildir (testler PGlite ile çalıştırır); yetki kontrolü sunucu işlemlerinde
  * yapılır (lib/dal.ts → assertMember).
@@ -17,6 +20,12 @@ import { household, invite, membership, user } from "@/lib/db/schema";
 export const INVITE_TTL_DAYS = 7;
 /** Bir hanenin 24 saatte oluşturabileceği en fazla davet (kötüye kullanıma karşı). */
 export const INVITE_DAILY_LIMIT = 20;
+/** Bir kullanıcının 24 saatte (tüm hanelerinden) gönderebileceği en fazla davet. */
+export const INVITE_DAILY_LIMIT_PER_USER = 20;
+/** Bir kullanıcının sahibi olabileceği en fazla hane. */
+export const MAX_OWNED_HOUSEHOLDS = 5;
+/** Davet e-postasının sabit konusu: kullanıcı metni içermez (oltalama ve spam süzgeçlerine karşı). */
+export const INVITE_EMAIL_SUBJECT = "Kiler'de bir haneye davet edildiniz";
 /** Kabul edilmemiş davetler (ve içindeki e-posta adresi) süresi dolduktan bu kadar gün sonra silinir (asgari veri). */
 export const INVITE_RETENTION_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -30,6 +39,9 @@ export type SharingErrorCode =
   | "used"
   | "already_member"
   | "rate_limited"
+  | "rate_limited_user"
+  | "email_mismatch"
+  | "household_limit"
   | "invite_not_found"
   | "not_member"
   | "last_owner"
@@ -41,6 +53,10 @@ const MESSAGES: Record<SharingErrorCode, string> = {
   used: "Bu davet daha önce kullanılmış. Hane sahibinden yeni bir davet isteyin.",
   already_member: "Bu e-posta adresi zaten hanenin üyesi.",
   rate_limited: "Son 24 saatte çok fazla davet gönderildi. Daha sonra tekrar deneyin.",
+  rate_limited_user: "Son 24 saatte çok fazla davet gönderdiniz. Daha sonra tekrar deneyin.",
+  email_mismatch:
+    "Bu davet başka bir e-posta adresine gönderildi. Çıkış yapıp davetin gönderildiği adresle giriş yapın.",
+  household_limit: `En fazla ${MAX_OWNED_HOUSEHOLDS} haneye sahip olabilirsiniz. Yeni hane oluşturmak için önce birini silin.`,
   invite_not_found: "Davet bulunamadı ya da artık geçerli değil.",
   not_member: "Üye bulunamadı.",
   last_owner: "Hanede en az bir sahip kalmalı. Önce başka bir üyeyi sahip yapın.",
@@ -94,6 +110,14 @@ export const inviteInputSchema = z.object({
 });
 export type InviteInput = z.input<typeof inviteInputSchema>;
 
+/** Davet sayfasında başka hesapla giriş yapana gösterilecek adres: "me•••@example.com". */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) return "•••";
+  const local = email.slice(0, at);
+  return `${local.slice(0, Math.min(2, local.length - 1) || 1)}•••${email.slice(at)}`;
+}
+
 /** Kullanıcının görünen adı: ad yoksa e-posta. */
 export function displayName(u: { name?: string | null; email?: string | null }): string {
   return u.name?.trim() || u.email || "Bir hane üyesi";
@@ -128,6 +152,13 @@ export async function createInvite(db: Db, input: CreateInviteInput) {
     .from(invite)
     .where(and(eq(invite.householdId, householdId), gte(invite.createdAt, new Date(now.getTime() - DAY_MS))));
   if (recent >= INVITE_DAILY_LIMIT) throw new SharingError("rate_limited");
+  if (input.invitedBy) {
+    const [{ sent }] = await db
+      .select({ sent: count() })
+      .from(invite)
+      .where(and(eq(invite.invitedBy, input.invitedBy), gte(invite.createdAt, new Date(now.getTime() - DAY_MS))));
+    if (sent >= INVITE_DAILY_LIMIT_PER_USER) throw new SharingError("rate_limited_user");
+  }
 
   const token = generateInviteToken();
   const created = await db.transaction(async (tx) => {
@@ -241,6 +272,7 @@ export interface AcceptInviteResult {
 
 /**
  * Daveti kabul eder: üyelik oluşturulur, davet kullanıldı olarak işaretlenir (tek kullanımlık).
+ * Kullanıcının e-postası davet edilen adresle aynı olmalı (büyük/küçük harf önemsiz).
  * Zaten üye olan kullanıcının rolü değişmez (sahip düşürülmez).
  */
 export async function acceptInvite(
@@ -266,6 +298,11 @@ export async function acceptInvite(
       throw new SharingError("used");
     }
     if (inv.expiresAt.getTime() <= now.getTime()) throw new SharingError("expired");
+    // Davet yalnızca gönderildiği adresin sahibine: bağlantı başkasına iletilse de başka hesap katılamaz.
+    const [viewer] = await tx.select({ email: user.email }).from(user).where(eq(user.id, input.userId));
+    if (!viewer || viewer.email.trim().toLowerCase() !== inv.email.trim().toLowerCase()) {
+      throw new SharingError("email_mismatch");
+    }
 
     if (!existing) {
       await tx
@@ -408,4 +445,22 @@ export function isSoleOwner(members: Pick<MemberRow, "userId" | "role">[], userI
 export async function getUserDisplayName(db: Db, userId: string): Promise<string> {
   const [u] = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, userId));
   return displayName(u ?? {});
+}
+
+/* ------------------------------------------------------------------ */
+/* Hane sayısı sınırı                                                  */
+/* ------------------------------------------------------------------ */
+
+/** Kullanıcının sahibi olduğu hane sayısı. */
+export async function countOwnedHouseholds(db: Db, userId: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(membership)
+    .where(and(eq(membership.userId, userId), eq(membership.role, "owner")));
+  return n;
+}
+
+/** Yeni hane oluşturmadan önce: sınır dolduysa `household_limit` hatası. */
+export async function assertCanCreateHousehold(db: Db, userId: string): Promise<void> {
+  if ((await countOwnedHouseholds(db, userId)) >= MAX_OWNED_HOUSEHOLDS) throw new SharingError("household_limit");
 }

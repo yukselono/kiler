@@ -17,8 +17,13 @@ import { planImport } from "@/lib/import/plan";
 import { ImportFileError, readImportFile } from "@/lib/import/xlsx";
 import { evaluateHousehold } from "@/lib/services/alerts";
 
+/** Dosya okuma, ZIP denetimi ve tek işlemde uygulama birkaç saniye sürebilir. */
+export const maxDuration = 60;
+
 const MAX_BYTES = 4 * 1024 * 1024;
 const NO_STORE = { "Cache-Control": "private, no-store" };
+/** Form alanındaki kimlik: boş → null, geçersiz uuid → hata (veritabanına geçersiz uuid gitmesin). */
+const optionalUuid = z.preprocess((v) => (v == null || v === "" ? null : v), z.uuid().nullable());
 
 const optionsSchema = z
   .object({
@@ -96,7 +101,9 @@ export async function POST(request: Request) {
   if (dryRun) return Response.json({ file: fileInfo, plan: importPlan }, { headers: NO_STORE });
 
   // Hedef planı ve konum haneye ait mi?
-  const planId = String(form.get("planId") ?? "");
+  const planParsed = optionalUuid.safeParse(form.get("planId"));
+  if (!planParsed.success) return fail(400, "Hedeflerin yazılacağı plan bulunamadı.");
+  const planId = planParsed.data;
   const [targetPlan] = planId
     ? await db
         .select({ id: planTable.id })
@@ -104,7 +111,9 @@ export async function POST(request: Request) {
         .where(and(eq(planTable.id, planId), eq(planTable.householdId, ctx.householdId)))
     : [];
   if (!targetPlan) return fail(400, "Hedeflerin yazılacağı plan bulunamadı.");
-  const locationId = String(form.get("locationId") ?? "") || null;
+  const locationParsed = optionalUuid.safeParse(form.get("locationId"));
+  if (!locationParsed.success) return fail(400, "Seçilen konum bulunamadı.");
+  const locationId = locationParsed.data;
   if (locationId) {
     const [loc] = await db
       .select({ id: location.id })

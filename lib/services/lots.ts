@@ -9,6 +9,7 @@ import { addDays, todayInTz } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { alert, auditLog, catalogItem, check, location, type Lot, lot, product } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
+import { isHttpUrl } from "@/lib/security/url";
 
 export const lotFields = {
   catalogItemId: z.string().uuid(),
@@ -39,6 +40,30 @@ export const lotCreateSchema = z.object({
   orderLineId: z.string().uuid().nullish(),
 });
 export type LotCreateInput = z.input<typeof lotCreateSchema>;
+
+/** Lotla birlikte oluşturulacak yeni ürün (envanter formu). Boş barkod ve bağlantı null olur. */
+export const newProductSchema = z
+  .object({
+    brand: z.string().trim().max(80, "Marka en fazla 80 karakter olabilir.").nullish(),
+    name: z.string().trim().min(1, "Ürün adı gerekli.").max(120, "Ürün adı en fazla 120 karakter olabilir."),
+    barcode: z
+      .string()
+      .trim()
+      .regex(/^\d{8,14}$/, "Barkod 8–14 haneli olmalı.")
+      .nullish()
+      .or(z.literal("").transform(() => null)),
+    packSize: z.number().positive("Paket boyutu sıfırdan büyük olmalı.").max(1_000_000, "Paket boyutu çok büyük.").nullish(),
+    packUnit: z.string().trim().max(10, "Paket birimi en fazla 10 karakter olabilir.").nullish(),
+    url: z
+      .string()
+      .trim()
+      .max(500, "Bağlantı en fazla 500 karakter olabilir.")
+      .refine((s) => s === "" || isHttpUrl(s), "Bağlantı http:// ya da https:// ile başlayan geçerli bir adres olmalı.")
+      .transform((s) => s || null)
+      .nullish(),
+  })
+  .nullish();
+export type NewProductInput = z.input<typeof newProductSchema>;
 
 /** Kısmi güncelleme (alan bazında) */
 export const lotPatchSchema = z.object(lotFields).partial();
@@ -129,6 +154,45 @@ export async function createLot(db: Db, householdId: string, userId: string | nu
   await audit(db, householdId, userId, row.id, "create", { ...input }, row.version);
   await ensureLotCheck(db, householdId, row);
   return row;
+}
+
+/**
+ * Yeni ürünle birlikte lot oluşturur (envanter formu). Girdiler ve başvurular (kalem, konum) ürün yazılmadan
+ * önce doğrulanır; ürün ve lot tek işlemde yazılır: lot oluşturulamazsa ürün de kalmaz (yetim ürün olmaz).
+ * Ürün verilmezse `createLot` ile aynıdır.
+ */
+export async function createLotWithProduct(
+  db: Db,
+  householdId: string,
+  userId: string | null,
+  raw: LotCreateInput,
+  rawProduct?: NewProductInput,
+): Promise<Lot> {
+  const input = lotCreateSchema.parse(raw);
+  const np = newProductSchema.parse(rawProduct);
+  if (!np) return createLot(db, householdId, userId, input);
+  await assertRefs(db, householdId, { catalogItemId: input.catalogItemId, locationId: input.locationId });
+  if (input.id) {
+    const existing = await getLot(db, householdId, input.id);
+    if (existing) return existing; // tekrar gönderilen istek: ikinci ürün oluşturulmaz
+  }
+  return db.transaction(async (tx) => {
+    const [p] = await tx
+      .insert(product)
+      .values({
+        householdId,
+        catalogItemId: input.catalogItemId,
+        brand: np.brand ?? null,
+        name: np.name,
+        barcode: np.barcode ?? null,
+        packSize: np.packSize ?? null,
+        packUnit: np.packUnit ?? null,
+        url: np.url ?? null,
+        source: "manual",
+      })
+      .returning({ id: product.id });
+    return createLot(tx, householdId, userId, { ...input, productId: p.id });
+  });
 }
 
 /**

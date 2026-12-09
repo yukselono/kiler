@@ -141,3 +141,22 @@ Tur modu verisi cihazda IndexedDB'de tutulur; çevrimdışı yapılan değişikl
 
 `.github/workflows/ci.yml`: bağımlılıklar → Drizzle göç kontrolü (şema ile göçler uyumlu mu) → lint → tip kontrolü →
 Vitest → derleme → Playwright (Chromium, mobil görünüm). CI, Postgres'i servis konteyneri olarak çalıştırır.
+
+## Kayıt modu ve kötüye kullanım sınırları
+
+- **Kayıt modu (`SIGNUP_MODE`):** `open` (varsayılan) herkesin e-posta koduyla hesap açmasına izin verir.
+  `invite` ile giriş kodu yalnızca hesabı ya da bekleyen (süresi dolmamış) daveti olan adreslere gönderilir ve
+  davetsiz hesap açılamaz. Diğer adreslere de aynı yanıt döner (adres var mı anlaşılmasın); kod gönderilmez.
+- **Giriş kodu sınırları:** aynı adrese 60 saniyede bir, saatte en çok 5, 24 saatte en çok 10 kod. Tüm adreslere
+  24 saatte gerçekten gönderilen giriş kodu sayısı `OTP_DAILY_CAP`'i (varsayılan 80) aşmaz; Resend'in ücretsiz
+  planındaki günlük 100 e-postadan uyarı ve davetlere yer kalır. Sınıra takılan istek sessizce atlanır ve sunucu
+  günlüğüne adres yazılmadan nedeniyle not edilir.
+- **IP başına sınır:** Better Auth sayaçları veritabanındaki `rate_limit` tablosunda tutulur (sunucusuz kopyalar
+  arasında ortak); giriş kodu isteği IP başına 10 dakikada 5, kod doğrulama 10 dakikada 10. Sınır yalnızca üretim
+  derlemesinde etkindir.
+- **Diğer sınırlar:** barkod araması kullanıcı başına dakikada 60, günde 500 (`app_rate_limit`); davet hane başına
+  ve davet eden kişi başına (tüm haneleri) 24 saatte 20; kullanıcı başına en çok 5 sahip olunan hane. İçe aktarılan
+  `.xlsx` dosyası açılmadan önce ZIP bombasına karşı denetlenir (en çok 2000 parça, 40 MB açılmış veri, parça başına
+  25 MB, 100:1 sıkıştırma oranı) ve en çok 5.000 dolu satır okunur.
+- **Davetler:** davet yalnızca davetin gönderildiği e-posta adresiyle giriş yapmış hesapla kabul edilir. Davet
+  e-postasının konusu sabittir; hane ve kişi adları yalnızca gövdede görünür.

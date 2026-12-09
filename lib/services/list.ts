@@ -3,8 +3,10 @@
  * "alındı" işaretlenince isteğe bağlı lot oluşturulur.
  */
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { catalogItem, catalogPref, type ListItem, listItem } from "@/lib/db/schema";
+import { catalogItem, catalogPref, type ListItem, listItem, plan } from "@/lib/db/schema";
+import { isHttpUrl } from "@/lib/security/url";
 
 export interface ListAddInput {
   catalogItemId: string | null;
@@ -17,9 +19,68 @@ export interface ListAddInput {
   note?: string | null;
 }
 
-/** Eksikleri listeye ekler. Aynı kalem listede (işaretsiz) zaten varsa miktarı büyük olanla günceller. */
-export async function addToList(db: Db, householdId: string, userId: string | null, items: ListAddInput[]) {
+/* ------------------------------------------------------------------ */
+/* Doğrulama                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Tek seferde listeye eklenebilecek en fazla kalem. */
+export const MAX_LIST_ADD = 500;
+
+/** Mağaza bağlantısı: boş → null; en çok 500 karakter, yalnızca http(s). */
+export const listLinkSchema = z
+  .string()
+  .trim()
+  .max(500, "Bağlantı en fazla 500 karakter olabilir.")
+  .refine((s) => s === "" || isHttpUrl(s), "Bağlantı http:// ya da https:// ile başlayan geçerli bir adres olmalı.")
+  .transform((s) => s || null)
+  .nullish();
+
+/** `addToList` girdisi. zod 4'te z.number() NaN ve sonsuzu kabul etmez. */
+export const listAddInputSchema = z.object({
+  catalogItemId: z
+    .uuid("Kalem bulunamadı.")
+    .nullish()
+    .transform((v) => v ?? null),
+  planId: z.uuid("Plan bulunamadı.").nullish(),
+  title: z
+    .string()
+    .trim()
+    .max(200, "Ad en fazla 200 karakter olabilir.")
+    .optional()
+    .transform((s) => s || undefined),
+  quantity: z.number("Miktar sayı olmalı.").min(0, "Miktar negatif olamaz.").max(1_000_000, "Miktar çok büyük."),
+  unit: z.string().trim().min(1, "Birim gerekli.").max(20, "Birim en fazla 20 karakter olabilir."),
+  store: z
+    .string()
+    .trim()
+    .max(60, "Mağaza adı en fazla 60 karakter olabilir.")
+    .nullish()
+    .transform((s) => s || null),
+  link: listLinkSchema,
+  note: z.string().trim().max(500, "Not en fazla 500 karakter olabilir.").nullish(),
+});
+
+export const listAddItemsSchema = z.array(listAddInputSchema).max(MAX_LIST_ADD, `Tek seferde en fazla ${MAX_LIST_ADD} kalem eklenebilir.`);
+
+/* ------------------------------------------------------------------ */
+/* Listeye ekleme                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Eksikleri listeye ekler. Aynı kalem listede (işaretsiz) zaten varsa miktarı büyük olanla günceller.
+ * Girdi doğrulanır (geçersizse ZodError); plan kimlikleri bu haneye ait olmalı (değilse hata, hiçbir şey yazılmaz).
+ */
+export async function addToList(db: Db, householdId: string, userId: string | null, rawItems: ListAddInput[]) {
+  const items = listAddItemsSchema.parse(rawItems);
   if (!items.length) return { added: 0, updated: 0 };
+  const planIds = [...new Set(items.map((i) => i.planId).filter((x): x is string => !!x))];
+  if (planIds.length) {
+    const owned = await db
+      .select({ id: plan.id })
+      .from(plan)
+      .where(and(eq(plan.householdId, householdId), inArray(plan.id, planIds)));
+    if (owned.length !== planIds.length) throw new Error("Plan bulunamadı.");
+  }
   const ids = items.map((i) => i.catalogItemId).filter((x): x is string => !!x);
   const catalog = ids.length
     ? await db

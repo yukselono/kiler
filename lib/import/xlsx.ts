@@ -16,6 +16,7 @@ import ExcelJS from "exceljs";
 import { parseCsv } from "./csv";
 import { canonicalCategory, cellText, normalizeForMatch, parseDone } from "./mapping";
 import type { IgnoredRow, ParsedImportFile, RawListRow, RawOrderRow, SheetPrimitive } from "./types";
+import { assertSafeZip, ZipGuardError } from "./zip-guard";
 
 /** Dosya okunamadığında (biçim, başlık satırı…) kullanıcıya gösterilecek Türkçe hata. */
 export class ImportFileError extends Error {
@@ -44,6 +45,20 @@ export interface SheetData {
 
 /** Başlık satırı yalnızca ilk bu kadar satırda aranır. */
 export const HEADER_SEARCH_ROWS = 10;
+
+/** Bir dosyada (tüm sayfalar) okunacak en fazla dolu satır. */
+export const MAX_IMPORT_ROWS = 5000;
+
+/** Çok büyük tabloları ayrıştırmadan önce reddeder. */
+function assertRowLimit(sheets: SheetData[]): SheetData[] {
+  const rows = sheets.reduce((n, s) => n + s.rows.length, 0);
+  if (rows > MAX_IMPORT_ROWS) {
+    throw new ImportFileError(
+      `Dosyada çok fazla dolu satır var (${rows.toLocaleString("tr-TR")}; en çok ${MAX_IMPORT_ROWS.toLocaleString("tr-TR")}). Gereksiz sayfaları ya da satırları silip tekrar deneyin.`,
+    );
+  }
+  return sheets;
+}
 
 /* ------------------------------------------------------------------ */
 /* exceljs → düz hücre değerleri                                       */
@@ -384,6 +399,18 @@ function toUint8(data: ArrayBuffer | Uint8Array): Uint8Array {
 /** `.xlsx` çalışma kitabını okur (Buffer / ArrayBuffer / Uint8Array). */
 export async function readWorkbook(data: ArrayBuffer | Uint8Array): Promise<ParsedImportFile> {
   const bytes = toUint8(data);
+  // ZIP bombası: exceljs arşivi sınırsız açar; önce merkez dizin ve gerçek açılmış boyutlar denetlenir.
+  try {
+    assertSafeZip(bytes);
+  } catch (err) {
+    if (!(err instanceof ZipGuardError)) throw err;
+    if (["too_many_entries", "too_large", "entry_too_large", "ratio"].includes(err.code)) {
+      throw new ImportFileError(
+        "Dosya açıldığında çok büyük (en çok 40 MB veri ve 2000 parça). Gereksiz sayfaları silip tekrar deneyin ya da .csv olarak indirin.",
+      );
+    }
+    throw new ImportFileError("Dosya okunamadı: geçerli bir .xlsx çalışma kitabı değil.");
+  }
   const wb = new ExcelJS.Workbook();
   try {
     // exceljs tipleri ArrayBuffer benzeri bir "Buffer" bekler; çalışma anında Node Buffer'ı kabul eder
@@ -391,12 +418,12 @@ export async function readWorkbook(data: ArrayBuffer | Uint8Array): Promise<Pars
   } catch {
     throw new ImportFileError("Dosya okunamadı: geçerli bir .xlsx çalışma kitabı değil.");
   }
-  return parseSheets(wb.worksheets.map(worksheetToSheet), "xlsx");
+  return parseSheets(assertRowLimit(wb.worksheets.map(worksheetToSheet)), "xlsx");
 }
 
 /** CSV metnini okur (ayırıcı otomatik: `,` `;` sekme). Liste ya da Siparişler tablosu olabilir. */
 export function readCsv(text: string, sheetName = "CSV"): ParsedImportFile {
-  return parseSheets([matrixToSheet(sheetName, parseCsv(text))], "csv");
+  return parseSheets(assertRowLimit([matrixToSheet(sheetName, parseCsv(text))]), "csv");
 }
 
 function decodeText(bytes: Uint8Array): string {
