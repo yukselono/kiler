@@ -28,7 +28,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: { enabled: false },
   session: {
-    expiresIn: 60 * 60 * 24 * 60, // 60 gün
+    expiresIn: 60 * 60 * 24 * 30, // 30 gün (son kullanımdan itibaren; aydınlatma metninde yazılı: /gizlilik)
     updateAge: 60 * 60 * 24,
     cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
