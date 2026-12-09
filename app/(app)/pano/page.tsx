@@ -6,6 +6,9 @@ import { DateBadge } from "@/components/app/date-badge";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
+import { AutonomyCard } from "@/components/dashboard/autonomy-card";
+import { EmergencyCard } from "@/components/dashboard/emergency-card";
+import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
 import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { CheckDoneButton } from "@/components/inventory/lot-actions";
 import { AddGapsButton } from "@/components/plan/plan-bulk";
@@ -17,8 +20,12 @@ import { db } from "@/lib/db/client";
 import type { AlertRow } from "@/lib/db/schema";
 import { DISCLAIMER, formatNumber, seasonLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
+import { isFamilyCardEmpty } from "@/lib/family-card/types";
 import { ensureEvaluatedToday } from "@/lib/services/alerts";
+import { getAutonomy } from "@/lib/services/autonomy";
 import { getDashboard } from "@/lib/services/dashboard";
+import { getFamilyCard } from "@/lib/services/family-card";
+import { applyRotationAutopilot } from "@/lib/services/rotation-autopilot";
 
 export const metadata: Metadata = { title: "Pano" };
 
@@ -62,8 +69,16 @@ export default async function DashboardPage() {
   const ctx = await requireMember("/pano");
   const today = todayInTz(ctx.household.timezone);
   await ensureEvaluatedToday(db, ctx.householdId, ctx.household.lastEvaluatedOn, today);
-  const d = await getDashboard(db, ctx.householdId, today);
   const writable = canWrite(ctx.role);
+  // Döner kiler otomatik pilotu: yeni ayın ilk açılışında o ayın yenileme miktarları listeye (yalnızca düzenleyiciler)
+  const autopilot = writable
+    ? await applyRotationAutopilot(db, ctx.householdId, ctx.user.id, today).catch((err: unknown) => {
+        console.error("[pano] döner kiler otomatik pilotu", err);
+        return null;
+      })
+    : null;
+  const d = await getDashboard(db, ctx.householdId, today);
+  const [autonomy, familyCard] = await Promise.all([getAutonomy(db, d.model, today), getFamilyCard(db, ctx.householdId)]);
   const seasonAlert = d.alerts.find((a) => a.rule === "SEASON_WINTER" || a.rule === "SEASON_SUMMER");
   const seasonPayload = seasonAlert?.payload as (SeasonPayload & { message?: string }) | undefined;
   // Stok uyarıları "Kritik eksikler" kartında ve plan sayfasında zaten görünüyor; listede yalnızca sayısı.
@@ -120,6 +135,20 @@ export default async function DashboardPage() {
           ))}
         </section>
       ) : null}
+
+      {autopilot && (autopilot.added > 0 || autopilot.updated > 0) ? (
+        <p role="status" className="rounded-xl border bg-muted p-3 text-sm">
+          Döner kiler: bu ayın yenileme miktarları alışveriş listesine eklendi ({autopilot.added + autopilot.updated} kalem).{" "}
+          <Link href="/liste" className="font-medium text-primary underline-offset-2 hover:underline">
+            Listeye git
+          </Link>
+        </p>
+      ) : null}
+
+      <AutonomyCard rows={autonomy} />
+
+      <EmergencyCard cardFilled={!isFamilyCardEmpty(familyCard)} />
+      <EmergencyWarmup householdId={ctx.householdId} userId={ctx.user.id} />
 
       {d.lotCount === 0 ? (
         <section className="space-y-3 rounded-2xl border border-dashed p-4">

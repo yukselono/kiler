@@ -1,4 +1,4 @@
-import { Plus, ScanLine } from "lucide-react";
+import { PackageMinus, Plus, Printer, ScanLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
@@ -63,6 +63,20 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
           ) : null
         }
       />
+      <div className="grid grid-cols-2 gap-2">
+        {writable ? (
+          <Button asChild variant="outline" className="h-12">
+            <a href="/tuket">
+              <PackageMinus /> Tüket modu
+            </a>
+          </Button>
+        ) : null}
+        <Button asChild variant="outline" className={writable ? "h-12" : "col-span-2 h-12"}>
+          <a href="/api/yazdir?tur=envanter">
+            <Printer /> Kağıt yedek (PDF)
+          </a>
+        </Button>
+      </div>
       <InventoryFilters locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
 
       {fifo.length ? (

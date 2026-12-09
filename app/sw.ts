@@ -7,6 +7,9 @@
  * Tur modu (SPEC §5.5) verisini cihazdaki depodan (IndexedDB) okur; sayfa yalnızca kabuktur ve konum adres
  * çubuğundan okunur. Bu yüzden çevrimdışıyken hiç açılmamış bir `/tur/{konum}` adresine de önbellekteki herhangi
  * bir tur sayfası verilir. Tur sayfaları ayrı ve daha uzun ömürlü bir önbellekte tutulur (bodrumda, günler sonra).
+ *
+ * Acil durum sayfaları (`/kesinti`, `/aile-karti`, `/tuket`) da aynı şekilde: veriyi cihazdaki depodan okurlar,
+ * ayrı bir önbellekte ("kiler-acil") uzun süre tutulurlar ve panoda ön yüklenirler (components/dashboard/emergency-warmup.tsx).
  */
 import { defaultCache } from "@serwist/turbopack/worker";
 import {
@@ -55,12 +58,42 @@ const tourPages: RuntimeCaching = {
   }),
 };
 
+/** Çıkışta silinir: lib/pwa.ts. Pano ön yüklemesi de bu adı kullanır (components/dashboard/emergency-warmup.tsx). */
+const EMERGENCY_CACHE = "kiler-acil";
+const EMERGENCY_PATH = /^\/(?:kesinti|aile-karti|tuket)\/?$/;
+
+async function cachedEmergencyPage(url: URL): Promise<Response | undefined> {
+  const cache = await caches.open(EMERGENCY_CACHE);
+  const path = url.pathname.replace(/\/$/, "");
+  return (await cache.match(path, { ignoreSearch: true, ignoreVary: true })) ?? undefined;
+}
+
+const emergencyPages: RuntimeCaching = {
+  matcher: ({ request, url, sameOrigin }) => sameOrigin && request.mode === "navigate" && EMERGENCY_PATH.test(url.pathname),
+  handler: new NetworkFirst({
+    cacheName: EMERGENCY_CACHE,
+    // Kesintide mobil şebeke zayıf olur: uzun beklemek yerine cihazdaki sayfa açılır, veri zaten cihazda.
+    networkTimeoutSeconds: 4,
+    matchOptions: { ignoreSearch: true, ignoreVary: true },
+    plugins: [
+      new ExpirationPlugin({ maxEntries: 10, maxAgeSeconds: 90 * 86_400 }),
+      {
+        // Yönlendirme (oturum yok → giriş) ya da hata yanıtı önbelleğe yazılmasın: eski ama çalışan kopya kalsın.
+        cacheWillUpdate: async ({ response }) => (response.ok && !response.redirected ? response : null),
+      },
+      {
+        handlerDidError: async ({ request }) => (await cachedEmergencyPage(new URL(request.url))) ?? (await serwist.matchPrecache(OFFLINE_URL)),
+      },
+    ],
+  }),
+};
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: [tourPages, ...defaultCache],
+  runtimeCaching: [tourPages, emergencyPages, ...defaultCache],
   fallbacks: {
     entries: [
       {

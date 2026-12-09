@@ -120,6 +120,10 @@ export const household = pgTable("household", {
   seasonSummerStart: text("season_summer_start").notNull().default("05-15"),
   params: jsonb("params").$type<ParamsOverride>().notNull().default({}),
   lastEvaluatedOn: date("last_evaluated_on", { mode: "string" }),
+  /** Döner kiler otomatik pilotu: yeni ayın ilk açılışında o ayın yenileme miktarları listeye eklenir */
+  rotationAutopilot: boolean("rotation_autopilot").notNull().default(false),
+  /** Otomatik pilotun en son uyguladığı ay ('YYYY-MM'); aynı ay iki kez eklenmez */
+  rotationAppliedMonth: text("rotation_applied_month"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -658,6 +662,61 @@ export const scoreSnapshot = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Takvim beslemesi, aile acil durum kartı                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Kişisel takvim (ICS) bağlantısı: kullanıcı başına bir gizli belirteç; yalnızca SHA-256 özeti saklanır.
+ * Besleme, kullanıcının üye olduğu tüm hanelerin verisini içerir. Yenilenince eski bağlantı çalışmaz.
+ */
+export const calendarFeed = pgTable("calendar_feed", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: createdAt(),
+  rotatedAt: ts("rotated_at").notNull().defaultNow(),
+  lastAccessedAt: ts("last_accessed_at"),
+});
+
+export interface FamilyContact {
+  name: string;
+  phone: string;
+  /** Yakınlık / not ("teyze", "komşu", "aile hekimi") */
+  relation?: string;
+}
+
+export interface ImportantNumber {
+  label: string;
+  number: string;
+}
+
+/** Deprem hazırlığı kontrol listesinde elle işaretlenen maddeler */
+export type FamilyCardChecks = Partial<Record<"anchorFurniture" | "knowGasValve" | "bagNearExit", boolean>>;
+
+/** Hane acil durum kartı (toplanma alanı, iletişim, vana ve sigorta yerleri). Kişisel veri içerir. */
+export const familyCard = pgTable("family_card", {
+  householdId: uuid("household_id")
+    .primaryKey()
+    .references(() => household.id, { onDelete: "cascade" }),
+  assemblyArea: text("assembly_area"),
+  meetingPoint: text("meeting_point"),
+  outOfAreaName: text("out_of_area_name"),
+  outOfAreaPhone: text("out_of_area_phone"),
+  contacts: jsonb("contacts").$type<FamilyContact[]>().notNull().default([]),
+  gasValve: text("gas_valve"),
+  waterValve: text("water_valve"),
+  fuseBox: text("fuse_box"),
+  /** Boşsa arayüz varsayılanları (112 vb.) gösterir */
+  importantNumbers: jsonb("important_numbers").$type<ImportantNumber[]>().notNull().default([]),
+  notes: text("notes"),
+  checks: jsonb("checks").$type<FamilyCardChecks>().notNull().default({}),
+  updatedBy: text("updated_by"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/* ------------------------------------------------------------------ */
 /* İlişkiler (db.query için)                                           */
 /* ------------------------------------------------------------------ */
 
@@ -770,3 +829,5 @@ export type OrderLine = typeof orderLine.$inferSelect;
 export type ListItem = typeof listItem.$inferSelect;
 export type AlertRow = typeof alert.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
+export type CalendarFeed = typeof calendarFeed.$inferSelect;
+export type FamilyCard = typeof familyCard.$inferSelect;

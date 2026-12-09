@@ -1,7 +1,7 @@
 "use client";
 
 /** Tur başlangıcı: konum seç (büyük düğmeler) ya da etiketi okut (SPEC §5.5 adım 1). */
-import { CheckCircle2, ChevronRight, ClipboardList, MapPinOff, QrCode } from "lucide-react";
+import { CheckCircle2, ChevronRight, ClipboardList, MapPinOff, PackageMinus, QrCode } from "lucide-react";
 import type { OfflineLocation } from "@/lib/offline/db";
 import type { LocationStats } from "@/lib/offline/hooks";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,14 @@ export function LocationPicker({
         <QrCode className="size-6" aria-hidden />
         Konum etiketini okut
       </button>
+      {/* Mutfak "Tüket" modu (çevrimdışı çalışır; düz bağlantı: service worker önbellekteki sayfayı verir) */}
+      <a
+        href="/tuket"
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border px-4 text-sm font-medium hover:bg-muted"
+      >
+        <PackageMinus className="size-5" aria-hidden />
+        Tüket modu: barkodla stoktan düş
+      </a>
 
       <section aria-labelledby="tur-konumlar">
         <h2 id="tur-konumlar" className="mb-2 text-sm font-semibold text-muted-foreground">
