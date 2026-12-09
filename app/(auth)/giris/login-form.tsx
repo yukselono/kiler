@@ -123,12 +123,12 @@ export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: bool
               Giriş yap
             </Button>
             <div className="flex justify-between text-sm">
-              <button type="button" className="text-muted-foreground underline" onClick={() => setStep("email")}>
+              <button type="button" className="inline-flex min-h-11 items-center text-muted-foreground underline" onClick={() => setStep("email")}>
                 E-postayı değiştir
               </button>
               <button
                 type="button"
-                className="text-muted-foreground underline disabled:no-underline disabled:opacity-70"
+                className="inline-flex min-h-11 items-center text-right text-muted-foreground underline disabled:no-underline disabled:opacity-70"
                 onClick={sendCode}
                 disabled={pending || wait > 0}
               >

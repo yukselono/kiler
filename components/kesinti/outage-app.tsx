@@ -300,7 +300,7 @@ export function OutageApp({
               <li key={`${n.label}-${n.number}`} className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
                 <span className="min-w-0">{n.label}</span>
                 {href ? (
-                  <a href={href} className="shrink-0 rounded-lg border px-3 py-2 font-semibold tabular-nums">
+                  <a href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
                     {n.number}
                   </a>
                 ) : (
@@ -312,7 +312,7 @@ export function OutageApp({
           {card.outOfAreaName && card.outOfAreaPhone ? (
             <li className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
               <span className="min-w-0">Bölge dışı: {card.outOfAreaName}</span>
-              <a href={telHref(card.outOfAreaPhone) ?? undefined} className="shrink-0 rounded-lg border px-3 py-2 font-semibold tabular-nums">
+              <a href={telHref(card.outOfAreaPhone) ?? undefined} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
                 {card.outOfAreaPhone}
               </a>
             </li>

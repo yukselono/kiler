@@ -71,7 +71,7 @@ function MenuGroup({ title, items }: { title: string; items: MenuItem[] }) {
       <ul className="overflow-hidden rounded-2xl border bg-card">
         {items.map(({ href, title: t, subtitle, icon: Icon }, i) => (
           <li key={href} className={i > 0 ? "border-t" : undefined}>
-            <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted">
+            <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
                 <Icon className="size-5" aria-hidden />
               </span>

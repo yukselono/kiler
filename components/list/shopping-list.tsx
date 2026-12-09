@@ -133,7 +133,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
                     onClick={() => run(() => toggleListItemAction(r.id, true), undefined)}
                     className="flex size-11 shrink-0 items-center justify-center rounded-lg border-2 border-muted-foreground/40 hover:border-primary disabled:opacity-50"
                   />
-                  <button type="button" className="min-w-0 flex-1 py-1 text-left" onClick={() => writable && setEditing(r)} disabled={!writable}>
+                  <button type="button" className="min-h-11 min-w-0 flex-1 rounded-md py-1 text-left" onClick={() => writable && setEditing(r)} disabled={!writable}>
                     <span className="block font-medium">
                       {r.title}
                       {r.priority === "kritik" ? <span className="ml-2 text-xs font-semibold text-destructive">Kritik</span> : null}

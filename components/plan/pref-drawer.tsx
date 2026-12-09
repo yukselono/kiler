@@ -50,7 +50,7 @@ export function PrefButton({ data }: { data: PrefDrawerData }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" className="h-10 px-2" onClick={() => setOpen(true)} data-testid="pref-open">
+      <Button variant="ghost" className="h-11 px-2" onClick={() => setOpen(true)} data-testid="pref-open">
         <Settings2 /> Tercihler
       </Button>
       {open ? <PrefDrawer data={data} open={open} onOpenChange={setOpen} /> : null}

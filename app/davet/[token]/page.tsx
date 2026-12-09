@@ -114,7 +114,7 @@ async function Invite({ params }: { params: PageProps<"/davet/[token]">["params"
       {emailMismatch ? (
         <div role="alert" className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-left text-sm">
           <p className="flex items-center gap-2 font-medium">
-            <MailWarning className="size-4 shrink-0" aria-hidden /> Davet başka bir e-posta adresine gönderildi
+            <MailWarning className="size-4 shrink-0 text-warning" aria-hidden /> Davet başka bir e-posta adresine gönderildi
           </p>
           <p className="text-muted-foreground">
             Bu davet yalnızca <span className="break-all font-medium text-foreground">{maskEmail(preview.email!)}</span>{" "}

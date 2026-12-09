@@ -80,7 +80,8 @@ export function OnboardingWizard({
     }
     setError(null);
     setStep((s) => Math.min(STEPS.length - 1, Math.max(0, s + delta)));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Azaltılmış hareket tercihinde yumuşak kaydırma yok.
+    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
   function submit() {

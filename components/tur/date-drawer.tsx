@@ -132,7 +132,7 @@ function DateDrawerBody({ t, today, actions, onDone }: { t: TourLot; today: stri
                 aria-checked={mode === "split"}
                 onClick={() => setMode("split")}
                 data-testid="date-split"
-                className="min-h-10 flex-1 text-left font-medium"
+                className="min-h-11 flex-1 text-left font-medium"
               >
                 Bir kısmı farklı tarihli: ayrı lot yap
               </button>

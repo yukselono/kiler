@@ -437,7 +437,7 @@ function FreezeTest({
   return (
     <div className={cn("space-y-2", inline ? "rounded-xl bg-muted/50 p-3" : "border-t bg-muted/30 px-4 py-3")}>
       <p className="flex items-start gap-2 text-sm">
-        <Snowflake className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden />
+        <Snowflake className="mt-0.5 size-4 shrink-0 text-chart-4" aria-hidden />
         <span>
           <span className="font-medium">Donma testi{pending ? " bekliyor" : ""}.</span> {FREEZE_HINT}
           {known != null ? <span className="text-muted-foreground"> Kayıtlı en düşük: {temp(known)}.</span> : null}
