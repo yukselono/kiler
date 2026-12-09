@@ -10,6 +10,7 @@ import { alertWeather } from "@/components/dashboard/alert-link";
 import { AutonomyCard } from "@/components/dashboard/autonomy-card";
 import { EmergencyCard } from "@/components/dashboard/emergency-card";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
+import { RecipeSuggestions } from "@/components/dashboard/recipe-suggestions";
 import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { CheckDoneButton } from "@/components/inventory/lot-actions";
 import { AddGapsButton } from "@/components/plan/plan-bulk";
@@ -26,6 +27,7 @@ import { ensureEvaluatedToday } from "@/lib/services/alerts";
 import { getAutonomy } from "@/lib/services/autonomy";
 import { getDashboard } from "@/lib/services/dashboard";
 import { getFamilyCard } from "@/lib/services/family-card";
+import { suggestRecipes } from "@/lib/services/recipes";
 import { applyRotationAutopilot } from "@/lib/services/rotation-autopilot";
 
 export const metadata: Metadata = { title: "Pano" };
@@ -79,7 +81,11 @@ export default async function DashboardPage() {
       })
     : null;
   const d = await getDashboard(db, ctx.householdId, today);
-  const [autonomy, familyCard] = await Promise.all([getAutonomy(db, d.model, today), getFamilyCard(db, ctx.householdId)]);
+  const [autonomy, familyCard, recipes] = await Promise.all([
+    getAutonomy(db, d.model, today),
+    getFamilyCard(db, ctx.householdId),
+    suggestRecipes(db, ctx.householdId, today, { limit: 2 }),
+  ]);
   const seasonAlert = d.alerts.find((a) => a.rule === "SEASON_WINTER" || a.rule === "SEASON_SUMMER");
   const seasonPayload = seasonAlert?.payload as (SeasonPayload & { message?: string }) | undefined;
   // Stok uyarıları "Kritik eksikler" kartında ve plan sayfasında zaten görünüyor; listede yalnızca sayısı.
@@ -212,6 +218,8 @@ export default async function DashboardPage() {
           </Link>
         ) : null}
       </Card>
+
+      <RecipeSuggestions recipes={recipes} />
 
       <Card title="Kontroller" icon={<Wrench className="size-5" />} id="kontroller">
         {d.checks.length === 0 ? (
