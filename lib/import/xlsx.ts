@@ -14,6 +14,7 @@
  */
 import ExcelJS from "exceljs";
 import { parseCsv } from "./csv";
+import { unescapeCellValue, unescapeFormulaText } from "./escape";
 import { canonicalCategory, cellText, normalizeForMatch, parseDone } from "./mapping";
 import type { IgnoredRow, ParsedImportFile, RawListRow, RawOrderRow, SheetPrimitive } from "./types";
 
@@ -79,7 +80,7 @@ function worksheetToSheet(ws: ExcelJS.Worksheet): SheetData {
   ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     const cells: (SheetCell | undefined)[] = [];
     row.eachCell({ includeEmpty: false }, (cell, col) => {
-      const v = excelCellValue(cell);
+      const v = unescapeCellValue(excelCellValue(cell));
       if (v === null || v === "") return;
       cells[col - 1] = { v, fmt: typeof cell.numFmt === "string" ? cell.numFmt : null };
     });
@@ -91,7 +92,10 @@ function worksheetToSheet(ws: ExcelJS.Worksheet): SheetData {
 function matrixToSheet(name: string, matrix: string[][]): SheetData {
   const rows: SheetRow[] = [];
   matrix.forEach((r, i) => {
-    const cells: (SheetCell | undefined)[] = r.map((v) => (v.trim() === "" ? undefined : { v }));
+    const cells: (SheetCell | undefined)[] = r.map((raw) => {
+      const v = unescapeFormulaText(raw);
+      return v.trim() === "" ? undefined : { v };
+    });
     if (cells.some(Boolean)) rows.push({ rowNumber: i + 1, cells });
   });
   return { name, rows };
