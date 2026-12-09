@@ -43,5 +43,5 @@ bağlayarak deneyin. Yılda bir kez geri yükleme provası yapmanız önerilir.
 ## Göçler
 
 Üretim dağıtımında `pnpm build:vercel` önce `scripts/deploy-migrate.ts` ile bekleyen göçleri uygular
-(yalnızca `VERCEL_ENV=production`; önizleme dağıtımları veritabanına dokunmaz). Göçler yalnızca
+ve genel katalog tohumunu yazar (yalnızca `VERCEL_ENV=production`; önizleme dağıtımları veritabanına dokunmaz). Göçler yalnızca
 ekleyici yazılmalıdır (yeni tablo/sütun; sütun silme veya yeniden adlandırma iki ayrı sürümde yapılır).

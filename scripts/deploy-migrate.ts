@@ -5,10 +5,14 @@
  *
  * Aynı anda iki üretim derlemesi başlarsa danışma kilidi (advisory lock) göçleri sıraya koyar.
  * Havuzsuz bağlantı (DATABASE_URL_UNPOOLED) tercih edilir: oturum kilidi PgBouncer üzerinden güvenilmez.
+ *
+ * Göçlerden sonra genel katalog tohumu da yazılır (idempotent upsert): yeni katalog kalemleri ve alanları
+ * (ör. evcil hayvan maması, kartuş valf tipi) kodla birlikte yayına çıkar.
  */
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { seedCatalog } from "./seed";
 
 const LOCK_KEY = 4_524_101; // "kiler-migrate" için sabit anahtar
 
@@ -29,6 +33,8 @@ async function main() {
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
     await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
     console.log(`[göç] Göçler uygulandı (${Date.now() - started} ms).`);
+    const n = await seedCatalog(url);
+    console.log(`[göç] Katalog tohumu yazıldı: ${n} kalem (${Date.now() - started} ms).`);
   } finally {
     await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
     client.release();

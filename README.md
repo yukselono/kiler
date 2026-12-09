@@ -123,6 +123,9 @@ Tur modu verisi cihazda IndexedDB'de tutulur; çevrimdışı yapılan değişikl
 
 ## Dağıtım (Vercel + Neon)
 
+Üretim dağıtımı bekleyen göçleri ve genel katalog tohumunu otomatik uygular; günlük şifreli yedeğin kurulumu ve
+geri yükleme adımları için [docs/yedekleme.md](docs/yedekleme.md).
+
 1. Neon'da bir veritabanı oluşturun; bağlantı dizesini `DATABASE_URL` olarak tanımlayın.
 2. Vercel projesinde ortam değişkenlerini girin (bkz. `.env.example`): `DATABASE_URL`, `BETTER_AUTH_SECRET`,
    `BETTER_AUTH_URL` ve `APP_URL` (ör. `https://kiler.example.com`), `RESEND_API_KEY`, `EMAIL_FROM`,
