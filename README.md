@@ -109,6 +109,17 @@ pnpm build && pnpm start
 Tur modu verisi cihazda IndexedDB'de tutulur; çevrimdışı yapılan değişiklikler kuyruğa alınır ve bağlantı gelince
 `/api/sync` ile eşitlenir (alan bazında son yazan kazanır, çakışmalar gösterilir).
 
+## Gizlilik (KVKK)
+
+- `/gizlilik`: herkese açık aydınlatma metni ve çerez listesi (`app/gizlilik/page.tsx`). Yayından önce
+  `[VERİ SORUMLUSU ADI]` ve `[İLETİŞİM E-POSTASI]` doldurulmalı ve metin hukukçuya inceletilmelidir.
+- Ayarlar → Hesap ve gizlilik: oturum listesi ve oturum kapatma, "Kişisel verilerim (JSON)"
+  (`/api/export/personal`, ek bölümler için `lib/export/personal.ts` içindeki genişletme noktası) ve e-posta kodu
+  ile onaylanan hesap silme (`lib/services/account.ts`).
+- Sağlık bilgileri (hamilelik, emzirme, düzenli ilaç, alerji/beslenme notu) hane başına açık rıza ister
+  (`lib/services/consent.ts`); rıza yokken kaydedilmez ve öneri motoruna gitmez, rıza geri alınınca silinir.
+- Oturum süresi 30 gün; e-posta gönderim kayıtları 180 gün saklanır.
+
 ## Dağıtım (Vercel + Neon)
 
 1. Neon'da bir veritabanı oluşturun; bağlantı dizesini `DATABASE_URL` olarak tanımlayın.
