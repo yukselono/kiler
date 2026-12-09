@@ -42,6 +42,8 @@ export const auth = betterAuth({
         await sendEmail({
           to: email,
           subject: `Kiler giriş kodunuz: ${otp}`,
+          // Kod veritabanında yalnızca hash'li tutulur (storeOTP); gönderim kaydına da düz yazılmasın.
+          logSubject: "Kiler giriş kodunuz",
           react: createElement(OtpEmail, { otp }),
           kind: "otp",
         });

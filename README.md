@@ -9,7 +9,7 @@ Ayrıntılı ürün tanımı: [SPEC.md](SPEC.md).
 
 ## Hızlı başlangıç (yerel)
 
-Gerekenler: Node.js 22+ ve pnpm (`corepack enable`). Docker ya da ayrıca kurulmuş Postgres gerekmez; yerelde gömülü
+Gerekenler: Node.js 24 ve pnpm (`corepack enable`). Docker ya da ayrıca kurulmuş Postgres gerekmez; yerelde gömülü
 bir Postgres (`embedded-postgres`) kullanılır.
 
 ```bash

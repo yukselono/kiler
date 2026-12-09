@@ -12,6 +12,12 @@ import { env, isDevMailbox } from "@/lib/env";
 export interface SendEmailInput {
   to: string;
   subject: string;
+  /**
+   * email_log'a yazılacak konu (verilmezse `subject`). Konu gizli bir değer içeriyorsa (ör. giriş kodu)
+   * kodsuz hâlini verin: gerçek gönderimde kayda yalnızca bu yazılır. Geliştirici posta kutusunda
+   * (/dev/posta) konu ve içerik olduğu gibi saklanır.
+   */
+  logSubject?: string;
   react: ReactElement;
   /** e-posta türü: otp, alert, digest, invite… */
   kind: string;
@@ -51,6 +57,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     return { ok: true, id: row?.id };
   }
 
+  const loggedSubject = input.logSubject ?? input.subject;
   try {
     const { data, error } = await resend().emails.send({
       from: env.emailFrom,
@@ -63,14 +70,14 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     if (error) throw new Error(error.message);
     await db
       .insert(emailLog)
-      .values({ to: input.to, subject: input.subject, kind: input.kind, status: "sent", providerId: data?.id ?? null });
+      .values({ to: input.to, subject: loggedSubject, kind: input.kind, status: "sent", providerId: data?.id ?? null });
     return { ok: true, id: data?.id };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[e-posta] gönderilemedi:", message);
     await db
       .insert(emailLog)
-      .values({ to: input.to, subject: input.subject, kind: input.kind, status: "failed", error: message })
+      .values({ to: input.to, subject: loggedSubject, kind: input.kind, status: "failed", error: message })
       .catch(() => {});
     return { ok: false, error: message };
   }
