@@ -9,7 +9,7 @@
  */
 import type { CheckKind } from "@/lib/catalog/seed";
 import type { StorageHint } from "@/lib/db/schema";
-import type { DatePrecision, DateType, Priority } from "@/lib/engine/types";
+import type { DatePrecision, DateType, LotStatus, Priority } from "@/lib/engine/types";
 
 export type { CheckKind, StorageHint };
 
@@ -56,6 +56,28 @@ export interface RawOrderRow {
   orderedOn: SheetPrimitive;
 }
 
+/**
+ * "Lotlar" sayfasının bir satırı (dışa aktarmanın Lotlar sayfası: Kalem, Ürün, Miktar, Birim, Tarih türü,
+ * Tarih, Hassasiyet, Konum, Durum, Not).
+ */
+export interface RawLotRow {
+  rowNumber: number;
+  /** Katalog kalemi adı */
+  item: string | null;
+  /** Ürün (marka + ad) */
+  product: string | null;
+  quantity: SheetPrimitive;
+  unit: string | null;
+  dateType: string | null;
+  date: SheetPrimitive;
+  /** Tarih hücresinin sayı biçimi (xlsx) */
+  dateFormat?: string | null;
+  precision: string | null;
+  location: string | null;
+  status: string | null;
+  note: string | null;
+}
+
 /** İçe alınmayan ama raporda görünen satır (bölüm başlığı, toplam satırı, açıklama…). */
 export interface IgnoredRow {
   sheet: string;
@@ -72,6 +94,9 @@ export interface ParsedImportFile {
   ordersHeaderRow: number | null;
   listRows: RawListRow[];
   orderRows: RawOrderRow[];
+  /** "Lotlar" sayfası (yalnızca xlsx; yoksa null / boş) */
+  lotsSheet?: string | null;
+  lotRows?: RawLotRow[];
   ignoredRows: IgnoredRow[];
   warnings: string[];
 }
@@ -179,6 +204,8 @@ export interface PlannedRow {
   note: string | null;
   done: boolean;
   lot: LotProposal | null;
+  /** Kalemin lotları "Lotlar" sayfasından geliyor; satırın kendi lot önerisi kullanılmaz */
+  lotsFromSheet?: number;
   warnings: string[];
 }
 
@@ -243,6 +270,37 @@ export interface PlannedOrder {
   lines: PlannedOrderLine[];
 }
 
+/** "Lotlar" sayfasından bir lot (dışa aktarılmış dosyayı geri yükleme). */
+export interface PlannedLot {
+  rowNumber: number;
+  /** Tablodaki kalem adı */
+  itemName: string;
+  action: "create" | "skip";
+  /** Atlanma nedeni */
+  reason?: string;
+  /** Bu planın `items` anahtarı (kalem bu içe aktarmada da varsa) */
+  itemKey: string | null;
+  /** Kalem slug'ı ve kapsamı (genel katalog ya da hanenin kendi kalemi) */
+  catalogSlug: string | null;
+  scope: "global" | "household" | null;
+  /** Eşleşen kalemin adı */
+  matchedName: string | null;
+  /** list: Liste sayfasındaki satır · catalog: katalogda aynı ad · fuzzy: benzer ad (puan ≥ 0,8) */
+  matchedVia: "list" | "catalog" | "fuzzy" | null;
+  product: string | null;
+  quantity: number;
+  unit: string;
+  dateType: DateType;
+  expiresOn: string | null;
+  precision: DatePrecision | null;
+  /** Konum adı (boşsa konumsuz) */
+  location: string | null;
+  status: LotStatus;
+  needsCheck: boolean;
+  note: string | null;
+  warnings: string[];
+}
+
 export interface ImportSummary {
   /** İçe alınmaya aday Liste satırı sayısı = matched + created + skipped */
   listRows: number;
@@ -252,7 +310,10 @@ export interface ImportSummary {
   /** Oluşturulacak farklı yeni kalem sayısı */
   newItems: number;
   targets: number;
+  /** Tüm lot önerileri (Liste satırları + Lotlar sayfası) */
   lots: number;
+  /** Bunların "Lotlar" sayfasından gelenleri */
+  sheetLots: number;
   placeholderLots: number;
   checks: number;
   orders: number;
@@ -269,6 +330,8 @@ export interface ImportPlan {
   rows: PlannedRow[];
   items: PlannedItem[];
   orders: PlannedOrder[];
+  /** "Lotlar" sayfası satırları */
+  lots: PlannedLot[];
   ignored: IgnoredRow[];
   /** Satıra bağlı olmayan uyarılar */
   warnings: string[];
@@ -280,7 +343,7 @@ export interface ImportPlan {
 /* ------------------------------------------------------------------ */
 
 export interface ImportMessage {
-  sheet: "Liste" | "Siparişler" | null;
+  sheet: "Liste" | "Lotlar" | "Siparişler" | null;
   rowNumber: number | null;
   level: "info" | "warning";
   text: string;
@@ -299,8 +362,11 @@ export interface ImportReport {
   prefsUpdated: number;
   targetsSet: number;
   lotsCreated: number;
-  /** Zaten stok olduğu için oluşturulmayan lotlar */
+  /** Zaten stok olduğu (Liste) ya da aynı lot kayıtlı olduğu (Lotlar) için oluşturulmayan lotlar */
   lotsSkipped: number;
+  /** Lotlar sayfasındaki adla oluşturulan konum ve ürün sayısı */
+  locationsCreated: number;
+  productsCreated: number;
   checksCreated: number;
   ordersCreated: number;
   /** Zaten kayıtlı olduğu için atlanan siparişler */

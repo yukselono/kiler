@@ -8,8 +8,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatLotDate } from "@/lib/dates";
-import { dateTypeLabel, formatMoney, formatNumber, orderStatusLabel, priorityLabel } from "@/lib/i18n/tr";
-import type { ImportPlan, ImportReport, PlannedRow, RowOverride } from "@/lib/import/types";
+import { dateTypeLabel, formatMoney, formatNumber, lotStatusLabel, orderStatusLabel, priorityLabel } from "@/lib/i18n/tr";
+import type { ImportPlan, ImportReport, PlannedLot, PlannedRow, RowOverride } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
 
 export interface ImportPlanOption {
@@ -27,6 +27,7 @@ interface FileInfo {
   format: "xlsx" | "csv";
   listSheet: string | null;
   ordersSheet: string | null;
+  lotsSheet?: string | null;
 }
 
 type Filter = "all" | "create" | "skip" | "warn";
@@ -116,7 +117,8 @@ export function ImportWizard({
         </h2>
         <p className="text-sm text-muted-foreground">
           Google Sheets&apos;te <strong>Dosya → İndir → Microsoft Excel (.xlsx)</strong> ile indirin. &quot;Liste&quot; sayfasındaki her satır bir katalog
-          kalemine eşlenir ya da yeni kalem olur; &quot;Siparişler&quot; sayfası varsa siparişler de alınır. Önce önizleme gösterilir, onaylamadan
+          kalemine eşlenir ya da yeni kalem olur; &quot;Siparişler&quot; sayfası varsa siparişler, Kiler&apos;den dışa aktarılan dosyadaki &quot;Lotlar&quot; sayfası varsa lotlar
+          da (konum, tarih ve durumuyla) alınır. Önce önizleme gösterilir, onaylamadan
           hiçbir şey kaydedilmez.
         </p>
 
@@ -289,6 +291,7 @@ function PreviewView({
         </h2>
         <p className="text-sm text-muted-foreground">
           {file.name} · {file.listSheet ? `"${file.listSheet}" sayfası` : "liste"}
+          {file.lotsSheet ? ` + "${file.lotsSheet}"` : ""}
           {file.ordersSheet ? ` + "${file.ordersSheet}"` : ""}
         </p>
         <div className="grid grid-cols-3 gap-2">
@@ -302,6 +305,11 @@ function PreviewView({
         {s.orders ? (
           <p className="text-sm">
             <strong>{s.orders}</strong> sipariş, <strong>{s.lines}</strong> satır · toplam <strong>{formatMoney(s.ordersTotal)}</strong>
+          </p>
+        ) : null}
+        {s.sheetLots ? (
+          <p className="text-sm text-muted-foreground">
+            {s.sheetLots} lot &quot;Lotlar&quot; sayfasından konum, tarih ve durumuyla gelecek; zaten kayıtlı olanlar yeniden eklenmez.
           </p>
         ) : null}
         {s.placeholderLots ? (
@@ -359,6 +367,8 @@ function PreviewView({
         </details>
       ) : null}
 
+      {plan.lots?.length ? <SheetLotsView lots={plan.lots} /> : null}
+
       {plan.orders.length ? (
         <details className="rounded-xl border bg-card p-4">
           <summary className="min-h-8 cursor-pointer text-sm font-medium">Siparişler ({plan.orders.length})</summary>
@@ -383,12 +393,55 @@ function PreviewView({
         <Button variant="outline" className="h-12" onClick={onReset} disabled={busy !== null}>
           <RotateCcw aria-hidden /> Vazgeç
         </Button>
-        <Button className="h-12 flex-1 text-base" onClick={onApply} disabled={busy !== null || s.listRows === s.skipped} data-testid="import-apply">
+        <Button className="h-12 flex-1 text-base" onClick={onApply} disabled={busy !== null || (s.listRows === s.skipped && !s.sheetLots && !s.orders)} data-testid="import-apply">
           {busy === "apply" ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />}
           {s.listRows - s.skipped} satırı içe aktar
         </Button>
       </div>
     </section>
+  );
+}
+
+/** "Lotlar" sayfasının önizlemesi: her satırın kalemi, miktarı, tarihi, konumu ve durumu. */
+function SheetLotsView({ lots }: { lots: PlannedLot[] }) {
+  const skipped = lots.filter((l) => l.action === "skip").length;
+  return (
+    <details className="rounded-xl border bg-card p-4" open={skipped > 0} data-testid="import-sheet-lots">
+      <summary className="min-h-8 cursor-pointer text-sm font-medium">
+        Lotlar ({lots.length - skipped}
+        {skipped ? `, ${skipped} atlanacak` : ""})
+      </summary>
+      <ul className="mt-2 space-y-2 text-sm">
+        {lots.map((l) => (
+          <li key={l.rowNumber} className={cn("rounded-lg border p-2", l.action === "skip" && "border-dashed opacity-80")}>
+            <div className="flex items-start justify-between gap-2">
+              <span className="font-medium">
+                {l.matchedName ?? l.itemName}
+                {l.matchedName && l.matchedName !== l.itemName ? <span className="font-normal text-muted-foreground"> ← {l.itemName}</span> : null}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">{l.rowNumber}. satır</span>
+            </div>
+            {l.action === "skip" ? (
+              <p className="text-warning-foreground dark:text-warning">Atlanacak: {l.reason}</p>
+            ) : (
+              <p className="text-muted-foreground">
+                {formatNumber(l.quantity, 2)} {l.unit}
+                {l.product ? ` · ${l.product}` : ""}
+                {l.expiresOn ? ` · ${dateTypeLabel[l.dateType]} ${formatLotDate(l.expiresOn, l.precision)}` : ""}
+                {l.location ? ` · ${l.location}` : ""} · {lotStatusLabel[l.status]}
+              </p>
+            )}
+            {l.warnings.length ? (
+              <ul className="mt-1 space-y-0.5 text-xs text-warning-foreground dark:text-warning">
+                {l.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -446,6 +499,12 @@ function RowCard({
                   <span className="text-muted-foreground"> · tabloda &quot;{row.quantity.raw}&quot;</span>
                 ) : null}
               </dd>
+            </>
+          ) : null}
+          {row.lotsFromSheet ? (
+            <>
+              <dt className="text-muted-foreground">Stok</dt>
+              <dd>Lotlar sayfasından {row.lotsFromSheet} lot</dd>
             </>
           ) : null}
           {row.lot ? (
@@ -511,7 +570,9 @@ function ReportView({ report, planId, onReset }: { report: ImportReport; planId:
           <Stat label="Lot" value={report.lotsCreated} />
         </div>
         <ul className="space-y-1 text-sm text-muted-foreground">
-          {report.lotsSkipped ? <li>{report.lotsSkipped} lot zaten stokta olduğu için eklenmedi.</li> : null}
+          {report.lotsSkipped ? <li>{report.lotsSkipped} lot zaten kayıtlı ya da stokta olduğu için eklenmedi.</li> : null}
+          {report.locationsCreated ? <li>{report.locationsCreated} yeni konum açıldı.</li> : null}
+          {report.productsCreated ? <li>{report.productsCreated} ürün eklendi.</li> : null}
           {report.checksCreated ? <li>{report.checksCreated} kontrol görevi oluşturuldu.</li> : null}
           {report.ordersCreated || report.ordersSkipped ? (
             <li>
