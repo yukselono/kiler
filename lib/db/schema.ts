@@ -1,0 +1,772 @@
+/**
+ * Kiler veritabanı şeması (Drizzle, Postgres).
+ * SPEC §9 veri modeli + Better Auth tabloları + uygulamanın ihtiyaç duyduğu yardımcı tablolar.
+ */
+import { relations, sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { NotifySettings } from "@/lib/notify";
+import type { ParamsOverride } from "@/lib/engine/params";
+import type { PackInfo, TraceStep } from "@/lib/engine/types";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const createdAt = () => ts("created_at").notNull().defaultNow();
+const updatedAt = () =>
+  ts("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/* ------------------------------------------------------------------ */
+/* Better Auth                                                         */
+/* ------------------------------------------------------------------ */
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: ts("expires_at").notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: ts("access_token_expires_at"),
+    refreshTokenExpiresAt: ts("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Hane, üyelik, davet                                                 */
+/* ------------------------------------------------------------------ */
+
+export const household = pgTable("household", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  city: text("city"),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  timezone: text("timezone").notNull().default("Europe/Istanbul"),
+  floor: text("floor", { enum: ["ground", "mid", "top"] }).notNull().default("mid"),
+  hasBoosterPump: boolean("has_booster_pump").notNull().default(false),
+  heating: text("heating", { enum: ["combi", "central", "electric", "stove"] })
+    .notNull()
+    .default("combi"),
+  cooking: text("cooking", { enum: ["gas", "electric", "induction"] }).notNull().default("gas"),
+  balcony: text("balcony", { enum: ["none", "open", "closed"] }).notNull().default("none"),
+  hasCar: boolean("has_car").notNull().default(false),
+  seasonWinterStart: text("season_winter_start").notNull().default("10-15"),
+  seasonSummerStart: text("season_summer_start").notNull().default("05-15"),
+  params: jsonb("params").$type<ParamsOverride>().notNull().default({}),
+  lastEvaluatedOn: date("last_evaluated_on", { mode: "string" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const membership = pgTable(
+  "membership",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["owner", "editor", "viewer"] }).notNull(),
+    notify: jsonb("notify").$type<Partial<NotifySettings>>().notNull().default({}),
+    lastDigestAt: ts("last_digest_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.userId] }), index("membership_user_idx").on(t.userId)],
+);
+
+export const invite = pgTable(
+  "invite",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role", { enum: ["editor", "viewer"] }).notNull().default("editor"),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: ts("expires_at").notNull(),
+    acceptedAt: ts("accepted_at"),
+    acceptedBy: text("accepted_by").references(() => user.id, { onDelete: "set null" }),
+    invitedBy: text("invited_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("invite_household_idx").on(t.householdId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Kişiler, evcil hayvanlar, cihazlar                                  */
+/* ------------------------------------------------------------------ */
+
+export const person = pgTable(
+  "person",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    nickname: text("nickname").notNull(),
+    birthDate: date("birth_date", { mode: "string" }).notNull(),
+    birthPrecision: text("birth_precision", { enum: ["day", "month", "year"] })
+      .notNull()
+      .default("month"),
+    sex: text("sex", { enum: ["female", "male", "unspecified"] }).notNull().default("unspecified"),
+    activity: text("activity", { enum: ["sedentary", "moderate", "active"] })
+      .notNull()
+      .default("sedentary"),
+    pregnancyDue: date("pregnancy_due", { mode: "string" }),
+    breastfeedingForPersonId: uuid("breastfeeding_for_person_id"),
+    infantFeeding: text("infant_feeding", { enum: ["breast", "formula", "mixed"] }),
+    formulaMlPerDay: integer("formula_ml_per_day"),
+    usesDiapers: boolean("uses_diapers").notNull().default(false),
+    diaperSize: text("diaper_size"),
+    dietFlags: text("diet_flags").array().notNull().default(sql`'{}'::text[]`),
+    hasRegularMeds: boolean("has_regular_meds").notNull().default(false),
+    medsPlanDiscussed: boolean("meds_plan_discussed").notNull().default(false),
+    complementaryFoodApproved: boolean("complementary_food_approved").notNull().default(false),
+    sort: integer("sort").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("person_household_idx").on(t.householdId)],
+);
+
+export const pet = pgTable("pet", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  householdId: uuid("household_id")
+    .notNull()
+    .references(() => household.id, { onDelete: "cascade" }),
+  name: text("name").notNull().default(""),
+  species: text("species").notNull(),
+  weightKg: doublePrecision("weight_kg"),
+  foodGPerDay: doublePrecision("food_g_per_day").notNull().default(0),
+  waterLPerDay: doublePrecision("water_l_per_day").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const device = pgTable("device", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  householdId: uuid("household_id")
+    .notNull()
+    .references(() => household.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  batteryType: text("battery_type", { enum: ["AA", "AAA", "18650", "USB", "builtin"] }).notNull(),
+  batteryCount: integer("battery_count").notNull().default(1),
+  runtimeHours: doublePrecision("runtime_hours").notNull().default(10),
+  dailyUseHours: doublePrecision("daily_use_hours").notNull().default(2),
+  createdAt: createdAt(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Konumlar                                                            */
+/* ------------------------------------------------------------------ */
+
+export const location = pgTable(
+  "location",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    heated: boolean("heated").notNull().default(true),
+    winterMinC: doublePrecision("winter_min_c"),
+    summerMaxC: doublePrecision("summer_max_c"),
+    sunlight: boolean("sunlight").notNull().default(false),
+    humidity: text("humidity", { enum: ["normal", "humid"] }).notNull().default("normal"),
+    floorLevelOpen: boolean("floor_level_open").notNull().default(false),
+    childLock: boolean("child_lock").notNull().default(false),
+    isHigh: boolean("is_high").notNull().default(false),
+    qrToken: text("qr_token").notNull().unique(),
+    sort: integer("sort").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("location_household_idx").on(t.householdId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Planlar ve hedefler                                                 */
+/* ------------------------------------------------------------------ */
+
+export const plan = pgTable(
+  "plan",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    days: integer("days").notNull(),
+    outages: text("outages").array().notNull().default(sql`'{}'::text[]`),
+    evacuation: boolean("evacuation").notNull().default(false),
+    seasonMode: text("season_mode", { enum: ["auto", "both"] }).notNull().default("auto"),
+    campStove: boolean("camp_stove").notNull().default(true),
+    active: boolean("active").notNull().default(true),
+    sort: integer("sort").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("plan_household_idx").on(t.householdId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Katalog ve ürünler                                                  */
+/* ------------------------------------------------------------------ */
+
+export type StorageHint = { text?: string; summer?: string; winter?: string };
+
+export const catalogItem = pgTable(
+  "catalog_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    category: text("category").notNull(),
+    unit: text("unit").notNull(),
+    defaultPriority: text("default_priority", { enum: ["kritik", "onemli", "iyi", "doktora"] })
+      .notNull()
+      .default("onemli"),
+    preferredSource: text("preferred_source"),
+    dateTypeDefault: text("date_type_default", { enum: ["STT", "TETT", "SKT", "none"] })
+      .notNull()
+      .default("none"),
+    checkKind: text("check_kind", {
+      enum: ["recharge", "battery_test", "pressure", "sensor_test", "kit_review", "freeze_test"],
+    }),
+    checkIntervalDays: integer("check_interval_days"),
+    sensitivities: text("sensitivities").array().notNull().default(sql`'{}'::text[]`),
+    maxStorageC: doublePrecision("max_storage_c"),
+    valveType: text("valve_type"),
+    ruleKey: text("rule_key"),
+    scope: text("scope", { enum: ["home", "bag", "both"] }).notNull().default("home"),
+    packSize: doublePrecision("pack_size"),
+    packUnit: text("pack_unit"),
+    kcalPerPack: doublePrecision("kcal_per_pack"),
+    defaultQuantity: doublePrecision("default_quantity"),
+    storageHint: jsonb("storage_hint").$type<StorageHint>(),
+    note: text("note"),
+    householdId: uuid("household_id").references(() => household.id, { onDelete: "cascade" }),
+    sort: integer("sort").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("catalog_item_household_slug_uq").on(t.householdId, t.slug).nullsNotDistinct(),
+    index("catalog_item_household_idx").on(t.householdId),
+  ],
+);
+
+/** Hanenin genel katalog kalemi için kendi tercihleri (mağaza, not, öncelik, tercih edilen ürün). */
+export const catalogPref = pgTable(
+  "catalog_pref",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    catalogItemId: uuid("catalog_item_id")
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: "cascade" }),
+    preferredSource: text("preferred_source"),
+    preferredProductId: uuid("preferred_product_id"),
+    priority: text("priority", { enum: ["kritik", "onemli", "iyi", "doktora"] }),
+    checkIntervalDays: integer("check_interval_days"),
+    storageHint: jsonb("storage_hint").$type<StorageHint>(),
+    note: text("note"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.catalogItemId] })],
+);
+
+export const product = pgTable(
+  "product",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    catalogItemId: uuid("catalog_item_id").references(() => catalogItem.id, { onDelete: "set null" }),
+    householdId: uuid("household_id").references(() => household.id, { onDelete: "cascade" }),
+    brand: text("brand"),
+    name: text("name").notNull(),
+    barcode: text("barcode"),
+    packSize: doublePrecision("pack_size"),
+    packUnit: text("pack_unit"),
+    kcalPerPack: doublePrecision("kcal_per_pack"),
+    url: text("url"),
+    source: text("source", { enum: ["manual", "openfoodfacts", "import"] }).notNull().default("manual"),
+    imageUrl: text("image_url"),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("product_barcode_idx").on(t.barcode),
+    index("product_household_idx").on(t.householdId),
+  ],
+);
+
+/** Open Food Facts yanıt önbelleği (haneden bağımsız). */
+export const barcodeCache = pgTable("barcode_cache", {
+  ean: text("ean").primaryKey(),
+  found: boolean("found").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+  fetchedAt: ts("fetched_at").notNull().defaultNow(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Stok (lot), bakım görevleri                                         */
+/* ------------------------------------------------------------------ */
+
+export const lot = pgTable(
+  "lot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    catalogItemId: uuid("catalog_item_id")
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: "restrict" }),
+    productId: uuid("product_id").references(() => product.id, { onDelete: "set null" }),
+    locationId: uuid("location_id").references(() => location.id, { onDelete: "set null" }),
+    quantity: doublePrecision("quantity").notNull().default(1),
+    unit: text("unit").notNull(),
+    dateType: text("date_type", { enum: ["STT", "TETT", "SKT", "check", "none"] })
+      .notNull()
+      .default("none"),
+    expiresOn: date("expires_on", { mode: "string" }),
+    datePrecision: text("date_precision", { enum: ["day", "month", "year"] }),
+    status: text("status", {
+      enum: ["active", "opened", "consumed", "discarded", "donated", "in_bag"],
+    })
+      .notNull()
+      .default("active"),
+    openedOn: date("opened_on", { mode: "string" }),
+    useWithinDaysAfterOpen: integer("use_within_days_after_open"),
+    acquiredOn: date("acquired_on", { mode: "string" }),
+    price: numeric("price", { precision: 12, scale: 2, mode: "number" }),
+    orderLineId: uuid("order_line_id"),
+    note: text("note"),
+    needsCheck: boolean("needs_check").notNull().default(false),
+    lastVerifiedAt: ts("last_verified_at"),
+    createdAt: createdAt(),
+    createdBy: text("created_by"),
+    updatedAt: updatedAt(),
+    updatedBy: text("updated_by"),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    index("lot_household_idx").on(t.householdId),
+    index("lot_household_updated_idx").on(t.householdId, t.updatedAt),
+    index("lot_location_idx").on(t.locationId),
+    index("lot_catalog_idx").on(t.catalogItemId),
+  ],
+);
+
+export const check = pgTable(
+  "check",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    lotId: uuid("lot_id").references(() => lot.id, { onDelete: "cascade" }),
+    catalogItemId: uuid("catalog_item_id").references(() => catalogItem.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").references(() => location.id, { onDelete: "cascade" }),
+    kind: text("kind", {
+      enum: ["recharge", "battery_test", "pressure", "sensor_test", "kit_review", "freeze_test"],
+    }).notNull(),
+    intervalDays: integer("interval_days"),
+    lastDoneOn: date("last_done_on", { mode: "string" }),
+    nextDueOn: date("next_due_on", { mode: "string" }),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("check_household_idx").on(t.householdId)],
+);
+
+export const target = pgTable(
+  "target",
+  {
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plan.id, { onDelete: "cascade" }),
+    catalogItemId: uuid("catalog_item_id")
+      .notNull()
+      .references(() => catalogItem.id, { onDelete: "cascade" }),
+    quantity: doublePrecision("quantity").notNull(),
+    unit: text("unit").notNull(),
+    priority: text("priority", { enum: ["kritik", "onemli", "iyi", "doktora"] }).notNull(),
+    reason: text("reason").notNull().default(""),
+    trace: jsonb("trace").$type<TraceStep[]>().notNull().default([]),
+    pack: jsonb("pack").$type<PackInfo | null>(),
+    note: text("note"),
+    isOverride: boolean("is_override").notNull().default(false),
+    overrideQuantity: doublePrecision("override_quantity"),
+    overrideNote: text("override_note"),
+    computedAt: ts("computed_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.planId, t.catalogItemId] })],
+);
+
+/* ------------------------------------------------------------------ */
+/* Siparişler ve alışveriş listesi                                     */
+/* ------------------------------------------------------------------ */
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    site: text("site").notNull().default(""),
+    orderNo: text("order_no"),
+    orderedOn: date("ordered_on", { mode: "string" }),
+    status: text("status", { enum: ["placed", "shipped", "delivered", "cancelled"] })
+      .notNull()
+      .default("placed"),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("orders_household_idx").on(t.householdId)],
+);
+
+export const orderLine = pgTable(
+  "order_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => product.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    quantity: doublePrecision("quantity").notNull().default(1),
+    amount: numeric("amount", { precision: 12, scale: 2, mode: "number" }),
+    eta: date("eta", { mode: "string" }),
+    catalogItemId: uuid("catalog_item_id").references(() => catalogItem.id, { onDelete: "set null" }),
+    receivedOn: date("received_on", { mode: "string" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_line_order_idx").on(t.orderId)],
+);
+
+export const listItem = pgTable(
+  "list_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    catalogItemId: uuid("catalog_item_id").references(() => catalogItem.id, { onDelete: "set null" }),
+    planId: uuid("plan_id").references(() => plan.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    quantity: doublePrecision("quantity").notNull().default(1),
+    unit: text("unit").notNull().default("adet"),
+    store: text("store").notNull().default("Diğer"),
+    link: text("link"),
+    note: text("note"),
+    checked: boolean("checked").notNull().default(false),
+    checkedAt: ts("checked_at"),
+    checkedBy: text("checked_by"),
+    createdBy: text("created_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("list_item_household_idx").on(t.householdId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Uyarılar, e-posta                                                   */
+/* ------------------------------------------------------------------ */
+
+export const alert = pgTable(
+  "alert",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    rule: text("rule").notNull(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    threshold: text("threshold").notNull().default(""),
+    severity: text("severity", { enum: ["critical", "high", "medium", "low"] }).notNull(),
+    channel: text("channel", { enum: ["instant", "digest"] }).notNull().default("digest"),
+    state: text("state", { enum: ["open", "notified", "snoozed", "acknowledged", "resolved"] })
+      .notNull()
+      .default("open"),
+    title: text("title").notNull().default(""),
+    firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
+    lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+    lastNotifiedAt: ts("last_notified_at"),
+    sendAfter: ts("send_after"),
+    snoozeUntil: ts("snooze_until"),
+    resolvedAt: ts("resolved_at"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    unique("alert_dedupe_uq").on(t.householdId, t.rule, t.subjectType, t.subjectId, t.threshold),
+    index("alert_household_state_idx").on(t.householdId, t.state),
+  ],
+);
+
+/** Hangi üyeye hangi uyarının hangi kanaldan gittiği (bildirim ayarları kişisel). */
+export const alertDelivery = pgTable(
+  "alert_delivery",
+  {
+    alertId: uuid("alert_id")
+      .notNull()
+      .references(() => alert.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    channel: text("channel", { enum: ["instant", "digest"] }).notNull(),
+    sentAt: ts("sent_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.alertId, t.userId, t.channel] })],
+);
+
+export const emailActionToken = pgTable("email_action_token", {
+  tokenHash: text("token_hash").primaryKey(),
+  alertId: uuid("alert_id").references(() => alert.id, { onDelete: "cascade" }),
+  householdId: uuid("household_id").references(() => household.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  action: text("action", { enum: ["consume", "snooze7", "add_to_list", "unsubscribe"] }).notNull(),
+  subjectId: text("subject_id"),
+  expiresAt: ts("expires_at").notNull(),
+  usedAt: ts("used_at"),
+  createdAt: createdAt(),
+});
+
+/** Giden e-postaların kaydı. Geliştirmede (RESEND_API_KEY yokken) içerik de saklanır: /dev/posta */
+export const emailLog = pgTable(
+  "email_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    to: text("to").notNull(),
+    subject: text("subject").notNull(),
+    kind: text("kind").notNull(),
+    html: text("html"),
+    text: text("text"),
+    status: text("status", { enum: ["sent", "dev", "failed"] }).notNull(),
+    providerId: text("provider_id"),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("email_log_created_idx").on(t.createdAt)],
+);
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    userId: text("user_id"),
+    entity: text("entity").notNull(),
+    entityId: text("entity_id").notNull(),
+    action: text("action").notNull().default("update"),
+    change: jsonb("change").$type<Record<string, unknown>>().notNull().default({}),
+    version: integer("version"),
+    at: ts("at").notNull().defaultNow(),
+  },
+  (t) => [index("audit_entity_idx").on(t.householdId, t.entity, t.entityId)],
+);
+
+/** Haftalık özette "geçen haftaya göre değişim" için hazırlık skoru geçmişi. */
+export const scoreSnapshot = pgTable(
+  "score_snapshot",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plan.id, { onDelete: "cascade" }),
+    on: date("on", { mode: "string" }).notNull(),
+    score: doublePrecision("score").notNull(),
+    criticalScore: doublePrecision("critical_score").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.planId, t.on] })],
+);
+
+/* ------------------------------------------------------------------ */
+/* İlişkiler (db.query için)                                           */
+/* ------------------------------------------------------------------ */
+
+export const householdRelations = relations(household, ({ many }) => ({
+  memberships: many(membership),
+  people: many(person),
+  pets: many(pet),
+  locations: many(location),
+  plans: many(plan),
+  devices: many(device),
+  lots: many(lot),
+  orders: many(orders),
+}));
+
+export const membershipRelations = relations(membership, ({ one }) => ({
+  household: one(household, { fields: [membership.householdId], references: [household.id] }),
+  user: one(user, { fields: [membership.userId], references: [user.id] }),
+}));
+
+export const personRelations = relations(person, ({ one }) => ({
+  household: one(household, { fields: [person.householdId], references: [household.id] }),
+}));
+
+export const petRelations = relations(pet, ({ one }) => ({
+  household: one(household, { fields: [pet.householdId], references: [household.id] }),
+}));
+
+export const deviceRelations = relations(device, ({ one }) => ({
+  household: one(household, { fields: [device.householdId], references: [household.id] }),
+}));
+
+export const locationRelations = relations(location, ({ one, many }) => ({
+  household: one(household, { fields: [location.householdId], references: [household.id] }),
+  lots: many(lot),
+}));
+
+export const planRelations = relations(plan, ({ one, many }) => ({
+  household: one(household, { fields: [plan.householdId], references: [household.id] }),
+  targets: many(target),
+}));
+
+export const catalogItemRelations = relations(catalogItem, ({ many }) => ({
+  products: many(product),
+  lots: many(lot),
+}));
+
+export const productRelations = relations(product, ({ one }) => ({
+  catalogItem: one(catalogItem, { fields: [product.catalogItemId], references: [catalogItem.id] }),
+}));
+
+export const lotRelations = relations(lot, ({ one, many }) => ({
+  household: one(household, { fields: [lot.householdId], references: [household.id] }),
+  catalogItem: one(catalogItem, { fields: [lot.catalogItemId], references: [catalogItem.id] }),
+  product: one(product, { fields: [lot.productId], references: [product.id] }),
+  location: one(location, { fields: [lot.locationId], references: [location.id] }),
+  checks: many(check),
+}));
+
+export const checkRelations = relations(check, ({ one }) => ({
+  lot: one(lot, { fields: [check.lotId], references: [lot.id] }),
+  catalogItem: one(catalogItem, { fields: [check.catalogItemId], references: [catalogItem.id] }),
+  location: one(location, { fields: [check.locationId], references: [location.id] }),
+}));
+
+export const targetRelations = relations(target, ({ one }) => ({
+  plan: one(plan, { fields: [target.planId], references: [plan.id] }),
+  catalogItem: one(catalogItem, { fields: [target.catalogItemId], references: [catalogItem.id] }),
+}));
+
+export const ordersRelations = relations(orders, ({ one, many }) => ({
+  household: one(household, { fields: [orders.householdId], references: [household.id] }),
+  lines: many(orderLine),
+}));
+
+export const orderLineRelations = relations(orderLine, ({ one }) => ({
+  order: one(orders, { fields: [orderLine.orderId], references: [orders.id] }),
+  catalogItem: one(catalogItem, { fields: [orderLine.catalogItemId], references: [catalogItem.id] }),
+  product: one(product, { fields: [orderLine.productId], references: [product.id] }),
+}));
+
+export const listItemRelations = relations(listItem, ({ one }) => ({
+  catalogItem: one(catalogItem, { fields: [listItem.catalogItemId], references: [catalogItem.id] }),
+}));
+
+export const alertRelations = relations(alert, ({ many }) => ({
+  deliveries: many(alertDelivery),
+}));
+
+export const alertDeliveryRelations = relations(alertDelivery, ({ one }) => ({
+  alert: one(alert, { fields: [alertDelivery.alertId], references: [alert.id] }),
+}));
+
+/* Satır tipleri */
+export type Household = typeof household.$inferSelect;
+export type Membership = typeof membership.$inferSelect;
+export type Person = typeof person.$inferSelect;
+export type Pet = typeof pet.$inferSelect;
+export type Device = typeof device.$inferSelect;
+export type Location = typeof location.$inferSelect;
+export type Plan = typeof plan.$inferSelect;
+export type CatalogItem = typeof catalogItem.$inferSelect;
+export type CatalogPref = typeof catalogPref.$inferSelect;
+export type Product = typeof product.$inferSelect;
+export type Lot = typeof lot.$inferSelect;
+export type NewLot = typeof lot.$inferInsert;
+export type Check = typeof check.$inferSelect;
+export type TargetRow = typeof target.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderLine = typeof orderLine.$inferSelect;
+export type ListItem = typeof listItem.$inferSelect;
+export type AlertRow = typeof alert.$inferSelect;
+export type AuditLog = typeof auditLog.$inferSelect;

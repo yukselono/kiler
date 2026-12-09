@@ -1,0 +1,953 @@
+# Kiler — genel katalog (SPEC §13.1)
+#
+# Alanlar:
+#   slug, name, category, unit, default_priority (kritik|onemli|iyi|doktora),
+#   preferred_source, date_type_default (STT|TETT|SKT|none), sensitivities (bkz. SPEC §8.2),
+#   max_storage_c, check { kind, interval_days }, rule_key (öneri kuralı, lib/engine/rules),
+#   scope (home|bag|both: ev planı / acil çanta / ikisi), pack { size, unit } (tipik paket),
+#   kcal_per_pack (gıda kalemleri için tipik paket kalorisi), default_quantity (sabit kurallar için),
+#   storage_hint, valve_type, note
+#
+# Kategoriler: Su, Gıda, Bebek, Hijyen, Sağlık, Pişirme, Isınma, Enerji, İletişim, Para & belge, Güvenlik, Yapılacak
+
+# ---------------------------------------------------------------- Su
+- slug: icme-suyu
+  name: İçme suyu
+  category: Su
+  unit: L
+  default_priority: kritik
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [freeze_damage, sunlight_sensitive, odor_absorbing, heavy]
+  check: { kind: kit_review, interval_days: 180 }
+  rule_key: water.drinking
+  scope: both
+  pack: { size: 5, unit: L }
+  storage_hint: { text: "Serin, karanlık; kimyasal ve gazdan uzak" }
+  note: "5 L kapalı şişe tercih edilir; açılan şişe aynı gün biter."
+
+- slug: hijyen-suyu
+  name: Hijyen suyu (depolanan)
+  category: Su
+  unit: L
+  default_priority: onemli
+  preferred_source: Su bayii
+  date_type_default: none
+  sensitivities: [freeze_damage, heavy]
+  check: { kind: kit_review, interval_days: 180 }
+  rule_key: water.hygiene
+  pack: { size: 19, unit: L }
+  note: "Kalanı kesinti başında küvet ve kovaları doldurarak karşılanır. 6 ayda bir tazeleyin."
+
+- slug: su-bidonu
+  name: Boş su bidonu / kova
+  category: Su
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: fixed.water_outage
+  default_quantity: 2
+  note: "Kesinti başlar başlamaz doldurmak için."
+
+- slug: su-aritma-tableti
+  name: Su arıtma tableti
+  category: Su
+  unit: adet
+  default_priority: onemli
+  preferred_source: Eczane
+  date_type_default: SKT
+  sensitivities: [humidity_sensitive]
+  rule_key: water.purification_tablets
+  scope: both
+  pack: { size: 50, unit: adet }
+  note: "Depolanan su tavanını aşan günler için. Kullanım talimatı ambalajdadır."
+
+- slug: su-filtresi
+  name: Taşınabilir su filtresi
+  category: Su
+  unit: adet
+  default_priority: iyi
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: water.filter
+  note: "Uzun planlarda depolanan su tavanından sonraki günler için."
+
+- slug: kokusuz-camasir-suyu
+  name: Kokusuz çamaşır suyu (su arıtma için)
+  category: Su
+  unit: ml
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: SKT
+  sensitivities: [hazard_child, odor_source, sunlight_sensitive]
+  rule_key: water.bleach
+  pack: { size: 1000, unit: ml }
+  note: "Yalnızca kokusuz, katkısız olanı. Doz için ambalajdaki içme suyu talimatına uyun."
+
+- slug: kaynatma-gazi
+  name: Kaynatma için ek gaz kartuşu
+  category: Su
+  unit: adet
+  default_priority: iyi
+  preferred_source: Bauhaus
+  date_type_default: SKT
+  sensitivities: [heat_sensitive, cold_performance, hazard_child, odor_source]
+  max_storage_c: 50
+  rule_key: water.boil_gas
+  note: "Depolanan su tavanını aşan günlerde suyu kaynatmak için."
+
+# ---------------------------------------------------------------- Gıda
+- slug: hazir-yemek-konservesi
+  name: Hazır yemek konservesi (ısıtmadan yenebilir)
+  category: Gıda
+  unit: kcal
+  default_priority: kritik
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [freeze_damage, heat_sensitive, heavy]
+  max_storage_c: 29
+  rule_key: food.ready
+  scope: both
+  pack: { size: 400, unit: g }
+  kcal_per_pack: 400
+  storage_hint: { text: "Serin, kuru; 10–21 °C ideal" }
+  note: "Etli fasulye, nohut, türlü, sarma. Kolay açılır kapaklı olanlar tercih edilir."
+
+- slug: protein-konservesi
+  name: Protein konservesi (ton, sardalya, kavurma)
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [freeze_damage, heat_sensitive, heavy]
+  max_storage_c: 29
+  rule_key: food.protein
+  scope: both
+  pack: { size: 160, unit: g }
+  kcal_per_pack: 320
+
+- slug: baklagil-konservesi
+  name: Baklagil konservesi (nohut, barbunya)
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [freeze_damage, heat_sensitive, heavy]
+  max_storage_c: 29
+  rule_key: food.canned_legumes
+  scope: both
+  pack: { size: 400, unit: g }
+  kcal_per_pack: 350
+  note: "Vejetaryen hane üyelerinde protein konservesinin yerini alır."
+
+- slug: kuru-gida
+  name: Pişirme gerektiren kuru gıda (pirinç, bulgur, makarna)
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [humidity_sensitive]
+  rule_key: food.dry
+  pack: { size: 1000, unit: g }
+  kcal_per_pack: 3500
+  note: "Pişirme imkânı yoksa (ocak yok ya da evden çıkış) önerilmez."
+
+- slug: kuru-baklagil
+  name: Kuru baklagil (mercimek, nohut, fasulye)
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [humidity_sensitive]
+  rule_key: food.legumes
+  pack: { size: 1000, unit: g }
+  kcal_per_pack: 3400
+
+- slug: pismesiz-karbonhidrat
+  name: Pişirmesiz karbonhidrat (galeta, gevrek ekmek, kraker)
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [humidity_sensitive]
+  rule_key: food.nocook_carbs
+  scope: both
+  pack: { size: 200, unit: g }
+  kcal_per_pack: 850
+
+- slug: enerji-yogun
+  name: Enerjisi yoğun gıda (fıstık ezmesi, helva, kuruyemiş, bal)
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [heat_sensitive]
+  max_storage_c: 30
+  rule_key: food.dense
+  scope: both
+  pack: { size: 350, unit: g }
+  kcal_per_pack: 2000
+  note: "Yağlı ürünler yazın acılaşabilir; serin yerde saklayın."
+
+- slug: kahvaltilik-sut
+  name: Kahvaltılık ve süt (UHT süt, yulaf, tahin-pekmez, zeytin)
+  category: Gıda
+  unit: kcal
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [freeze_damage, heat_sensitive]
+  max_storage_c: 30
+  rule_key: food.breakfast
+  pack: { size: 1, unit: L }
+  kcal_per_pack: 600
+
+- slug: kuru-meyve
+  name: Kuru meyve (kayısı, incir, üzüm)
+  category: Gıda
+  unit: kcal
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [humidity_sensitive]
+  rule_key: food.dried_fruit
+  scope: both
+  pack: { size: 250, unit: g }
+  kcal_per_pack: 700
+
+- slug: sivi-yag
+  name: Sıvı yağ
+  category: Gıda
+  unit: kcal
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [heat_sensitive, sunlight_sensitive]
+  max_storage_c: 30
+  rule_key: food.oil
+  pack: { size: 1, unit: L }
+  kcal_per_pack: 8000
+  note: "30 gün ve üstü planlarda temel gıda."
+
+- slug: seker-bal
+  name: Şeker / bal
+  category: Gıda
+  unit: kcal
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [humidity_sensitive]
+  rule_key: food.sugar
+  pack: { size: 1000, unit: g }
+  kcal_per_pack: 3900
+
+- slug: tuz
+  name: Tuz
+  category: Gıda
+  unit: g
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: none
+  sensitivities: [humidity_sensitive]
+  rule_key: food.salt
+  pack: { size: 750, unit: g }
+
+# ---------------------------------------------------------------- Bebek
+- slug: bebek-mamasi
+  name: Bebek maması (formül)
+  category: Bebek
+  unit: g
+  default_priority: kritik
+  preferred_source: Bebek mağazası
+  date_type_default: TETT
+  sensitivities: [heat_sensitive, humidity_sensitive]
+  max_storage_c: 25
+  rule_key: baby.formula
+  scope: both
+  pack: { size: 400, unit: g }
+  note: "Günlük ml ve kutu gramajını etiketten girin. Beslenme kararı ebeveyn ve doktorundur."
+
+- slug: ek-gida-kavanoz
+  name: Ek gıda (kavanoz / poşet mama)
+  category: Bebek
+  unit: adet
+  default_priority: doktora
+  preferred_source: Bebek mağazası
+  date_type_default: TETT
+  sensitivities: [glass_crack, freeze_damage, heavy]
+  rule_key: baby.complementary
+  scope: both
+  note: "Yalnızca 6+ ay ve doktor onayı işaretliyse önerilir."
+
+- slug: bebek-bezi
+  name: Bebek bezi
+  category: Bebek
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bebek mağazası
+  date_type_default: none
+  rule_key: baby.diapers
+  scope: both
+  pack: { size: 40, unit: adet }
+  note: "Beden kontrolü 3 ayda bir."
+
+- slug: bebek-islak-mendil
+  name: Bebek ıslak mendili
+  category: Bebek
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bebek mağazası
+  date_type_default: none
+  sensitivities: [freeze_damage]
+  rule_key: baby.wipes
+  scope: both
+  pack: { size: 60, unit: adet }
+
+- slug: bebek-uyku-tulumu-25
+  name: Bebek uyku tulumu 2,5 TOG
+  category: Bebek
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bebek mağazası
+  date_type_default: none
+  rule_key: baby.sleepsack_25
+  note: "Oda 16–20 °C için. Bebeğe yorgan ya da yastık önerilmez."
+
+- slug: bebek-uyku-tulumu-35
+  name: Bebek uyku tulumu 3,5 TOG
+  category: Bebek
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bebek mağazası
+  date_type_default: none
+  rule_key: baby.sleepsack_35
+  note: "Oda 16 °C altı için. Bedenini 3 ayda bir kontrol edin."
+
+- slug: oda-termometresi
+  name: Oda termometresi
+  category: Bebek
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bebek mağazası
+  date_type_default: none
+  rule_key: baby.thermometer
+
+- slug: pisik-kremi
+  name: Pişik kremi
+  category: Bebek
+  unit: adet
+  default_priority: onemli
+  preferred_source: Eczane
+  date_type_default: SKT
+  rule_key: baby.fixed
+  scope: both
+  default_quantity: 1
+
+- slug: biberon-seti
+  name: Yedek biberon ve emzik
+  category: Bebek
+  unit: adet
+  default_priority: iyi
+  preferred_source: Bebek mağazası
+  date_type_default: none
+  rule_key: baby.fixed
+  scope: both
+  default_quantity: 2
+
+# ---------------------------------------------------------------- Hijyen
+- slug: tuvalet-kagidi
+  name: Tuvalet kâğıdı
+  category: Hijyen
+  unit: rulo
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  sensitivities: [humidity_sensitive]
+  rule_key: hygiene.toilet_paper
+  scope: both
+  pack: { size: 16, unit: rulo }
+
+- slug: islak-mendil
+  name: Islak mendil (genel)
+  category: Hijyen
+  unit: adet
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  sensitivities: [freeze_damage]
+  rule_key: hygiene.wet_wipes
+  scope: both
+  pack: { size: 100, unit: adet }
+
+- slug: kedi-kumu
+  name: "Acil tuvalet: topaklaşan kedi kumu"
+  category: Hijyen
+  unit: kg
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  sensitivities: [humidity_sensitive]
+  rule_key: hygiene.cat_litter
+  pack: { size: 10, unit: kg }
+  note: "Yalnızca su kesintisinde. Kalın poşetle klozete geçirilir."
+
+- slug: cop-poseti
+  name: "Acil tuvalet: kalın çöp poşeti"
+  category: Hijyen
+  unit: adet
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: hygiene.garbage_bags
+  scope: both
+  pack: { size: 20, unit: adet }
+
+- slug: el-dezenfektani
+  name: El dezenfektanı / kolonya
+  category: Hijyen
+  unit: ml
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: SKT
+  sensitivities: [heat_sensitive, hazard_child]
+  max_storage_c: 35
+  rule_key: hygiene.sanitizer
+  scope: both
+  pack: { size: 250, unit: ml }
+
+- slug: hijyenik-ped
+  name: Hijyenik ped
+  category: Hijyen
+  unit: adet
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: hygiene.pads
+  scope: both
+  pack: { size: 20, unit: adet }
+
+- slug: sabun
+  name: Sabun
+  category: Hijyen
+  unit: adet
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: fixed
+  default_quantity: 2
+
+- slug: dis-fircasi-macun
+  name: Diş fırçası ve macunu
+  category: Hijyen
+  unit: set
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: fixed.per_person
+  scope: bag
+  default_quantity: 1
+
+- slug: tek-kullanimlik-eldiven
+  name: Tek kullanımlık eldiven
+  category: Hijyen
+  unit: kutu
+  default_priority: iyi
+  preferred_source: Eczane
+  date_type_default: none
+  rule_key: fixed.water_outage
+  default_quantity: 1
+
+- slug: kagit-tabak-bardak
+  name: Kâğıt tabak, bardak ve çatal-kaşık
+  category: Hijyen
+  unit: paket
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: fixed.water_outage
+  default_quantity: 1
+  note: "Su kesintisinde bulaşık yükünü azaltır."
+
+# ---------------------------------------------------------------- Sağlık
+- slug: ilk-yardim-cantasi
+  name: İlk yardım çantası
+  category: Sağlık
+  unit: adet
+  default_priority: kritik
+  preferred_source: Eczane
+  date_type_default: SKT
+  sensitivities: [heat_sensitive]
+  max_storage_c: 30
+  check: { kind: kit_review, interval_days: 365 }
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+
+- slug: duzenli-ilac-yedegi
+  name: Düzenli ilaç yedeği
+  category: Sağlık
+  unit: kutu
+  default_priority: doktora
+  preferred_source: Eczane
+  date_type_default: SKT
+  sensitivities: [heat_sensitive, sunlight_sensitive, hazard_child]
+  max_storage_c: 25
+  rule_key: health.regular_meds
+  scope: both
+  note: "Uygulama ilaç adı ya da doz tutmaz. Yedek planı doktorunuzla konuşun; yalnızca tarih takip edilir."
+
+- slug: ates-dusurucu
+  name: Ateş düşürücü / ağrı kesici
+  category: Sağlık
+  unit: kutu
+  default_priority: doktora
+  preferred_source: Eczane
+  date_type_default: SKT
+  sensitivities: [heat_sensitive, sunlight_sensitive, hazard_child]
+  max_storage_c: 25
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+  note: "Uygun ürün ve doz için doktorunuza ya da eczacınıza danışın."
+
+- slug: ates-olcer
+  name: Ateş ölçer
+  category: Sağlık
+  unit: adet
+  default_priority: onemli
+  preferred_source: Eczane
+  date_type_default: none
+  check: { kind: battery_test, interval_days: 180 }
+  rule_key: fixed
+  default_quantity: 1
+
+- slug: ffp2-maske
+  name: FFP2 maske
+  category: Sağlık
+  unit: adet
+  default_priority: onemli
+  preferred_source: Eczane
+  date_type_default: SKT
+  rule_key: health.masks
+  scope: both
+  pack: { size: 10, unit: adet }
+  note: "Deprem sonrası toz ve enkaz ortamı için."
+
+# ---------------------------------------------------------------- Pişirme
+- slug: kamp-ocagi
+  name: Kamp ocağı (gazlı)
+  category: Pişirme
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bauhaus
+  date_type_default: none
+  check: { kind: kit_review, interval_days: 365 }
+  rule_key: cooking.stove
+  note: "Kartuş ve ocak valf tipi eşleşmeli. Yalnızca havalandırılan alanda kullanın."
+
+- slug: kamp-ocagi-kartus
+  name: Gaz kartuşu (kamp ocağı)
+  category: Pişirme
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bauhaus
+  date_type_default: SKT
+  sensitivities: [heat_sensitive, cold_performance, hazard_child, odor_source]
+  max_storage_c: 50
+  check: { kind: kit_review, interval_days: 365 }
+  rule_key: cooking.gas
+  pack: { size: 227, unit: g }
+  note: "Kartuş boyutu ürüne göre (227 g, 450 g…). Yazın sıcak balkonda, kışın soğukta bırakmayın."
+
+- slug: cakmak
+  name: Çakmak
+  category: Pişirme
+  unit: adet
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  sensitivities: [hazard_child, cold_performance, heat_sensitive]
+  max_storage_c: 50
+  rule_key: cooking.lighters
+  scope: both
+
+- slug: kibrit
+  name: Kibrit
+  category: Pişirme
+  unit: kutu
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  sensitivities: [humidity_sensitive, hazard_child]
+  rule_key: cooking.matches
+
+- slug: konserve-acacagi
+  name: Manuel konserve açacağı
+  category: Pişirme
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: cooking.can_opener
+  scope: both
+  note: "Kolay açılır kapaklı olmayan konserve varsa şart."
+
+# ---------------------------------------------------------------- Isınma
+- slug: co-dedektoru
+  name: Karbonmonoksit (CO) dedektörü
+  category: Isınma
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bauhaus
+  date_type_default: SKT
+  sensitivities: []
+  check: { kind: sensor_test, interval_days: 30 }
+  rule_key: safety.co
+  note: "Doğalgaz dedektörü CO dedektörü değildir. Ocağın hemen yanına değil, yatak bölgesine yakın takılır."
+
+- slug: battaniye-uyku-tulumu
+  name: Kalın battaniye ya da uyku tulumu
+  category: Isınma
+  unit: adet
+  default_priority: kritik
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: heating.blankets
+  note: "Bebek için değil: bebekte TOG'lu uyku tulumu ve ek kat kıyafet önerilir."
+
+- slug: termal-iclik
+  name: Termal içlik
+  category: Isınma
+  unit: takım
+  default_priority: onemli
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: heating.thermal
+
+- slug: yun-corap-bere
+  name: Yün çorap ve bere
+  category: Isınma
+  unit: takım
+  default_priority: onemli
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: heating.wool
+  scope: both
+
+- slug: termal-battaniye
+  name: Termal (alüminyum) battaniye
+  category: Isınma
+  unit: adet
+  default_priority: onemli
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: evac.thermal_blanket
+  scope: bag
+
+# ---------------------------------------------------------------- Enerji
+- slug: powerbank
+  name: Powerbank
+  category: Enerji
+  unit: Wh
+  default_priority: kritik
+  preferred_source: Hepsiburada
+  date_type_default: none
+  sensitivities: [heat_sensitive, cold_performance]
+  max_storage_c: 45
+  check: { kind: recharge, interval_days: 90 }
+  rule_key: energy.powerbank
+  scope: both
+  note: "Etiket kapasitesi (Wh) = mAh × 3,7 V / 1000. Kullanılabilir kapasite yaklaşık %65'tir."
+
+- slug: arac-sarj-cihazi
+  name: Araç şarj cihazı (USB)
+  category: Enerji
+  unit: adet
+  default_priority: onemli
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: energy.car_charger
+
+- slug: gunes-paneli
+  name: Katlanır güneş paneli
+  category: Enerji
+  unit: adet
+  default_priority: iyi
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: energy.solar
+
+- slug: guc-istasyonu
+  name: Taşınabilir güç istasyonu
+  category: Enerji
+  unit: adet
+  default_priority: iyi
+  preferred_source: Hepsiburada
+  date_type_default: none
+  sensitivities: [heat_sensitive, cold_performance]
+  max_storage_c: 45
+  check: { kind: recharge, interval_days: 90 }
+  rule_key: energy.power_station
+
+- slug: kafa-lambasi
+  name: Kafa lambası
+  category: Enerji
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bauhaus
+  date_type_default: none
+  check: { kind: battery_test, interval_days: 180 }
+  rule_key: energy.headlamp
+  scope: both
+
+- slug: alan-lambasi
+  name: Alan lambası (fener)
+  category: Enerji
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  check: { kind: battery_test, interval_days: 180 }
+  rule_key: energy.area_lamp
+
+- slug: pil-aa
+  name: Pil AA
+  category: Enerji
+  unit: adet
+  default_priority: kritik
+  preferred_source: Migros
+  date_type_default: SKT
+  sensitivities: [heat_sensitive]
+  max_storage_c: 45
+  check: { kind: battery_test, interval_days: 180 }
+  rule_key: energy.battery_aa
+  scope: both
+  pack: { size: 4, unit: adet }
+
+- slug: pil-aaa
+  name: Pil AAA
+  category: Enerji
+  unit: adet
+  default_priority: kritik
+  preferred_source: Migros
+  date_type_default: SKT
+  sensitivities: [heat_sensitive]
+  max_storage_c: 45
+  check: { kind: battery_test, interval_days: 180 }
+  rule_key: energy.battery_aaa
+  scope: both
+  pack: { size: 4, unit: adet }
+
+- slug: sarj-kablosu
+  name: Yedek şarj kablosu
+  category: Enerji
+  unit: adet
+  default_priority: iyi
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: fixed.per_adult
+  scope: both
+  default_quantity: 1
+
+# ---------------------------------------------------------------- İletişim
+- slug: radyo
+  name: Pilli / dinamolu FM radyo
+  category: İletişim
+  unit: adet
+  default_priority: onemli
+  preferred_source: Hepsiburada
+  date_type_default: none
+  check: { kind: battery_test, interval_days: 180 }
+  rule_key: comms.radio
+  scope: both
+
+- slug: duduk
+  name: Düdük
+  category: İletişim
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: fixed.per_adult
+  scope: both
+  default_quantity: 1
+  note: "Enkaz altında sesinizi duyurmak için."
+
+- slug: telefon-listesi
+  name: Kâğıt üzerinde önemli telefon numaraları
+  category: İletişim
+  unit: set
+  default_priority: onemli
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+
+# ---------------------------------------------------------------- Para & belge
+- slug: nakit-para
+  name: Nakit para (küçük banknot)
+  category: Para & belge
+  unit: set
+  default_priority: kritik
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+  note: "Kesintide kart ve mobil ödeme çalışmayabilir; birkaç günlük harcama kadar."
+
+- slug: belge-kopyalari
+  name: Belge fotokopileri (kimlik, tapu, sigorta)
+  category: Para & belge
+  unit: set
+  default_priority: kritik
+  preferred_source: Diğer
+  date_type_default: none
+  check: { kind: kit_review, interval_days: 365 }
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+
+- slug: su-gecirmez-poset
+  name: Su geçirmez poşet / dosya
+  category: Para & belge
+  unit: adet
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: fixed
+  scope: both
+  default_quantity: 2
+
+- slug: dijital-yedek
+  name: Belgelerin dijital yedeği (şifreli USB)
+  category: Para & belge
+  unit: adet
+  default_priority: iyi
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+
+# ---------------------------------------------------------------- Güvenlik
+- slug: yangin-sondurucu
+  name: Yangın söndürücü (2 kg ABC)
+  category: Güvenlik
+  unit: adet
+  default_priority: kritik
+  preferred_source: Bauhaus
+  date_type_default: SKT
+  check: { kind: pressure, interval_days: 365 }
+  rule_key: safety.extinguisher
+
+- slug: yangin-battaniyesi
+  name: Yangın battaniyesi
+  category: Güvenlik
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: safety.fire_blanket
+  note: "Mutfakta, kolay ulaşılır yerde."
+
+- slug: duman-dedektoru
+  name: Duman dedektörü
+  category: Güvenlik
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: SKT
+  check: { kind: sensor_test, interval_days: 30 }
+  rule_key: fixed
+  default_quantity: 1
+
+- slug: is-eldiveni
+  name: İş eldiveni
+  category: Güvenlik
+  unit: çift
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: fixed.per_adult
+  scope: both
+  default_quantity: 1
+
+- slug: cok-amacli-caki
+  name: Çok amaçlı çakı / alet
+  category: Güvenlik
+  unit: adet
+  default_priority: iyi
+  preferred_source: Bauhaus
+  date_type_default: none
+  sensitivities: [hazard_child]
+  rule_key: fixed
+  scope: both
+  default_quantity: 1
+
+- slug: koli-bandi-naylon
+  name: Koli bandı ve naylon örtü
+  category: Güvenlik
+  unit: set
+  default_priority: iyi
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: fixed
+  default_quantity: 1
+
+- slug: acil-canta
+  name: Acil çanta (sırt çantası)
+  category: Güvenlik
+  unit: adet
+  default_priority: kritik
+  preferred_source: Hepsiburada
+  date_type_default: none
+  check: { kind: kit_review, interval_days: 180 }
+  rule_key: evac.bag
+  scope: bag
+  note: "Kapının yanında, kolay ulaşılır yerde."
+
+# ---------------------------------------------------------------- Yapılacak
+- slug: gorev-bulusma-plani
+  name: Aile buluşma noktası ve iletişim planı belirle
+  category: Yapılacak
+  unit: görev
+  default_priority: onemli
+  date_type_default: none
+  rule_key: todo
+  default_quantity: 1
+
+- slug: gorev-ana-vanalar
+  name: Su, gaz ve elektrik ana vanalarının yerini öğren
+  category: Yapılacak
+  unit: görev
+  default_priority: onemli
+  date_type_default: none
+  rule_key: todo
+  default_quantity: 1
+
+- slug: gorev-esya-sabitleme
+  name: Dolap ve ağır eşyaları duvara sabitle
+  category: Yapılacak
+  unit: görev
+  default_priority: onemli
+  date_type_default: none
+  rule_key: todo
+  default_quantity: 1
+
+- slug: gorev-ilac-yedek-plani
+  name: Düzenli ilaç yedek planını doktorla konuş
+  category: Yapılacak
+  unit: görev
+  default_priority: doktora
+  date_type_default: none
+  rule_key: todo.regular_meds
+  default_quantity: 1

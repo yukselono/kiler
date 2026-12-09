@@ -1,0 +1,199 @@
+# Kiler — öneri motoru ve uyarı kurallarının varsayılan katsayıları (SPEC §6, §7)
+# Bu dosya lib/engine/params.ts içindeki DEFAULT_PARAMS'tan üretilir: pnpm params:dump
+# Değerler yaklaşık ve ayarlanabilirdir; hane ayarlarında (Ayarlar → Katsayılar) üstüne yazılabilir.
+water:
+  adultLPerDay: 3
+  childLPerDay: 2
+  infantLPerDay: 0.5
+  formulaRinseMultiplier: 1.2
+  breastfeedingExtraLPerDay: 1
+  heatMultiplier: 1.5
+  hygieneLPerPersonDay: 2
+  hygieneStoredRatio: 0.5
+  storedDaysCap: 14
+  boilGasGPerL: 10
+  purificationTabletsPerL: 1
+  bleachMlPerL: 0.1
+  bagPurificationTablets: 10
+food:
+  kcalTable:
+    - minAge: 2
+      female: 1000
+      male: 1000
+    - minAge: 4
+      female: 1200
+      male: 1400
+    - minAge: 9
+      female: 1600
+      male: 1800
+    - minAge: 14
+      female: 1800
+      male: 2200
+    - minAge: 19
+      female: 1900
+      male: 2500
+    - minAge: 31
+      female: 1800
+      male: 2300
+    - minAge: 60
+      female: 1600
+      male: 2000
+  breastfeeding0to6Kcal: 330
+  breastfeeding6to12Kcal: 400
+  pregnancyT2Kcal: 340
+  pregnancyT3Kcal: 450
+  stressMultiplier: 1.1
+  shares:
+    ready: 0.35
+    protein: 0.15
+    dry: 0.2
+    legumes: 0
+    nocookCarbs: 0.1
+    dense: 0.1
+    breakfast: 0.07
+    driedFruit: 0.03
+    oil: 0
+    sugar: 0
+  sharesLong:
+    ready: 0.2
+    protein: 0.1
+    dry: 0.25
+    legumes: 0.1
+    nocookCarbs: 0.08
+    dense: 0.08
+    breakfast: 0.07
+    driedFruit: 0.03
+    oil: 0.06
+    sugar: 0.03
+  sharesVeryLong:
+    ready: 0.1
+    protein: 0.07
+    dry: 0.33
+    legumes: 0.15
+    nocookCarbs: 0.05
+    dense: 0.07
+    breakfast: 0.06
+    driedFruit: 0.03
+    oil: 0.09
+    sugar: 0.05
+  rotatingPantryMinDays: 30
+  saltGPerPersonDay: 5
+  formulaPowderGPerMl: 0.15
+  formulaBackupDays: 3
+  formulaDefaultMlPerDay: 800
+  complementaryMealsPerDay: 2
+  formulaBoxG: 400
+  veryLongMinDays: 90
+  shelfLifeMonths:
+    ready: 24
+    protein: 24
+    cannedLegumes: 24
+    dry: 18
+    legumes: 18
+    nocookCarbs: 12
+    dense: 9
+    breakfast: 6
+    driedFruit: 12
+    oil: 12
+    sugar: 24
+  kcalPerStorageLitre: 1500
+hygiene:
+  diaperBands:
+    - maxMonths: 1
+      perDay: 10
+    - maxMonths: 6
+      perDay: 8
+    - maxMonths: 12
+      perDay: 7
+    - maxMonths: 24
+      perDay: 6
+    - maxMonths: null
+      perDay: 5
+  babyWipesPerDay: 12
+  wetWipesPerPersonDay: 4
+  toiletPaperRollsPerPersonDay: 0.3
+  catLitterKgPerPersonDay: 0.25
+  garbageBagsPerPersonDay: 0.5
+  sanitizerMlPerPersonPer14Days: 250
+  padsPerCycle: 25
+  masksPerPersonDay: 0.5
+  menstruationMinAge: 12
+  menstruationMaxAge: 50
+  cycleDays: 28
+cooking:
+  gasBaseGPerDay: 100
+  gasPerPersonGPerDay: 25
+  defaultCartridgeG: 227
+  stoves: 1
+  lighters: 3
+  matchBoxes: 2
+  canOpeners: 2
+  bagLighters: 1
+  bagCanOpeners: 1
+energy:
+  phoneWhPerDay: 20
+  powerbankEfficiency: 0.65
+  powerbankDaysCap: 5
+  nominalVoltage: 3.7
+  headlampsPerAdult: 1
+  areaLamps: 2
+  radios: 1
+  rechargeSourceMinDays: 7
+  defaultDevices:
+    - name: Kafa lambası
+      batteryType: AAA
+      batteryCount: 3
+      runtimeHours: 20
+      dailyUseHours: 3
+      per: adult
+    - name: Alan lambası
+      batteryType: AA
+      batteryCount: 4
+      runtimeHours: 30
+      dailyUseHours: 4
+      per: 2
+    - name: Radyo
+      batteryType: AA
+      batteryCount: 2
+      runtimeHours: 40
+      dailyUseHours: 2
+      per: 1
+safety:
+  coSleepingZones: 1
+  fireExtinguishers: 1
+  fireBlankets: 1
+heating:
+  blanketsPerPerson: 1
+stock:
+  expiringBeforePlanEnd: none
+  expiredTett: missing
+score:
+  weights:
+    kritik: 3
+    onemli: 2
+    iyi: 1
+    doktora: 0
+alerts:
+  expiryThresholds:
+    - 60
+    - 30
+    - 14
+    - 7
+  instantExpiryThresholds:
+    - 14
+    - 7
+  belowTargetRatio: 0.8
+  noDateGraceDays: 7
+  checkIntervals:
+    recharge: 90
+    battery_test: 180
+    pressure: 365
+    sensor_test: 30
+    sensor_battery: 365
+    kit_review: 365
+    freeze_test: 365
+  childReachMinMonths: 6
+  childReachMaxMonths: 120
+  milestoneWindowDays: 30
+  seasonWindowDays: 30
+  orderDueHour: 18

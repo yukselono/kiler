@@ -1,0 +1,54 @@
+# Konum şablonları (karşılama ekranında önerilir, SPEC §11)
+# heated: ısıtılan alan mı · winter_min_c / summer_max_c: bilinmiyorsa boş (kışın donma testi görevi açılır)
+# sunlight: güneş alıyor mu · humidity: normal|humid · floor_level_open: yere yakın ve kapaksız/kilitsiz
+# child_lock: çocuk kilidi var mı · is_high: üst dolap (ağır ürünler depremde düşebilir)
+
+- name: Mutfak dolabı
+  heated: true
+  winter_min_c: 16
+  summer_max_c: 28
+  sunlight: false
+  humidity: normal
+  floor_level_open: false
+  child_lock: false
+  is_high: false
+
+- name: Mutfak üst dolap
+  heated: true
+  winter_min_c: 16
+  summer_max_c: 30
+  sunlight: false
+  humidity: normal
+  floor_level_open: false
+  child_lock: false
+  is_high: true
+
+- name: Merdiven altı
+  heated: true
+  winter_min_c: 14
+  summer_max_c: 26
+  sunlight: false
+  humidity: normal
+  floor_level_open: true
+  child_lock: false
+  is_high: false
+
+- name: Çalışma odası
+  heated: true
+  winter_min_c: 17
+  summer_max_c: 29
+  sunlight: false
+  humidity: normal
+  floor_level_open: false
+  child_lock: false
+  is_high: false
+
+- name: Kapalı balkon dolabı
+  heated: false
+  winter_min_c: null
+  summer_max_c: 40
+  sunlight: true
+  humidity: normal
+  floor_level_open: false
+  child_lock: false
+  is_high: false

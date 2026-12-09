@@ -1,0 +1,312 @@
+"use client";
+
+import { ArrowLeft, ArrowRight, Check, Plus, Sparkles } from "lucide-react";
+import { useState, useTransition } from "react";
+import { ChoiceChips, Field, FormError, SwitchRow, TextInput } from "@/components/app/form";
+import {
+  DEFAULT_HOME,
+  type HomeForm,
+  HomeEditor,
+  newPerson,
+  PersonEditor,
+  PetEditor,
+  PlanEditor,
+  personAge,
+} from "@/components/app/household-editors";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import type { LocationForm, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
+import { completeOnboarding } from "./actions";
+
+const STEPS = ["Hane", "Kişiler", "Ev", "Konumlar", "Plan"] as const;
+
+let keySeq = 0;
+const nextKey = () => `k${Date.now().toString(36)}${(keySeq++).toString(36)}`;
+
+export function OnboardingWizard({
+  templates,
+  today,
+  firstHousehold,
+}: {
+  templates: LocationForm[];
+  today: string;
+  firstHousehold: boolean;
+}) {
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState("Evimiz");
+  const [city, setCity] = useState("");
+  const [people, setPeople] = useState<PersonForm[]>(() => [newPerson(nextKey(), today, { nickname: "Yetişkin A" })]);
+  const [pets, setPets] = useState<PetForm[]>([]);
+  const [home, setHome] = useState<HomeForm>(DEFAULT_HOME);
+  const [selectedTemplates, setSelectedTemplates] = useState<string[]>(templates.map((t) => t.name));
+  const [customLocations, setCustomLocations] = useState<string[]>([]);
+  const [customName, setCustomName] = useState("");
+  const [plan, setPlan] = useState<PlanForm>({ days: 14, outages: ["power", "water"], seasonMode: "auto", campStove: true });
+  const [createBagPlan, setCreateBagPlan] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const babies = people
+    .filter((p) => {
+      const { months } = personAge(p, today);
+      return months >= 0 && months < 36;
+    })
+    .map((p) => ({ key: p.key, nickname: p.nickname }));
+
+  function validateStep(i: number): string | null {
+    if (i === 0 && !name.trim()) return "Hane adı gerekli.";
+    if (i === 1) {
+      if (people.length === 0) return "En az bir kişi ekleyin.";
+      const unnamed = people.findIndex((p) => !p.nickname.trim());
+      if (unnamed >= 0) return `${unnamed + 1}. kişinin takma adını yazın.`;
+    }
+    if (i === 4 && (!plan.days || Number(plan.days) < 1)) return "Plan süresini seçin.";
+    return null;
+  }
+
+  function go(delta: number) {
+    if (delta > 0) {
+      const err = validateStep(step);
+      if (err) {
+        setError(err);
+        return;
+      }
+    }
+    setError(null);
+    setStep((s) => Math.min(STEPS.length - 1, Math.max(0, s + delta)));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function submit() {
+    const err = validateStep(4) ?? validateStep(1) ?? validateStep(0);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setError(null);
+    const locations: LocationForm[] = [
+      ...templates.filter((t) => selectedTemplates.includes(t.name)),
+      ...customLocations.map((n) => ({ name: n, heated: true })),
+    ];
+    startTransition(async () => {
+      const res = await completeOnboarding({
+        name,
+        city: city || null,
+        people,
+        pets,
+        home,
+        locations,
+        plan,
+        createBagPlan,
+      });
+      if (res && !res.ok) setError(res.error);
+    });
+  }
+
+  return (
+    <div className="space-y-6" data-testid="onboarding">
+      <header className="space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="flex size-11 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-primary-foreground">K</div>
+          <div>
+            <h1 className="text-xl font-semibold">{firstHousehold ? "Kiler'e hoş geldiniz" : "Yeni hane"}</h1>
+            <p className="text-sm text-muted-foreground">
+              Adım {step + 1}/{STEPS.length}: {STEPS[step]}
+            </p>
+          </div>
+        </div>
+        <Progress value={((step + 1) / STEPS.length) * 100} aria-label="İlerleme" />
+      </header>
+
+      {step === 0 ? (
+        <section className="space-y-5">
+          <p className="text-sm text-muted-foreground">
+            Birkaç soruyla hanenize göre acil durum stoğu önerisi hazırlayacağız. Tüm bilgiler sonradan Ayarlar&apos;dan değiştirilebilir.
+          </p>
+          <Field label="Hane adı" htmlFor="hh-name">
+            <TextInput id="hh-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+          </Field>
+          <Field label="İl / ilçe (isteğe bağlı)" hint="Mevsim tarihleri için; varsayılan Ankara takvimi." htmlFor="hh-city">
+            <TextInput id="hh-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Ankara" maxLength={60} />
+          </Field>
+        </section>
+      ) : null}
+
+      {step === 1 ? (
+        <section className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Hanede yaşayan herkesi ekleyin. Kullanıcı hesabı gerekmez. Sağlıkla ilgili alanlar isteğe bağlıdır.
+          </p>
+          {people.map((p, i) => (
+            <PersonEditor
+              key={p.key}
+              index={i}
+              value={p}
+              today={today}
+              babies={babies.filter((b) => b.key !== p.key)}
+              onChange={(next) => setPeople((arr) => arr.map((x) => (x.key === p.key ? next : x)))}
+              onRemove={people.length > 1 ? () => setPeople((arr) => arr.filter((x) => x.key !== p.key)) : undefined}
+            />
+          ))}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12"
+              onClick={() =>
+                setPeople((arr) => [
+                  ...arr,
+                  newPerson(nextKey(), today, { nickname: `Yetişkin ${String.fromCharCode(65 + arr.length)}` }),
+                ])
+              }
+            >
+              <Plus /> Yetişkin / çocuk
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12"
+              onClick={() => {
+                const d = new Date(`${today}T00:00:00Z`);
+                d.setUTCMonth(d.getUTCMonth() - 6);
+                setPeople((arr) => [
+                  ...arr,
+                  newPerson(nextKey(), today, {
+                    nickname: "Bebek",
+                    birthDate: d.toISOString().slice(0, 10),
+                    birthPrecision: "day",
+                    infantFeeding: "breast",
+                    usesDiapers: true,
+                  }),
+                ]);
+              }}
+            >
+              <Plus /> Bebek
+            </Button>
+          </div>
+
+          <h2 className="pt-4 text-lg font-semibold">Evcil hayvanlar</h2>
+          {pets.map((p, i) => (
+            <PetEditor
+              key={i}
+              index={i}
+              value={p}
+              onChange={(next) => setPets((arr) => arr.map((x, j) => (j === i ? next : x)))}
+              onRemove={() => setPets((arr) => arr.filter((_, j) => j !== i))}
+            />
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 w-full"
+            onClick={() => setPets((arr) => [...arr, { species: "Kedi", name: "", foodGPerDay: 60, waterLPerDay: 0.25 }])}
+          >
+            <Plus /> Evcil hayvan ekle
+          </Button>
+        </section>
+      ) : null}
+
+      {step === 2 ? (
+        <section className="space-y-4">
+          <p className="text-sm text-muted-foreground">Kesintide neyin çalışıp neyin çalışmayacağını bu bilgilerden çıkarıyoruz.</p>
+          <HomeEditor value={home} onChange={setHome} />
+        </section>
+      ) : null}
+
+      {step === 3 ? (
+        <section className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Stoğu nerelerde saklıyorsunuz? Her konum için yazdırılabilir bir QR etiketi oluşur; tur modunda dolabı okutursunuz.
+          </p>
+          <ChoiceChips
+            ariaLabel="Konum şablonları"
+            multiple
+            options={templates.map((t) => ({
+              value: t.name,
+              label: t.name,
+              description: t.heated ? "Isıtılan" : "Isıtılmayan · donma testi önerilir",
+            }))}
+            value={selectedTemplates}
+            onChange={(v) => setSelectedTemplates(v as string[])}
+          />
+          {customLocations.length ? (
+            <ChoiceChips
+              ariaLabel="Eklenen konumlar"
+              multiple
+              options={customLocations.map((n) => ({ value: n, label: n }))}
+              value={customLocations}
+              onChange={(v) => setCustomLocations(v as string[])}
+            />
+          ) : null}
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = customName.trim();
+              if (n && !customLocations.includes(n) && !templates.some((t) => t.name === n)) {
+                setCustomLocations((arr) => [...arr, n]);
+              }
+              setCustomName("");
+            }}
+          >
+            <TextInput
+              aria-label="Yeni konum adı"
+              placeholder="Örn. Kiler, Banyo dolabı"
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+              maxLength={60}
+            />
+            <Button type="submit" variant="outline" className="h-12 shrink-0">
+              <Plus /> Ekle
+            </Button>
+          </form>
+          <p className="text-xs text-muted-foreground">Sıcaklık, güneş, nem ve çocuk kilidi bilgilerini Ayarlar → Konumlar&apos;dan düzenleyebilirsiniz.</p>
+        </section>
+      ) : null}
+
+      {step === 4 ? (
+        <section className="space-y-5">
+          <p className="text-sm text-muted-foreground">Ne kadar süreye hazırlanmak istiyorsunuz? Farklı süreleri sonra karşılaştırabilirsiniz.</p>
+          <PlanEditor value={plan} onChange={setPlan} home={home} />
+          <SwitchRow
+            label="“Acil çanta — 72 saat” planı da oluştur"
+            description="Evden çıkış için ayrı liste; çantaya ayrılan ürünler ev stoğundan düşülmez."
+            checked={createBagPlan}
+            onCheckedChange={setCreateBagPlan}
+          />
+        </section>
+      ) : null}
+
+      <FormError message={error} />
+
+      <div className="flex gap-2">
+        {step > 0 ? (
+          <Button type="button" variant="outline" className="h-12 flex-1" onClick={() => go(-1)} disabled={pending}>
+            <ArrowLeft /> Geri
+          </Button>
+        ) : null}
+        {step < STEPS.length - 1 ? (
+          <Button type="button" className="h-12 flex-[2]" onClick={() => go(1)}>
+            Devam <ArrowRight />
+          </Button>
+        ) : (
+          <Button type="button" className="h-12 flex-[2]" onClick={submit} disabled={pending} data-testid="onboarding-submit">
+            {pending ? (
+              "Öneriler hesaplanıyor…"
+            ) : (
+              <>
+                <Sparkles /> İlk önerileri göster
+              </>
+            )}
+          </Button>
+        )}
+      </div>
+      {step === STEPS.length - 1 ? (
+        <p className="flex items-start gap-2 text-xs text-muted-foreground">
+          <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          Mevcut Google Sheets / Excel tablonuz varsa, bir sonraki ekrandan içe aktarabilirsiniz.
+        </p>
+      ) : null}
+    </div>
+  );
+}

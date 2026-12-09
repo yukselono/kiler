@@ -1,0 +1,26 @@
+# İsteğe bağlı: Vercel Cron yerine GitHub Actions ile günlük iş (SPEC §9).
+# Etkinleştirmek için depo ayarlarında KILER_URL değişkenini (ör. https://kiler.example.com) ve
+# CRON_SECRET gizli değerini tanımlayın. KILER_URL boşsa iş atlanır.
+name: Günlük iş
+
+on:
+  schedule:
+    - cron: "0 5 * * *" # 08:00 Türkiye: değerlendirme + anlık e-postalar
+    - cron: "0 7 * * *" # 10:00 Türkiye: haftalık özet dilimi (pazar)
+    - cron: "0 15 * * *" # 18:00 Türkiye: "Sipariş geldi mi?"
+  workflow_dispatch:
+
+jobs:
+  daily:
+    if: ${{ vars.KILER_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: /api/cron/daily çağır
+        env:
+          KILER_URL: ${{ vars.KILER_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${KILER_URL%/}/api/cron/daily"

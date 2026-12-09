@@ -1,0 +1,217 @@
+import { ArrowLeft, Pencil } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { DateBadge } from "@/components/app/date-badge";
+import { CheckDoneButton, LotActions } from "@/components/inventory/lot-actions";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { canWrite, requireMember } from "@/lib/dal";
+import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
+import { db } from "@/lib/db/client";
+import { checkKindLabel, dateTypeLabel, formatMoney, formatQuantity, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
+import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
+import { getLotDetail, listLocations } from "@/lib/services/inventory";
+
+export const metadata: Metadata = { title: "Lot" };
+
+const fieldLabel: Record<string, string> = {
+  quantity: "Miktar",
+  unit: "Birim",
+  expiresOn: "Tarih",
+  datePrecision: "Tarih hassasiyeti",
+  dateType: "Tarih türü",
+  status: "Durum",
+  locationId: "Konum",
+  productId: "Ürün",
+  catalogItemId: "Kalem",
+  openedOn: "Açılma tarihi",
+  useWithinDaysAfterOpen: "Açıldıktan sonra (gün)",
+  price: "Fiyat",
+  note: "Not",
+  needsCheck: "Kontrol gerekli",
+  acquiredOn: "Alış tarihi",
+};
+const actionLabel: Record<string, string> = {
+  create: "Eklendi",
+  update: "Güncellendi",
+  move: "Taşındı",
+  consume: "Tüketim",
+  import: "İçe aktarıldı",
+  sync: "Tur modunda güncellendi",
+};
+
+export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
+  const { id } = await params;
+  const ctx = await requireMember(`/envanter/${id}`);
+  const detail = await getLotDetail(db, ctx.householdId, id);
+  if (!detail) notFound();
+  const locations = await listLocations(db, ctx.householdId);
+  const locName = new Map(locations.map((l) => [l.id, l.name]));
+  const today = todayInTz(ctx.household.timezone);
+  const { lot: l, item, product: p, location: loc } = detail;
+  const title = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.name;
+  const exp = effectiveExpiry(l);
+
+  const fmt = (key: string, value: unknown): string => {
+    if (value === null || value === undefined || value === "") return "—";
+    if (key === "locationId") return locName.get(String(value)) ?? "silinmiş konum";
+    if (key === "status") return lotStatusLabel[value as keyof typeof lotStatusLabel] ?? String(value);
+    if (key === "dateType") return dateTypeLabel[value as keyof typeof dateTypeLabel] ?? String(value);
+    if (key === "expiresOn") return formatLotDate(String(value), null);
+    if (typeof value === "boolean") return value ? "evet" : "hayır";
+    return String(value);
+  };
+
+  return (
+    <div className="space-y-6">
+      <Link href="/envanter" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Envanter
+      </Link>
+      <header className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-sm text-muted-foreground">
+          {item.name} · {item.category} · {priorityLabel[item.defaultPriority]}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <DateBadge status={dateStatus(l, today)} iso={exp} precision={l.status === "opened" ? "day" : l.datePrecision} dateType={l.dateType} daysLeft={daysLeft(l, today)} />
+          <Badge variant="secondary">{lotStatusLabel[l.status]}</Badge>
+          {l.needsCheck ? <Badge variant="outline">Kontrol et</Badge> : null}
+        </div>
+      </header>
+
+      <dl className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 text-sm">
+        <div>
+          <dt className="text-muted-foreground">Miktar</dt>
+          <dd className="text-lg font-semibold tabular-nums">{formatQuantity(l.quantity, l.unit)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Konum</dt>
+          <dd className="font-medium">{loc?.name ?? "Konum yok"}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Tarih</dt>
+          <dd className="font-medium">
+            {l.dateType === "none" ? "Tarih takibi yok" : `${dateTypeLabel[l.dateType]} ${formatLotDate(l.expiresOn, l.datePrecision)}`}
+          </dd>
+        </div>
+        {l.status === "opened" ? (
+          <div>
+            <dt className="text-muted-foreground">Açıldı</dt>
+            <dd className="font-medium">
+              {formatDateTr(l.openedOn)}
+              {l.useWithinDaysAfterOpen != null ? ` · ${l.useWithinDaysAfterOpen} gün içinde` : ""}
+            </dd>
+          </div>
+        ) : null}
+        {p?.packSize ? (
+          <div>
+            <dt className="text-muted-foreground">Paket</dt>
+            <dd className="font-medium">
+              {p.packSize} {p.packUnit}
+            </dd>
+          </div>
+        ) : null}
+        {p?.barcode ? (
+          <div>
+            <dt className="text-muted-foreground">Barkod</dt>
+            <dd className="font-mono">{p.barcode}</dd>
+          </div>
+        ) : null}
+        {l.price != null ? (
+          <div>
+            <dt className="text-muted-foreground">Fiyat</dt>
+            <dd className="font-medium">{formatMoney(l.price)}</dd>
+          </div>
+        ) : null}
+        {item.sensitivities.length ? (
+          <div className="col-span-2">
+            <dt className="text-muted-foreground">Saklama hassasiyeti</dt>
+            <dd className="mt-1 flex flex-wrap gap-1">
+              {item.sensitivities.map((s) => (
+                <Badge key={s} variant="outline">
+                  {sensitivityLabel[s] ?? s}
+                  {s === "heat_sensitive" && item.maxStorageC ? ` (en çok ${item.maxStorageC} °C)` : ""}
+                </Badge>
+              ))}
+            </dd>
+          </div>
+        ) : null}
+        {l.note ? (
+          <div className="col-span-2">
+            <dt className="text-muted-foreground">Not</dt>
+            <dd>{l.note}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      {canWrite(ctx.role) ? (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">İşlemler</h2>
+            <Button asChild variant="ghost" className="h-11">
+              <Link href={`/envanter/${l.id}/duzenle`}>
+                <Pencil /> Düzenle
+              </Link>
+            </Button>
+          </div>
+          <LotActions
+            lotId={l.id}
+            version={l.version}
+            status={l.status}
+            quantity={l.quantity}
+            unit={l.unit}
+            locationId={l.locationId}
+            locations={locations.map((x) => ({ id: x.id, name: x.name }))}
+          />
+        </section>
+      ) : null}
+
+      {detail.checks.length ? (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Bakım görevleri</h2>
+          <ul className="space-y-2">
+            {detail.checks.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 rounded-xl border p-3">
+                <div className="text-sm">
+                  <div className="font-medium">{checkKindLabel[c.kind]}</div>
+                  <div className="text-muted-foreground">
+                    Sonraki: {formatDateTr(c.nextDueOn)}
+                    {c.lastDoneOn ? ` · son: ${formatDateTr(c.lastDoneOn)}` : ""}
+                  </div>
+                </div>
+                {canWrite(ctx.role) ? <CheckDoneButton checkId={c.id} /> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="space-y-2">
+        <h2 className="font-semibold">Geçmiş</h2>
+        <ol className="space-y-2">
+          {detail.history.map(({ log, userName, userEmail }) => (
+            <li key={log.id} className="rounded-xl border p-3 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-medium">{actionLabel[log.action] ?? log.action}</span>
+                <time className="text-xs text-muted-foreground" dateTime={log.at.toISOString()}>
+                  {log.at.toLocaleString("tr-TR", { timeZone: ctx.household.timezone, dateStyle: "medium", timeStyle: "short" })}
+                </time>
+              </div>
+              <div className="text-xs text-muted-foreground">{userName || userEmail || "Sistem"}</div>
+              {log.action !== "create" ? (
+                <ul className="mt-1 space-y-0.5">
+                  {Object.entries(log.change as Record<string, { from?: unknown; to?: unknown }>).map(([k, ch]) => (
+                    <li key={k}>
+                      {fieldLabel[k] ?? k}: {fmt(k, ch?.from)} → <span className="font-medium">{fmt(k, ch?.to)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}

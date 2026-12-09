@@ -1,0 +1,175 @@
+/**
+ * Hedeflerin hesaplanıp saklanması ve plan bazında stok/eksik/skor hesabı.
+ * Motor saf fonksiyonlardır (lib/engine); bu katman veritabanı ile motor arasında köprüdür.
+ */
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import type { Db } from "@/lib/db/client";
+import { lot, type Plan, product, target, type TargetRow } from "@/lib/db/schema";
+import { computeScore, computeStock, computeTargets } from "@/lib/engine";
+import type { EngineResult, LotInput, ScoreResult, StockLine, Target } from "@/lib/engine/types";
+import { buildEngineInput, type HouseholdModel, loadHouseholdModel, toCatalogItemInput } from "./model";
+
+export interface RecomputeResult {
+  planId: string;
+  result: EngineResult;
+}
+
+/**
+ * Hanenin (ya da verilen) planlarının hedeflerini yeniden hesaplar ve saklar.
+ * Elle değiştirilmiş hedefler ("elle") korunur: yalnızca hesaplanan değer güncellenir (AC-ENG-04).
+ */
+export async function recomputeTargets(
+  db: Db,
+  householdId: string,
+  opts: { today: string; planIds?: string[]; model?: HouseholdModel },
+): Promise<RecomputeResult[]> {
+  const model = opts.model ?? (await loadHouseholdModel(db, householdId));
+  const plans = model.plans.filter((p) => (opts.planIds ? opts.planIds.includes(p.id) : p.active));
+  const out: RecomputeResult[] = [];
+  for (const p of plans) {
+    const result = computeTargets(buildEngineInput(model, p, opts.today));
+    await storeTargets(db, model, p, result.targets);
+    out.push({ planId: p.id, result });
+  }
+  return out;
+}
+
+async function storeTargets(db: Db, model: HouseholdModel, p: Plan, targets: Target[]) {
+  const now = new Date();
+  const rows = targets
+    .map((t) => {
+      const entry = model.bySlug.get(t.slug);
+      if (!entry) return null;
+      return {
+        planId: p.id,
+        catalogItemId: entry.item.id,
+        quantity: t.quantity,
+        unit: t.unit,
+        priority: t.priority,
+        reason: t.reason,
+        trace: t.trace,
+        pack: t.pack ?? null,
+        note: t.note ?? null,
+        computedAt: now,
+      };
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  await db.transaction(async (tx) => {
+    if (rows.length > 0) {
+      await tx
+        .insert(target)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [target.planId, target.catalogItemId],
+          set: {
+            quantity: sql`excluded.quantity`,
+            unit: sql`excluded.unit`,
+            priority: sql`excluded.priority`,
+            reason: sql`excluded.reason`,
+            trace: sql`excluded.trace`,
+            pack: sql`excluded.pack`,
+            note: sql`excluded.note`,
+            computedAt: sql`excluded.computed_at`,
+          },
+        });
+    }
+    // Artık hesaplanmayan ve elle değiştirilmemiş hedefleri kaldır.
+    const keep = rows.map((r) => r.catalogItemId);
+    await tx
+      .delete(target)
+      .where(
+        and(
+          eq(target.planId, p.id),
+          eq(target.isOverride, false),
+          keep.length ? notInArray(target.catalogItemId, keep) : sql`true`,
+        ),
+      );
+  });
+}
+
+/** Saklanan hedef satırı → etkin hedef (elle değer varsa o). */
+export function effectiveTarget(row: TargetRow, slug: string): Target & { computedQuantity: number; isOverride: boolean } {
+  const isOverride = row.isOverride && row.overrideQuantity != null;
+  return {
+    slug,
+    quantity: isOverride ? (row.overrideQuantity as number) : row.quantity,
+    unit: row.unit,
+    priority: row.priority,
+    reason: row.reason,
+    trace: row.trace,
+    pack: row.pack ?? undefined,
+    note: row.overrideNote ?? row.note ?? undefined,
+    computedQuantity: row.quantity,
+    isOverride,
+  };
+}
+
+export interface PlanStock {
+  plan: Plan;
+  lines: (StockLine & { isOverride: boolean; computedQuantity: number; catalogItemId: string })[];
+  score: ScoreResult;
+}
+
+/** Bir planın hedefleri + hanenin lotları → stok satırları ve hazırlık skoru. */
+export async function getPlanStock(db: Db, model: HouseholdModel, p: Plan, today: string): Promise<PlanStock> {
+  const targetRows = await db.select().from(target).where(eq(target.planId, p.id));
+  const targets = targetRows
+    .map((row) => {
+      const entry = model.byId.get(row.catalogItemId);
+      return entry ? { row, entry, t: effectiveTarget(row, entry.item.slug) } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const lots = await loadStockLots(db, model);
+  const lines = computeStock({
+    targets: targets.map((x) => x.t),
+    lots,
+    today,
+    days: p.days,
+    evacuation: p.evacuation,
+    params: model.params,
+    catalog: model.catalog.map(toCatalogItemInput),
+  });
+  const meta = new Map(targets.map((x) => [x.entry.item.slug, x]));
+  const enriched = lines.map((line) => {
+    const m = meta.get(line.slug);
+    return {
+      ...line,
+      isOverride: m?.t.isOverride ?? false,
+      computedQuantity: m?.t.computedQuantity ?? line.target.quantity,
+      catalogItemId: m?.entry.item.id ?? "",
+    };
+  });
+  return { plan: p, lines: enriched, score: computeScore(lines, model.params) };
+}
+
+/** Stok hesabına giren lotlar (tüketilmiş/atılmış/bağışlanmış hariç). */
+export async function loadStockLots(db: Db, model: HouseholdModel): Promise<LotInput[]> {
+  const rows = await db
+    .select({ lot, product })
+    .from(lot)
+    .leftJoin(product, eq(product.id, lot.productId))
+    .where(and(eq(lot.householdId, model.household.id), inArray(lot.status, ["active", "opened", "in_bag"])));
+  return rows
+    .map(({ lot: l, product: pr }) => {
+      const entry = model.byId.get(l.catalogItemId);
+      if (!entry) return null;
+      const input: LotInput = {
+        id: l.id,
+        slug: entry.item.slug,
+        quantity: l.quantity,
+        unit: l.unit,
+        status: l.status,
+        dateType: l.dateType,
+        expiresOn: l.expiresOn,
+        openedOn: l.openedOn,
+        useWithinDaysAfterOpen: l.useWithinDaysAfterOpen,
+        product: pr ? { packSize: pr.packSize, packUnit: pr.packUnit, kcalPerPack: pr.kcalPerPack } : null,
+        locationId: l.locationId,
+        needsCheck: l.needsCheck,
+      };
+      return input;
+    })
+    .filter((x): x is LotInput => x !== null);
+}
