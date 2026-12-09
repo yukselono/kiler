@@ -33,9 +33,11 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: "Alışveriş listesi", short_name: "Liste", description: "Alınacaklar, mağazaya göre", url: "/liste", icons: shortcutIcon },
       { name: "Kesinti modu", short_name: "Kesinti", description: "Elektrik, su ya da doğalgaz kesintisinde ne yapılır", url: "/kesinti", icons: shortcutIcon },
     ],
-    // TODO(ekran görüntüleri): Chrome'un zengin yükleme penceresi için koordinatör ekleyecek. Beklenen:
-    //   - form_factor "narrow": 1080×1920 (9:16) PNG, en az 1, en çok 8 (pano, tur, kesinti, liste)
-    //   - form_factor "wide":   1920×1080 (16:9) PNG, en az 1 (masaüstü pano)
-    //   Dosyalar public/screenshots/ altına; her birine Türkçe `label` (ör. "Hazırlık skoru ve eksikler").
+    // Chrome'un zengin yükleme penceresi (yerel test hanesinden; yenilemek için ekran görüntülerini aynı boyutta değiştirin)
+    screenshots: [
+      { src: "/screenshots/pano-dar.png", sizes: "1080x1920", type: "image/png", form_factor: "narrow", label: "Hazırlık skoru ve kaç gün dayanılacağı" },
+      { src: "/screenshots/kesinti-dar.png", sizes: "1080x1920", type: "image/png", form_factor: "narrow", label: "Kesinti modu: önce tüketilecekler ve günlük pay" },
+      { src: "/screenshots/pano-genis.png", sizes: "1920x1080", type: "image/png", form_factor: "wide", label: "Masaüstünde pano" },
+    ],
   };
 }
