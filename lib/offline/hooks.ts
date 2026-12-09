@@ -9,6 +9,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { isActiveStatus } from "@/lib/sync/protocol";
 import { getOfflineDb, type OfflineCatalogItem, type OfflineLocation, type OfflineLot, type OfflineProduct, prepareOfflineStore } from "./db";
 import { getSyncStatus, startAutoSync, type SyncStatus, subscribeSyncStatus, syncNow } from "./sync";
+import { readSyncLog } from "./sync-log";
 import { lotMissingDate, sortTourLots, type TourLot, toTourLot } from "./view";
 
 const collator = new Intl.Collator("tr-TR", { sensitivity: "base", numeric: true });
@@ -71,6 +72,11 @@ export function useSyncMeta() {
 
 export function usePendingCount(householdId: string): number | undefined {
   return useLiveQuery(() => getOfflineDb().queue.where("householdId").equals(householdId).count(), [householdId]);
+}
+
+/** Senkron günlüğü (reddedilen / çakışan değişiklikler), en yeni başta. */
+export function useSyncLog() {
+  return useLiveQuery(() => readSyncLog(getOfflineDb()), []);
 }
 
 /** Bekleyen kayıtlar: lot kimliği → bekleyen değişiklik sayısı (karttaki "eşitlenmedi" işareti için). */

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DateBadge } from "@/components/app/date-badge";
+import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
@@ -149,6 +150,7 @@ export default async function DashboardPage() {
 
       <EmergencyCard cardFilled={!isFamilyCardEmpty(familyCard)} />
       <EmergencyWarmup householdId={ctx.householdId} userId={ctx.user.id} />
+      <InstallCard placement="pano" />
 
       {d.lotCount === 0 ? (
         <section className="space-y-3 rounded-2xl border border-dashed p-4">

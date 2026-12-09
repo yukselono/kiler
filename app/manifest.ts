@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
 
+/** Kısayol simgesi: uygulama simgesi (Android kısayollarda en az 96×96 ister; 192 kullanılır). */
+const shortcutIcon = [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }];
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
@@ -11,10 +14,12 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/pano",
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
+    // Tercih sırası: tam ekran uygulama penceresi; desteklenmezse en az tarayıcı arayüzü.
+    display_override: ["standalone", "minimal-ui"],
+    // Yön kilidi yok: tablette ve yatay tutulan telefonda da (ör. kesinti sırasında masada) döner.
     background_color: "#fbf9ff",
     theme_color: "#fbf9ff",
-    categories: ["utilities", "lifestyle"],
+    categories: ["utilities", "lifestyle", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
@@ -23,9 +28,14 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
     ],
     shortcuts: [
-      { name: "Tur modu", short_name: "Tur", url: "/tur" },
-      { name: "Stoğa ekle", short_name: "Ekle", url: "/envanter/yeni" },
-      { name: "Alışveriş listesi", short_name: "Liste", url: "/liste" },
+      { name: "Envanter", short_name: "Envanter", description: "Evdeki stok ve son tüketim tarihleri", url: "/envanter", icons: shortcutIcon },
+      { name: "Tur modu", short_name: "Tur", description: "Raf raf dolaşıp tarihleri girin (çevrimdışı da çalışır)", url: "/tur", icons: shortcutIcon },
+      { name: "Alışveriş listesi", short_name: "Liste", description: "Alınacaklar, mağazaya göre", url: "/liste", icons: shortcutIcon },
+      { name: "Kesinti modu", short_name: "Kesinti", description: "Elektrik, su ya da doğalgaz kesintisinde ne yapılır", url: "/kesinti", icons: shortcutIcon },
     ],
+    // TODO(ekran görüntüleri): Chrome'un zengin yükleme penceresi için koordinatör ekleyecek. Beklenen:
+    //   - form_factor "narrow": 1080×1920 (9:16) PNG, en az 1, en çok 8 (pano, tur, kesinti, liste)
+    //   - form_factor "wide":   1920×1080 (16:9) PNG, en az 1 (masaüstü pano)
+    //   Dosyalar public/screenshots/ altına; her birine Türkçe `label` (ör. "Hazırlık skoru ve eksikler").
   };
 }

@@ -20,6 +20,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { InstallCard } from "@/components/app/install-card";
 import { PageHeader } from "@/components/app/page-header";
 import { HouseholdSwitcher } from "@/components/settings/household-switcher";
 import { SectionTitle } from "@/components/settings/settings-header";
@@ -176,6 +177,7 @@ async function SettingsMenu() {
       <MenuGroup title="Hane" items={household} />
       <MenuGroup title="Paylaşım ve bildirimler" items={sharing} />
       <MenuGroup title="Veri ve hesap" items={data} />
+      <InstallCard placement="ayarlar" className="mt-6" />
 
       <div className="space-y-2 pt-6">
         <Link

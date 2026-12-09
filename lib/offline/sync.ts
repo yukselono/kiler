@@ -7,7 +7,8 @@
  * Aynı anda tek senkron: sekme içinde tek uçuş, sekmeler arasında Web Locks (varsa).
  *
  * Arayüz durumu `subscribeSyncStatus` / `getSyncStatus` ile, çakışma ve reddedilen değişiklikler
- * `onSyncEvent` ile bildirilir (bildirimleri gösteren bileşen: components/tur/sync-status.tsx).
+ * `onSyncEvent` ile bildirilir (bildirimleri gösteren bileşen: components/tur/sync-agent.tsx). Aynı
+ * değişiklikler ayrıca cihazdaki senkron günlüğüne yazılır (lib/offline/sync-log.ts).
  */
 import { todayInTz } from "@/lib/dates";
 import { rebaseLot, shouldAcceptServerLot } from "@/lib/sync/merge";
@@ -21,6 +22,7 @@ import {
 } from "@/lib/sync/protocol";
 import { clearOfflineStore, getOfflineDb, type KilerOfflineDb, type QueuedMutation } from "./db";
 import { onEnqueue } from "./queue";
+import { recordSyncIssues, type SyncIssue } from "./sync-log";
 
 /* ------------------------------------------------------------------ */
 /* Durum ve olaylar                                                    */
@@ -62,6 +64,15 @@ export function subscribeSyncStatus(listener: () => void): () => void {
 export function onSyncEvent(listener: (e: SyncEvent) => void): () => void {
   eventListeners.add(listener);
   return () => eventListeners.delete(listener);
+}
+
+/** Sorunları kalıcı günlüğe yazar; günlük yazılamasa da senkron sürer. */
+async function logIssues(db: KilerOfflineDb, householdId: string, issues: SyncIssue[]) {
+  try {
+    await recordSyncIssues(db, householdId, issues);
+  } catch (err) {
+    console.error("[sync] günlük yazılamadı", err);
+  }
 }
 
 function emit(e: SyncEvent) {
@@ -240,17 +251,15 @@ async function syncOnce(forceFull: boolean): Promise<SyncOutcome> {
       if (res.status === 403 && res.body.code === "read_only") {
         // İzleyici rolündeki hesabın değişiklikleri hiçbir zaman uygulanamaz: kuyruktan çıkar, yalnızca çek.
         await dropQueued(db, batch);
-        emit({
-          type: "rejected",
-          householdId,
-          items: batch.map((b) => ({
-            mutationId: b.id,
-            lotId: b.lotId,
-            productId: b.mutation.entity === "product" ? b.mutation.productId : null,
-            error: "İzleyici rolündesiniz; değişiklik kaydedilemedi.",
-            mutation: b.mutation,
-          })),
-        });
+        const items = batch.map((b) => ({
+          mutationId: b.id,
+          lotId: b.lotId,
+          productId: b.mutation.entity === "product" ? b.mutation.productId : null,
+          error: "İzleyici rolündesiniz; değişiklik kaydedilemedi.",
+          mutation: b.mutation,
+        }));
+        await logIssues(db, householdId, items.map((i) => ({ kind: "rejected", ...i })));
+        emit({ type: "rejected", householdId, items });
         needFull = true;
         continue;
       }
@@ -274,10 +283,19 @@ async function syncOnce(forceFull: boolean): Promise<SyncOutcome> {
     appliedTotal += applied;
     if (body.changes.full) fullDone = true;
     needFull = false;
-    if (body.conflicts.length) emit({ type: "conflicts", householdId, items: body.conflicts });
+    const byId = new Map(batch.map((b) => [b.id, b.mutation]));
+    if (body.conflicts.length) {
+      await logIssues(
+        db,
+        householdId,
+        body.conflicts.map((c) => ({ kind: "conflict", mutationId: c.mutationId, lotId: c.lotId, fields: c.fields, mutation: byId.get(c.mutationId) })),
+      );
+      emit({ type: "conflicts", householdId, items: body.conflicts });
+    }
     if (body.rejected.length) {
-      const byId = new Map(batch.map((b) => [b.id, b.mutation]));
-      emit({ type: "rejected", householdId, items: body.rejected.map((r) => ({ ...r, mutation: byId.get(r.mutationId) })) });
+      const items = body.rejected.map((r) => ({ ...r, mutation: byId.get(r.mutationId) }));
+      await logIssues(db, householdId, items.map((i) => ({ kind: "rejected", ...i })));
+      emit({ type: "rejected", householdId, items });
     }
     if (batch.length < batchSize) break;
   }
@@ -304,7 +322,12 @@ async function pushOnly(db: KilerOfflineDb, householdId: string) {
       const done = new Set([...res.body.applied, ...res.body.rejected.map((r) => r.mutationId)]);
       await dropQueued(db, batch.filter((b) => done.has(b.id)));
       await markSending(db, batch.filter((b) => !done.has(b.id)), 0);
-      if (res.body.rejected.length) emit({ type: "rejected", householdId, items: res.body.rejected });
+      if (res.body.rejected.length) {
+        const byId = new Map(batch.map((b) => [b.id, b.mutation]));
+        const items = res.body.rejected.map((r) => ({ ...r, mutation: byId.get(r.mutationId) }));
+        await logIssues(db, householdId, items.map((i) => ({ kind: "rejected", ...i })));
+        emit({ type: "rejected", householdId, items });
+      }
       continue;
     }
     await markSending(db, batch, 0, res.kind === "network" ? "network" : (res.body.error ?? `http_${res.status}`));
