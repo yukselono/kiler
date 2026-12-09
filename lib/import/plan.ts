@@ -31,6 +31,7 @@ import {
   parseStorageHint,
 } from "./mapping";
 import { formatQuantityText, guessUnit, parseCount, parseQuantity, pickForUnit } from "./parseQuantity";
+import { planSheetLots, sheetLotHasCheck } from "./plan-lots";
 import type {
   CatalogEntry,
   CheckKind,
@@ -46,6 +47,7 @@ import type {
   PlannedRow,
   QuantityPlan,
   RawListRow,
+  RawLotRow,
   RawOrderRow,
   StorageHint,
 } from "./types";
@@ -58,6 +60,8 @@ export const FALLBACK_CATEGORY = "Diğer";
 export interface PlanImportInput {
   listRows: RawListRow[];
   orderRows?: RawOrderRow[];
+  /** "Lotlar" sayfası (dışa aktarılan dosyayı geri yükleme) */
+  lotRows?: RawLotRow[];
   /** Genel katalog + hanenin kendi kalemleri */
   catalog: CatalogEntry[];
   options?: ImportOptions;
@@ -361,6 +365,9 @@ export function planImport(input: PlanImportInput): ImportPlan {
     items.push(item);
   }
 
+  /* ---- Lotlar sayfası ---- */
+  const lots = planSheetLots({ lotRows: input.lotRows ?? [], rows, items, catalog, options });
+
   /* ---- Siparişler ---- */
   // Önce Liste satırları (aynı dosyadaki ad), sonra katalog
   interface ListRef {
@@ -505,9 +512,11 @@ export function planImport(input: PlanImportInput): ImportPlan {
     skipped: rows.filter((r) => r.action === "skip").length,
     newItems: items.filter((i) => i.kind === "new").length,
     targets: items.filter((i) => i.target).length,
-    lots: rows.filter((r) => r.lot).length,
+    lots: rows.filter((r) => r.lot).length + lots.filter((l) => l.action === "create").length,
+    sheetLots: lots.filter((l) => l.action === "create").length,
     placeholderLots: rows.filter((r) => r.lot?.placeholder).length,
-    checks: rows.filter((r) => r.lot && r.checkIntervalDays != null).length,
+    checks:
+      rows.filter((r) => r.lot && r.checkIntervalDays != null).length + lots.filter((l) => sheetLotHasCheck(l, items, catalog)).length,
     orders: orders.length,
     lines: orders.reduce((s, o) => s + o.lines.length, 0),
     ordersTotal: round2(orders.reduce((s, o) => s + o.total, 0)),
@@ -516,10 +525,11 @@ export function planImport(input: PlanImportInput): ImportPlan {
       warnings.length +
       rows.reduce((s, r) => s + r.warnings.length, 0) +
       items.reduce((s, i) => s + i.warnings.length, 0) +
+      lots.reduce((s, l) => s + l.warnings.length, 0) +
       orders.reduce((s, o) => s + o.lines.reduce((t, l) => t + l.warnings.length, 0), 0),
   };
 
-  return { version: 1, options, rows, items, orders, ignored, warnings, summary };
+  return { version: 1, options, rows, items, orders, lots, ignored, warnings, summary };
 }
 
 function newAccumulator(init: {

@@ -7,7 +7,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { addDays, todayInTz } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
-import { alert, auditLog, catalogItem, check, location, type Lot, lot, product } from "@/lib/db/schema";
+import { alert, auditLog, catalogItem, catalogPref, check, location, type Lot, lot, product } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { isHttpUrl } from "@/lib/security/url";
 
@@ -324,7 +324,13 @@ export async function resolveLotAlerts(db: Db, householdId: string, lotId: strin
 /** Kalemin bakım türü varsa (powerbank şarjı, pil testi…) lota bağlı kontrol görevi açar. */
 export async function ensureLotCheck(db: Db, householdId: string, l: Lot) {
   const [item] = await db.select().from(catalogItem).where(eq(catalogItem.id, l.catalogItemId));
-  if (!item?.checkKind || !item.checkIntervalDays) return;
+  // Hanenin kontrol sıklığı tercihi katalogdakine üstün gelir
+  const [pref] = await db
+    .select({ days: catalogPref.checkIntervalDays })
+    .from(catalogPref)
+    .where(and(eq(catalogPref.householdId, householdId), eq(catalogPref.catalogItemId, l.catalogItemId)));
+  const intervalDays = pref?.days ?? item?.checkIntervalDays;
+  if (!item?.checkKind || !intervalDays) return;
   const [existing] = await db
     .select({ id: check.id })
     .from(check)
@@ -337,9 +343,9 @@ export async function ensureLotCheck(db: Db, householdId: string, l: Lot) {
     catalogItemId: item.id,
     locationId: l.locationId,
     kind: item.checkKind,
-    intervalDays: item.checkIntervalDays,
+    intervalDays,
     lastDoneOn: today,
-    nextDueOn: addDays(today, item.checkIntervalDays),
+    nextDueOn: addDays(today, intervalDays),
   });
 }
 

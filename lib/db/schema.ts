@@ -132,6 +132,8 @@ export const household = pgTable("household", {
   cooking: text("cooking", { enum: ["gas", "electric", "induction"] }).notNull().default("gas"),
   balcony: text("balcony", { enum: ["none", "open", "closed"] }).notNull().default("none"),
   hasCar: boolean("has_car").notNull().default(false),
+  /** Kamp ocağının valf tipi (SPEC §6.4; bkz. lib/engine/valve.ts). null: katalogdaki ocağın valf tipi varsayılır. */
+  stoveValveType: text("stove_valve_type"),
   seasonWinterStart: text("season_winter_start").notNull().default("10-15"),
   seasonSummerStart: text("season_summer_start").notNull().default("05-15"),
   params: jsonb("params").$type<ParamsOverride>().notNull().default({}),
@@ -387,6 +389,8 @@ export const product = pgTable(
     packSize: doublePrecision("pack_size"),
     packUnit: text("pack_unit"),
     kcalPerPack: doublePrecision("kcal_per_pack"),
+    /** Gaz kartuşu/ocak ürünlerinde valf tipi (lib/engine/valve.ts); null: katalog kaleminin valf tipi */
+    valveType: text("valve_type"),
     url: text("url"),
     source: text("source", { enum: ["manual", "openfoodfacts", "import"] }).notNull().default("manual"),
     imageUrl: text("image_url"),

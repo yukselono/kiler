@@ -170,6 +170,8 @@ async function createProductFromSync(db: Db, householdId: string, productId: str
       packUnit: p.packUnit,
       imageUrl: p.imageUrl,
       source: p.source,
+      kcalPerPack: p.kcalPerPack ?? null,
+      valveType: p.valveType ?? null,
     })
     .onConflictDoNothing({ target: product.id });
   const [row] = await db.select({ householdId: product.householdId }).from(product).where(eq(product.id, productId));

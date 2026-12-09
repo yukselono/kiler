@@ -4,7 +4,7 @@ import { fmt } from "../format";
 import { ceilInt, fixFloat } from "../round";
 import { convertUnit } from "../units";
 import type { CatalogItemInput, PackInfo } from "../types";
-import { elle, pv, resultText, type Rule, step } from "./helpers";
+import { cartridgeValveNote, elle, pv, resultText, type Rule, step } from "./helpers";
 
 /** İçme + yemek suyu: kişi satırları × sıcak hava çarpanı × min(gün, tavan). Ev ve çanta planları. */
 export const drinkingWater: Rule = (ctx) => {
@@ -195,5 +195,6 @@ export const boilGas: Rule = (ctx, item) => {
       step(ctx, "Hedef", quantity, "adet"),
     ],
     pack: cartridgePack(size, quantity),
+    ...(cartridgeValveNote(ctx) ? { note: cartridgeValveNote(ctx) } : {}),
   };
 };

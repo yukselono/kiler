@@ -7,6 +7,8 @@
  *   Tamam, SKT, Kalan gün (yok sayılır), Kontrol, Not.
  * - "Siparişler" sayfası: ürün, adet, tutar, listedeki kalem, teslim, durum, site, sipariş no,
  *   sipariş tarihi.
+ * - "Lotlar" sayfası (dışa aktarma): kalem, ürün, miktar, birim, tarih türü, tarih, hassasiyet, konum,
+ *   durum, not. Yalnızca adı "Lot…" ile başlayan sayfada aranır ve sipariş aramasının dışında tutulur.
  * - Boş satırlar atlanır; bölüm başlığı (yalnızca kategori hücresi dolu), toplam ve açıklama satırları
  *   `ignoredRows` içinde raporlanır. Kategori hücresi boş satırlar üstteki kategoriyi devralır.
  *
@@ -14,8 +16,9 @@
  */
 import ExcelJS from "exceljs";
 import { parseCsv } from "./csv";
+import { unescapeCellValue, unescapeFormulaText } from "./escape";
 import { canonicalCategory, cellText, normalizeForMatch, parseDone } from "./mapping";
-import type { IgnoredRow, ParsedImportFile, RawListRow, RawOrderRow, SheetPrimitive } from "./types";
+import type { IgnoredRow, ParsedImportFile, RawListRow, RawLotRow, RawOrderRow, SheetPrimitive } from "./types";
 import { assertSafeZip, ZipGuardError } from "./zip-guard";
 
 /** Dosya okunamadığında (biçim, başlık satırı…) kullanıcıya gösterilecek Türkçe hata. */
@@ -94,7 +97,7 @@ function worksheetToSheet(ws: ExcelJS.Worksheet): SheetData {
   ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     const cells: (SheetCell | undefined)[] = [];
     row.eachCell({ includeEmpty: false }, (cell, col) => {
-      const v = excelCellValue(cell);
+      const v = unescapeCellValue(excelCellValue(cell));
       if (v === null || v === "") return;
       cells[col - 1] = { v, fmt: typeof cell.numFmt === "string" ? cell.numFmt : null };
     });
@@ -106,7 +109,10 @@ function worksheetToSheet(ws: ExcelJS.Worksheet): SheetData {
 function matrixToSheet(name: string, matrix: string[][]): SheetData {
   const rows: SheetRow[] = [];
   matrix.forEach((r, i) => {
-    const cells: (SheetCell | undefined)[] = r.map((v) => (v.trim() === "" ? undefined : { v }));
+    const cells: (SheetCell | undefined)[] = r.map((raw) => {
+      const v = unescapeFormulaText(raw);
+      return v.trim() === "" ? undefined : { v };
+    });
     if (cells.some(Boolean)) rows.push({ rowNumber: i + 1, cells });
   });
   return { name, rows };
@@ -330,6 +336,88 @@ function readOrderRows(sheet: SheetData, header: HeaderMatch<OrderKey>, ignored:
 }
 
 /* ------------------------------------------------------------------ */
+/* "Lotlar" sayfası (dışa aktarılan dosyayı geri yükleme)              */
+/* ------------------------------------------------------------------ */
+
+type LotKey = "item" | "product" | "quantity" | "unit" | "dateType" | "date" | "precision" | "location" | "status" | "note";
+
+const LOT_COLUMNS: { key: LotKey; test: (h: string) => boolean }[] = [
+  { key: "item", test: (h) => h === "kalem" || h.startsWith("kalem ") || h === "katalog kalemi" },
+  { key: "product", test: (h) => h === "urun" || h.startsWith("urun") || h === "marka" },
+  { key: "quantity", test: (h) => h.startsWith("miktar") || h === "adet" },
+  { key: "unit", test: (h) => h === "birim" },
+  { key: "dateType", test: (h) => h.startsWith("tarih tur") || h === "tur" },
+  { key: "date", test: (h) => h === "tarih" || h === "skt" || h.includes("son kullanma") || h === "tett" || h === "stt" },
+  { key: "precision", test: (h) => h.startsWith("hassasiyet") },
+  { key: "location", test: (h) => h === "konum" || h.startsWith("konum") || h === "yer" },
+  { key: "status", test: (h) => h.startsWith("durum") },
+  { key: "note", test: (h) => h === "not" || h === "notlar" || h.startsWith("not ") || h === "aciklama" },
+];
+
+/** "Lotlar" başlık satırı: ilk 10 satırda "Kalem" ve "Miktar" ile en az bir lot sütunu (birim, tarih, durum, konum). */
+export function findLotsHeader(sheet: SheetData): HeaderMatch<LotKey> | null {
+  for (const row of sheet.rows) {
+    if (row.rowNumber > HEADER_SEARCH_ROWS) break;
+    const texts = headerTexts(row);
+    if (texts.some((h) => h.startsWith("kategori"))) continue;
+    const columns = mapColumns(texts, LOT_COLUMNS);
+    const others = (["unit", "date", "status", "location"] as const).filter((k) => columns[k] !== undefined).length;
+    if (columns.item !== undefined && columns.quantity !== undefined && others >= 1) return { rowNumber: row.rowNumber, columns };
+  }
+  return null;
+}
+
+function findLotsSheet(sheets: SheetData[], listSheet: SheetData | null): { sheet: SheetData; header: HeaderMatch<LotKey> } | null {
+  for (const s of sheets) {
+    if (s === listSheet || !normalizeForMatch(s.name).startsWith("lot")) continue;
+    const header = findLotsHeader(s);
+    if (header) return { sheet: s, header };
+  }
+  return null;
+}
+
+function readLotRows(sheet: SheetData, header: HeaderMatch<LotKey>, ignored: IgnoredRow[]): RawLotRow[] {
+  const cols = header.columns;
+  const out: RawLotRow[] = [];
+  for (const row of sheet.rows) {
+    if (row.rowNumber <= header.rowNumber) continue;
+    const cell = (key: LotKey): SheetCell | undefined => {
+      const i = cols[key];
+      return i === undefined ? undefined : row.cells[i];
+    };
+    const text = (key: LotKey) => cellText(cell(key)?.v ?? null);
+    const item = text("item");
+    const values = (Object.keys(cols) as LotKey[]).filter((k) => text(k) !== null);
+    if (!values.length) {
+      if (row.cells.some((c) => c && cellText(c.v) !== null)) {
+        ignored.push({ sheet: sheet.name, rowNumber: row.rowNumber, reason: "Sütunlar dışında içerik", text: rowSummary(row) });
+      }
+      continue;
+    }
+    if (item && TOTAL_RE.test(normalizeForMatch(item))) {
+      ignored.push({ sheet: sheet.name, rowNumber: row.rowNumber, reason: "Toplam satırı", text: rowSummary(row) });
+      continue;
+    }
+    const quantity = cell("quantity")?.v ?? null;
+    out.push({
+      rowNumber: row.rowNumber,
+      item,
+      product: text("product"),
+      quantity: typeof quantity === "number" ? quantity : cellText(quantity),
+      unit: text("unit"),
+      dateType: text("dateType"),
+      date: cell("date")?.v ?? null,
+      dateFormat: cell("date")?.fmt ?? null,
+      precision: text("precision"),
+      location: text("location"),
+      status: text("status"),
+      note: text("note"),
+    });
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
 /* Sayfaları ayrıştırma                                                */
 /* ------------------------------------------------------------------ */
 
@@ -350,10 +438,13 @@ export function parseSheets(sheets: SheetData[], format: "xlsx" | "csv"): Parsed
     }
   }
 
+  // "Lotlar" sayfası sipariş başlığına da benzer (Kalem, Ürün, Miktar, Tarih, Durum): önce o ayrılır
+  const lots = findLotsSheet(sheets, listSheet);
+
   let ordersSheet: SheetData | null = null;
   let ordersHeader: HeaderMatch<OrderKey> | null = null;
   for (const s of [...byName((n) => n.startsWith("siparis")), ...sheets]) {
-    if (s === listSheet) continue;
+    if (s === listSheet || s === lots?.sheet) continue;
     const h = findOrdersHeader(s);
     if (h) {
       ordersSheet = s;
@@ -362,7 +453,7 @@ export function parseSheets(sheets: SheetData[], format: "xlsx" | "csv"): Parsed
     }
   }
 
-  if (!listSheet && !ordersSheet) {
+  if (!listSheet && !ordersSheet && !lots) {
     throw new ImportFileError(
       "Tabloda içe aktarılacak sayfa bulunamadı. \"Liste\" sayfasının ilk 10 satırında \"Kategori\" ve \"Ürün\" başlıkları olmalı.",
     );
@@ -375,6 +466,7 @@ export function parseSheets(sheets: SheetData[], format: "xlsx" | "csv"): Parsed
 
   const listRows = listSheet && listHeader ? readListRows(listSheet, listHeader, ignoredRows) : [];
   const orderRows = ordersSheet && ordersHeader ? readOrderRows(ordersSheet, ordersHeader, ignoredRows) : [];
+  const lotRows = lots ? readLotRows(lots.sheet, lots.header, ignoredRows) : [];
   return {
     format,
     listSheet: listSheet?.name ?? null,
@@ -383,6 +475,8 @@ export function parseSheets(sheets: SheetData[], format: "xlsx" | "csv"): Parsed
     ordersHeaderRow: ordersHeader?.rowNumber ?? null,
     listRows,
     orderRows,
+    lotsSheet: lots?.sheet.name ?? null,
+    lotRows,
     ignoredRows,
     warnings,
   };

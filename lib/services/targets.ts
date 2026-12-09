@@ -144,6 +144,7 @@ export function computePlanStock(model: HouseholdModel, p: Plan, today: string, 
     evacuation: p.evacuation,
     params: model.params,
     catalog: model.catalog.map(toCatalogItemInput),
+    stoveValveType: model.household.stoveValveType,
   });
   const meta = new Map(targets.map((x) => [x.entry.item.slug, x]));
   const enriched = lines.map((line) => {
@@ -182,6 +183,7 @@ export async function loadStockLots(db: Db, model: HouseholdModel): Promise<LotI
         product: pr ? { packSize: pr.packSize, packUnit: pr.packUnit, kcalPerPack: pr.kcalPerPack } : null,
         locationId: l.locationId,
         needsCheck: l.needsCheck,
+        valveType: pr?.valveType ?? null,
       };
       return input;
     })

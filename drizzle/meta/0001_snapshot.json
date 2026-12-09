@@ -1,5 +1,5 @@
 {
-  "id": "745dcd42-8370-4575-b33a-7b7d580476f7",
+  "id": "fba56eed-9186-4b11-babd-396a763be7c3",
   "prevId": "602eba24-bbf9-4dfc-ad66-db10ecde238e",
   "version": "7",
   "dialect": "postgresql",
@@ -1736,6 +1736,12 @@
           "notNull": true,
           "default": false
         },
+        "stove_valve_type": {
+          "name": "stove_valve_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "season_winter_start": {
           "name": "season_winter_start",
           "type": "text",
@@ -3386,6 +3392,12 @@
         "kcal_per_pack": {
           "name": "kcal_per_pack",
           "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valve_type": {
+          "name": "valve_type",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

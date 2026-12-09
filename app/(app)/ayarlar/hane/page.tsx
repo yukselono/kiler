@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { HouseholdForm } from "@/components/settings/household-form";
 import { ReadonlyNotice, SettingsHeader, SettingsSkeleton } from "@/components/settings/settings-header";
+import { StoveValveSection } from "@/components/settings/stove-valve-section";
 import { canWrite, requireMember } from "@/lib/dal";
 import { DEFAULT_SUMMER_START, DEFAULT_WINTER_START, parseMonthDay } from "@/lib/services/settings";
 
@@ -45,6 +46,7 @@ async function HouseholdSettings() {
           summerStart: parseMonthDay(h.seasonSummerStart, DEFAULT_SUMMER_START),
         }}
       />
+      <StoveValveSection household={h} writable={writable} />
     </>
   );
 }

@@ -30,7 +30,13 @@ describe("parseOffProduct", () => {
       packUnit: "g",
       imageUrl: IMAGE,
       categories: ["en:canned-foods", "en:fishes", "en:canned-tunas"],
+      kcalPerPack: null,
     });
+  });
+
+  it("paket kalorisi: energy-kcal_100g × paket / 100", () => {
+    const p = parseOffProduct(EAN, { ...RAW, nutriments: { "energy-kcal_100g": 198, "energy-kj_100g": 828 } });
+    expect(p?.kcalPerPack).toBe(634); // 198 × 320 / 100 = 633,6
   });
 
   it("Türkçe ad yoksa genel ada, miktar metni yoksa sayısal alanlara düşer", () => {

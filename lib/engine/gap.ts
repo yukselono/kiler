@@ -5,12 +5,15 @@
  * - Tarihi geçmiş: STT/SKT (ve açıldıktan sonraki süresi dolan) sayılmaz; TETT `params.stock.expiredTett`'e göre.
  * - Plan bitmeden dolacak (today ≤ tarih < plan sonu): `params.stock.expiringBeforePlanEnd` (varsayılan: sayılmaz).
  * - Lot birimi hedef birimine çevrilir (L↔ml, kg↔g, Wh↔mAh, sayım birimi × paket boyutu, paket kalorisi).
+ * - Gaz kartuşu kalemlerinde (SPEC §6.4) yalnızca ocağın valf tipine uyan lotlar sayılır; uymayanlar "mismatch".
  */
 import { addDays, diffDays } from "@/lib/dates";
+import { fmt } from "./format";
 import type { Params } from "./params";
 import { fixFloat } from "./round";
 import type { CatalogItemInput, LotContribution, LotInput, LotStockState, StockLine, Target } from "./types";
 import { convertUnit, isCountUnit, normalizeUnit } from "./units";
+import { isValveConsumable, lotValveType, resolveStoveValve, valveLabel, valveMatches } from "./valve";
 
 export interface ComputeStockInput {
   targets: Target[];
@@ -22,6 +25,8 @@ export interface ComputeStockInput {
   evacuation: boolean;
   params: Params;
   catalog: CatalogItemInput[];
+  /** Hanenin kamp ocağı valf tipi (yoksa katalogdaki kamp ocağının tipi varsayılır) */
+  stoveValveType?: string | null;
 }
 
 type PackSpec = { size: number; unit: string };
@@ -194,10 +199,19 @@ export function computeStock(input: ComputeStockInput): StockLine[] {
     else lotsBySlug.set(lot.slug, [lot]);
   }
   const opts = { today: input.today, planEnd, days: input.days, evacuation: input.evacuation, params: input.params };
+  const stove = resolveStoveValve(input.stoveValveType, input.catalog);
 
   return input.targets.map((target) => {
     const item = catalogBySlug.get(target.slug);
-    const evaluations = (lotsBySlug.get(target.slug) ?? []).map((lot) => evaluateLot(lot, target, item, opts));
+    const checkValve = !!stove.type && isValveConsumable(item);
+    let mismatched = 0;
+    const evaluations = (lotsBySlug.get(target.slug) ?? []).map((lot) => {
+      const e = evaluateLot(lot, target, item, opts);
+      if (!checkValve || e.state === "excluded" || e.state === "unconvertible") return e;
+      if (valveMatches(stove.type, lotValveType(lot.valveType, item))) return e;
+      mismatched += e.amount;
+      return { ...e, state: "mismatch" as const, counted: 0, expiringUncounted: 0, expiredAmount: 0, expiredTettAmount: 0 };
+    });
     // İlk giren ilk çıkar: tarihi en yakın önce, tarihsizler sonda
     evaluations.sort((a, b) => {
       const ea = a.effectiveExpiry ?? "9999-12-31";
@@ -219,7 +233,7 @@ export function computeStock(input: ComputeStockInput): StockLine[] {
     current = fixFloat(current);
     const gap = fixFloat(Math.max(0, target.quantity - current));
     const ratio = target.quantity > 0 ? fixFloat(Math.min(1, current / target.quantity)) : 1;
-    return {
+    const line: StockLine = {
       slug: target.slug,
       target,
       current,
@@ -230,5 +244,10 @@ export function computeStock(input: ComputeStockInput): StockLine[] {
       ratio,
       lots,
     };
+    if (mismatched > 0) {
+      line.mismatched = fixFloat(mismatched);
+      line.stockNote = `${fmt(mismatched)} ${target.unit} kartuş ocağın valf tipine (${valveLabel(stove.type)}) uymuyor; sayılmadı.`;
+    }
+    return line;
   });
 }

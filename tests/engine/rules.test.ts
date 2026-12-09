@@ -258,13 +258,16 @@ describe("Kişiye bağlı diğer kalemler", () => {
     expect(bySlug(computeTargets(fixtureInput()))["duzenli-ilac-yedegi"]).toBeUndefined();
   });
 
-  it("evcil hayvan suyu içme suyuna eklenir; maması not olarak", () => {
+  it("evcil hayvan suyu içme suyuna eklenir; maması ayrı hedef (kedi → kuru kedi maması)", () => {
     const r = computeTargets(
       fixtureInput({ pets: [{ id: "c", name: "Pamuk", species: "kedi", foodGPerDay: 60, waterLPerDay: 0.25 }] }),
     );
     expect(target(r, "icme-suyu").quantity).toBe(109); // (7,5 + 0,25) × 14 = 108,5
     expect(target(r, "icme-suyu").reason).toContain("evcil hayvan (Pamuk) 0,25 L");
-    expect(r.notes.some((n) => n.includes("Pamuk: 60 g × 14 gün = 840 g"))).toBe(true);
+    // 60 g × 14 gün = 840 g → 0,9 kg (0,1 kg'a yukarı)
+    expect(target(r, "kedi-mamasi-kuru")).toMatchObject({ quantity: 0.9, unit: "kg", priority: "onemli" });
+    expect(target(r, "kedi-mamasi-kuru").reason).toContain("Pamuk (kedi) 60 g/gün × 14 gün = 840 g → 0,9 kg");
+    expect(r.notes.some((n) => n.includes("katalogda ayrı kalem yok"))).toBe(false);
   });
 });
 

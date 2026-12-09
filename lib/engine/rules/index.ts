@@ -10,6 +10,7 @@ import * as health from "./health";
 import * as heating from "./heating";
 import type { Rule } from "./helpers";
 import * as hygiene from "./hygiene";
+import { petFoodRule } from "./pets";
 import * as safety from "./safety";
 import * as water from "./water";
 
@@ -36,6 +37,10 @@ export const RULES: Readonly<Record<string, Rule>> = {
   "food.oil": foodShareRule("oil"),
   "food.sugar": foodShareRule("sugar"),
   "food.salt": salt,
+  // Evcil hayvan
+  "pets.food_cat": petFoodRule("cat"),
+  "pets.food_dog": petFoodRule("dog"),
+  "pets.food_other": petFoodRule("other"),
   // Bebek
   "baby.formula": baby.formula,
   "baby.complementary": baby.complementary,

@@ -6,6 +6,7 @@
  */
 import { env } from "@/lib/env";
 import { isAllowedImageUrl } from "@/lib/sync/protocol";
+import { offKcalPerPack } from "./kcal";
 import { parseOffQuantity } from "./quantity";
 import type { BarcodeProduct } from "./types";
 
@@ -27,6 +28,10 @@ export const OFF_FIELDS = [
   "image_front_url",
   "image_url",
   "categories_tags",
+  // Paket kalorisi için (bkz. kcal.ts)
+  "nutriments",
+  "nutrition_data_per",
+  "serving_quantity",
 ] as const;
 
 export function offProductUrl(ean: string): string {
@@ -65,6 +70,13 @@ export function parseOffProduct(code: string, raw: unknown): BarcodeProduct | nu
     ? p.categories_tags.filter((c): c is string => typeof c === "string").slice(0, 20)
     : [];
   if (!name && !brand && !pack) return null;
+  const kcalPerPack = offKcalPerPack({
+    nutriments: p.nutriments,
+    nutritionDataPer: p.nutrition_data_per,
+    servingQuantity: p.serving_quantity,
+    packSize: pack?.packSize,
+    packUnit: pack?.packUnit,
+  });
   return {
     barcode: code,
     name,
@@ -74,6 +86,7 @@ export function parseOffProduct(code: string, raw: unknown): BarcodeProduct | nu
     packUnit: pack?.packUnit ?? null,
     imageUrl,
     categories,
+    kcalPerPack,
   };
 }
 

@@ -61,11 +61,13 @@ CREATE TABLE "rate_limit" (
 	CONSTRAINT "rate_limit_key_unique" UNIQUE("key")
 );
 --> statement-breakpoint
+ALTER TABLE "household" ADD COLUMN "stove_valve_type" text;--> statement-breakpoint
 ALTER TABLE "household" ADD COLUMN "health_consent_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "household" ADD COLUMN "health_consent_by" text;--> statement-breakpoint
 ALTER TABLE "household" ADD COLUMN "rotation_autopilot" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "household" ADD COLUMN "rotation_applied_month" text;--> statement-breakpoint
 ALTER TABLE "person" ADD COLUMN "diet_note" text;--> statement-breakpoint
+ALTER TABLE "product" ADD COLUMN "valve_type" text;--> statement-breakpoint
 ALTER TABLE "calendar_feed" ADD CONSTRAINT "calendar_feed_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "dispatch_claim" ADD CONSTRAINT "dispatch_claim_household_id_household_id_fk" FOREIGN KEY ("household_id") REFERENCES "public"."household"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "family_card" ADD CONSTRAINT "family_card_household_id_household_id_fk" FOREIGN KEY ("household_id") REFERENCES "public"."household"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

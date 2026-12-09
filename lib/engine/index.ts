@@ -20,7 +20,7 @@ export {
   type Params,
   type ParamsOverride,
 } from "./params";
-export { compareTargets, computeTargets } from "./compute";
+export { compareTargets, computeTargets, packReason } from "./compute";
 export { buildContext, inPlanScope, type EngineContext, type PersonCtx } from "./context";
 export {
   applyOverrides,
@@ -46,3 +46,17 @@ export { isTodoRule, RULES, type Rule, type TargetDraft } from "./rules";
 export { convertUnit, isCountUnit, normalizeUnit } from "./units";
 export { ceilInt, fixFloat, roundKcal, roundUp } from "./round";
 export * as needs from "./needs";
+export {
+  isValveConsumable,
+  isValveType,
+  lotValveType,
+  resolveStoveValve,
+  type StoveValve,
+  VALVE_TYPES,
+  type ValveType,
+  valveLabel,
+  valveMatches,
+  valveTypeHelp,
+  valveTypeLabel,
+} from "./valve";
+export { PET_FOOD_RULE_KEY, petFoodKind, type PetFoodKind } from "./rules/pets";

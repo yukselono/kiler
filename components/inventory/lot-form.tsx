@@ -1,18 +1,21 @@
 "use client";
 
-import { CalendarDays, Minus, Plus, X } from "lucide-react";
+import { CalendarDays, Minus, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createLotAction, updateLotAction } from "@/app/(app)/envanter/actions";
+import { createProductAction } from "@/app/(app)/envanter/product-actions";
 import { ChoiceChips, Field, FormError, inputClass, NativeSelect, StickyActions, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { formatLotDate } from "@/lib/dates";
-import { dateTypeHelp, dateTypeLabel } from "@/lib/i18n/tr";
+import { STOVE_RULE, VALVE_CONSUMABLE_RULES } from "@/lib/engine/valve";
+import { dateTypeHelp, dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
+import { EMPTY_PRODUCT, ProductEditDrawer, ProductFields, productFieldsFrom, productPayload } from "./product-editor";
 
 export interface CatalogOption {
   id: string;
@@ -22,6 +25,9 @@ export interface CatalogOption {
   dateTypeDefault: "STT" | "TETT" | "SKT" | "none";
   packSize: number | null;
   packUnit: string | null;
+  /** Ocak/kartuş kalemlerinde katalog valf tipi */
+  valveType?: string | null;
+  ruleKey?: string | null;
 }
 export interface ProductOption {
   id: string;
@@ -30,6 +36,11 @@ export interface ProductOption {
   name: string;
   packSize: number | null;
   packUnit: string | null;
+  kcalPerPack?: number | null;
+  valveType?: string | null;
+  barcode?: string | null;
+  /** null: genel ürün (düzenlenemez) */
+  householdId?: string | null;
 }
 export interface LotFormValue {
   id?: string;
@@ -83,7 +94,10 @@ export function LotForm({
     price: initial?.price ?? null,
     note: initial?.note ?? null,
   });
-  const [newProduct, setNewProduct] = useState({ brand: "", name: "", barcode: "", packSize: "", packUnit: "" });
+  const [newProduct, setNewProduct] = useState(EMPTY_PRODUCT);
+  // Düzenlenen ürünlerin yerel kopyası (sayfa yenilenmeden listede görünsün)
+  const [productEdits, setProductEdits] = useState<Record<string, ProductOption>>({});
+  const [editOpen, setEditOpen] = useState(false);
   const [productChoice, setProductChoice] = useState<string>(initial?.productId ?? "");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,8 +105,11 @@ export function LotForm({
   const set = (patch: Partial<LotFormValue>) => setV((x) => ({ ...x, ...patch }));
 
   const item = catalog.find((c) => c.id === v.catalogItemId) ?? null;
-  const itemProducts = products.filter((p) => p.catalogItemId === v.catalogItemId);
-  const unitOptions = useMemo(() => Array.from(new Set([item?.unit, v.unit, ...UNITS].filter(Boolean) as string[])), [item, v.unit]);
+  const itemProducts = products.map((p) => productEdits[p.id] ?? p).filter((p) => p.catalogItemId === v.catalogItemId);
+  const selectedProduct = itemProducts.find((p) => p.id === productChoice) ?? null;
+  const ruleKey = item?.ruleKey ?? "";
+  const showValve = !!item?.valveType || ruleKey === STOVE_RULE || VALVE_CONSUMABLE_RULES.has(ruleKey);
+  const unitOptions = Array.from(new Set([item?.unit, v.unit, ...UNITS].filter(Boolean) as string[]));
   const categories = useMemo(() => {
     const map = new Map<string, CatalogOption[]>();
     for (const c of catalog) map.set(c.category, [...(map.get(c.category) ?? []), c]);
@@ -114,11 +131,21 @@ export function LotForm({
     setError(null);
     if (!v.catalogItemId) return setError("Bir kalem seçin.");
     if (!(v.quantity >= 0)) return setError("Miktar geçersiz.");
-    if (productChoice === NEW_PRODUCT && !newProduct.name.trim()) return setError("Yeni ürünün adını yazın.");
+    const np = productChoice === NEW_PRODUCT ? productPayload(newProduct) : null;
+    if (np && !np.ok) return setError(np.error);
     startTransition(async () => {
+      let productId = productChoice && productChoice !== NEW_PRODUCT ? productChoice : null;
+      if (np?.ok) {
+        // Önce ürün (paket kalorisi ve valf tipiyle), sonra lot
+        const created = await createProductAction({ catalogItemId: v.catalogItemId, ...np.data });
+        if (!created.ok) return setError(created.error);
+        productId = created.data;
+        setProductChoice(created.data);
+        setNewProduct(EMPTY_PRODUCT);
+      }
       const base = {
         catalogItemId: v.catalogItemId,
-        productId: productChoice && productChoice !== NEW_PRODUCT ? productChoice : null,
+        productId,
         locationId: v.locationId,
         quantity: v.quantity,
         unit: v.unit,
@@ -139,20 +166,7 @@ export function LotForm({
         router.push(`/envanter/${initial.id}`);
         return;
       }
-      const res = await createLotAction({
-        ...base,
-        orderLineId,
-        newProduct:
-          productChoice === NEW_PRODUCT
-            ? {
-                brand: newProduct.brand || null,
-                name: newProduct.name,
-                barcode: newProduct.barcode || null,
-                packSize: parseDecimal(newProduct.packSize),
-                packUnit: newProduct.packUnit || null,
-              }
-            : null,
-      });
+      const res = await createLotAction({ ...base, orderLineId });
       if (!res.ok) return setError(res.error);
       toast.success("Stoğa eklendi.");
       router.push(`/envanter/${res.data}`);
@@ -193,7 +207,14 @@ export function LotForm({
             options={[
               ...itemProducts.map((p) => ({
                 value: p.id,
-                label: [p.brand, p.name, p.packSize ? `${p.packSize} ${p.packUnit ?? ""}` : ""].filter(Boolean).join(" "),
+                label: [
+                  p.brand,
+                  p.name,
+                  p.packSize ? `${formatNumber(p.packSize, 2)} ${p.packUnit ?? ""}` : "",
+                  p.kcalPerPack ? `· ${formatNumber(p.kcalPerPack, 0)} kcal` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" "),
               })),
               { value: NEW_PRODUCT, label: "+ Yeni ürün…" },
             ]}
@@ -201,29 +222,32 @@ export function LotForm({
         </Field>
       ) : null}
 
-      {productChoice === NEW_PRODUCT ? (
-        <div className="grid grid-cols-2 gap-2 rounded-xl border p-3">
-          <Field label="Marka" htmlFor="np-brand">
-            <TextInput id="np-brand" value={newProduct.brand} onChange={(e) => setNewProduct((p) => ({ ...p, brand: e.target.value }))} />
-          </Field>
-          <Field label="Ürün adı" htmlFor="np-name">
-            <TextInput id="np-name" value={newProduct.name} onChange={(e) => setNewProduct((p) => ({ ...p, name: e.target.value }))} />
-          </Field>
-          <Field label="Paket" htmlFor="np-size">
-            <TextInput id="np-size" inputMode="decimal" placeholder="5" value={newProduct.packSize} onChange={(e) => setNewProduct((p) => ({ ...p, packSize: e.target.value }))} />
-          </Field>
-          <Field label="Paket birimi" htmlFor="np-unit">
-            <NativeSelect
-              id="np-unit"
-              value={newProduct.packUnit}
-              onChange={(e) => setNewProduct((p) => ({ ...p, packUnit: e.target.value }))}
-              placeholder="—"
-              options={["L", "ml", "kg", "g", "adet", "Wh", "mAh", "kcal"].map((u) => ({ value: u, label: u }))}
+      {selectedProduct?.householdId ? (
+        <>
+          <Button type="button" variant="ghost" className="h-11 px-2" onClick={() => setEditOpen(true)} data-testid="product-edit">
+            <Pencil /> Ürünü düzenle (paket, kalori{showValve ? ", valf" : ""})
+          </Button>
+          {editOpen ? (
+            <ProductEditDrawer
+              key={selectedProduct.id}
+              productId={selectedProduct.id}
+              initial={productFieldsFrom(selectedProduct)}
+              open={editOpen}
+              onOpenChange={setEditOpen}
+              showValve={showValve}
+              catalogValve={item?.valveType}
+              onSaved={(f) => {
+                const d = productPayload(f);
+                if (d.ok) setProductEdits((m) => ({ ...m, [selectedProduct.id]: { ...selectedProduct, ...d.data } }));
+              }}
             />
-          </Field>
-          <Field label="Barkod" htmlFor="np-barcode" className="col-span-2">
-            <TextInput id="np-barcode" inputMode="numeric" value={newProduct.barcode} onChange={(e) => setNewProduct((p) => ({ ...p, barcode: e.target.value.replace(/\D/g, "") }))} />
-          </Field>
+          ) : null}
+        </>
+      ) : null}
+
+      {productChoice === NEW_PRODUCT ? (
+        <div className="rounded-xl border p-3">
+          <ProductFields idPrefix="np" value={newProduct} onChange={setNewProduct} showValve={showValve} catalogValve={item?.valveType} />
         </div>
       ) : null}
 

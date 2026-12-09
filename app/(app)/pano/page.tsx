@@ -333,8 +333,15 @@ export default async function DashboardPage() {
             </ul>
           ) : null}
           {otherAlerts.length > alertItems.length ? (
-            <p className="text-sm text-muted-foreground">ve {otherAlerts.length - alertItems.length} uyarı daha (haftalık özette).</p>
-          ) : null}
+            <Link href="/uyarilar" className="flex min-h-11 items-center justify-between rounded-xl border p-3 text-sm" data-testid="more-alerts">
+              <span>ve {otherAlerts.length - alertItems.length} uyarı daha</span>
+              <ArrowRight className="size-4" />
+            </Link>
+          ) : (
+            <Link href="/uyarilar" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary">
+              Tüm uyarılar <ArrowRight className="size-4" />
+            </Link>
+          )}
           {stockAlertCount ? (
             <Link href={`/plan?plan=${ps?.plan.id ?? ""}&goster=eksik`} className="flex min-h-11 items-center justify-between rounded-xl border p-3 text-sm">
               <span>{stockAlertCount} kalem hedefin altında</span>

@@ -79,6 +79,7 @@ export function toCatalogInput(item: CatalogSeedItem): CatalogItemInput {
     dateTypeDefault: item.date_type_default ?? "none",
     sensitivities: item.sensitivities ?? [],
     maxStorageC: item.max_storage_c ?? null,
+    valveType: item.valve_type ?? null,
     note: item.note ?? null,
   };
 }

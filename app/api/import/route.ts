@@ -85,6 +85,7 @@ export async function POST(request: Request) {
   const importPlan = planImport({
     listRows: parsed.listRows,
     orderRows: parsed.orderRows,
+    lotRows: parsed.lotRows,
     catalog,
     ignoredRows: parsed.ignoredRows,
     warnings: parsed.warnings,
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
     format: parsed.format,
     listSheet: parsed.listSheet,
     ordersSheet: parsed.ordersSheet,
+    lotsSheet: parsed.lotsSheet ?? null,
     listHeaderRow: parsed.listHeaderRow,
   };
   if (dryRun) return Response.json({ file: fileInfo, plan: importPlan }, { headers: NO_STORE });

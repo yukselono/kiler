@@ -7,6 +7,7 @@
  * - Yeni kalem slug'ı hanede zaten varsa o kalem kullanılır (güncellenir).
  * - İçe aktarmadan önce aktif lotu olan kaleme yeni lot açılmaz (SPEC: "işaretli ve lot yoksa").
  * - Aynı site + sipariş no (no yoksa site + tarih + satırlar) zaten kayıtlıysa sipariş atlanır.
+ * - "Lotlar" sayfasındaki lot zaten kayıtlıysa yeniden açılmaz (bkz. apply-lots.ts).
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
@@ -25,6 +26,7 @@ import {
   target,
   type CatalogItem,
 } from "@/lib/db/schema";
+import { applySheetLots } from "./apply-lots";
 import { normalizeForMatch, sameStorageHint } from "./mapping";
 import { formatQuantityText } from "./parseQuantity";
 import { IMPORT_TARGET_REASON } from "./plan";
@@ -104,6 +106,8 @@ async function applyInTransaction(tx: Db, ctx: ApplyImportContext, importPlan: I
     targetsSet: 0,
     lotsCreated: 0,
     lotsSkipped: 0,
+    locationsCreated: 0,
+    productsCreated: 0,
     checksCreated: 0,
     ordersCreated: 0,
     ordersSkipped: 0,
@@ -326,6 +330,13 @@ async function applyInTransaction(tx: Db, ctx: ApplyImportContext, importPlan: I
   report.lotsCreated = lotValues.length;
   report.checksCreated = checkValues.length;
 
+  /* ---- "Lotlar" sayfası (geri yükleme) ---- */
+  await applySheetLots(
+    tx,
+    { householdId, userId, today, resolved, globalBySlug, householdBySlug, report, say },
+    importPlan,
+  );
+
   /* ---- Siparişler ---- */
   if (importPlan.orders.length) {
     const existingOrders = await tx
@@ -397,6 +408,9 @@ async function applyInTransaction(tx: Db, ctx: ApplyImportContext, importPlan: I
       skipped: report.skipped,
       itemsCreated: report.itemsCreated,
       lotsCreated: report.lotsCreated,
+      lotsSkipped: report.lotsSkipped,
+      locationsCreated: report.locationsCreated,
+      productsCreated: report.productsCreated,
       checksCreated: report.checksCreated,
       ordersCreated: report.ordersCreated,
       linesCreated: report.linesCreated,

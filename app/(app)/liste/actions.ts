@@ -8,6 +8,7 @@ import { assertMember } from "@/lib/dal";
 import { db } from "@/lib/db/client";
 import { listItem } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
+import { rememberStore } from "@/lib/services/catalog-prefs";
 import { addToList } from "@/lib/services/list";
 import { createOrderFromList } from "@/lib/services/orders";
 
@@ -50,12 +51,14 @@ export async function toggleListItemAction(id: string, checked: boolean): Promis
 export async function updateListItemAction(id: string, patch: z.input<typeof itemPatch>): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await owned(ctx.householdId, id);
+    const row = await owned(ctx.householdId, id);
     const p = itemPatch.parse(patch);
     await db
       .update(listItem)
       .set({ ...p, link: p.link === "" ? null : p.link })
       .where(eq(listItem.id, id));
+    // Seçilen mağaza kalemin tercihi olarak hatırlanır (sonraki eklemelerde varsayılan)
+    if (p.store && row.catalogItemId && p.store !== row.store) await rememberStore(db, ctx.householdId, row.catalogItemId, p.store);
     refresh();
     return undefined;
   });

@@ -27,6 +27,7 @@ import {
 } from "./needs";
 import type { Params } from "./params";
 import { fixFloat, roundKcal } from "./round";
+import { resolveStoveValve, type StoveValve } from "./valve";
 import type {
   BatteryType,
   CatalogItemInput,
@@ -162,6 +163,8 @@ export interface EngineContext {
   devices: DeviceNeed[];
   /** Hanede cihaz tanımlı değil, katsayılardaki varsayılan cihazlar kullanıldı */
   devicesAreDefault: boolean;
+  /** Kamp ocağının valf tipi (hane ayarı ya da katalog varsayılanı) */
+  stoveValve: StoveValve;
 }
 
 /** Ev planı: kapsam home|both; acil çanta planı: bag|both. Kapsam yoksa home. */
@@ -376,5 +379,6 @@ export function buildContext(input: EngineInput): EngineContext {
     food: foodNeeds(people, params, days, cookingAvailable, availableShareKeys),
     devices,
     devicesAreDefault: isDefault,
+    stoveValve: resolveStoveValve(household.stoveValveType, input.catalog),
   };
 }
