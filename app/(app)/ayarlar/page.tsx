@@ -3,12 +3,15 @@ import {
   BatteryMedium,
   Bell,
   CalendarRange,
+  CalendarSync,
   ChevronRight,
   FileText,
   Home,
+  IdCard,
   type LucideIcon,
   MapPin,
   Plus,
+  Repeat,
   ShieldCheck,
   SlidersHorizontal,
   UserPlus,
@@ -124,6 +127,13 @@ async function SettingsMenu() {
       icon: BatteryMedium,
     },
     { href: "/plan", title: "Planlar", subtitle: "Süre, kesinti senaryoları, acil çanta", icon: CalendarRange },
+    { href: "/aile-karti", title: "Aile acil durum kartı", subtitle: "Toplanma alanı, iletişim, vana ve sigorta yerleri", icon: IdCard },
+    {
+      href: "/ayarlar/donen-kiler",
+      title: "Döner kiler otomatik pilotu",
+      subtitle: ctx.household.rotationAutopilot ? "Açık · aylık yenileme listeye eklenir" : "Kapalı",
+      icon: Repeat,
+    },
     {
       href: "/ayarlar/katsayilar",
       title: "Katsayılar",
@@ -139,6 +149,7 @@ async function SettingsMenu() {
       icon: UserPlus,
     },
     { href: "/ayarlar/bildirimler", title: "Bildirimler", subtitle: notifySummary, icon: Bell },
+    { href: "/ayarlar/takvim", title: "Takvim bağlantısı", subtitle: "Son tarihler ve kontroller telefon takviminizde", icon: CalendarSync },
   ];
   const data: MenuItem[] = [
     { href: "/ayarlar/aktar", title: "İçe / dışa aktarma", subtitle: "Excel ile içe aktar, verinizi indirin", icon: ArrowLeftRight },

@@ -6,12 +6,17 @@
  *   queue  — gönderilmeyi bekleyen mutasyonlar (sıra: `seq`)
  *   meta   — hangi hane/kullanıcıya ait olduğu, senkron imleci (`cursor` = son `serverTime`)
  *   tour   — sürmekte olan turun özeti (yeniden yüklemede de kaybolmaz)
+ *   outage — sürmekte olan kesinti oturumu (türler, işaretlenen maddeler)          [sürüm 2]
+ *   kit    — kesinti kiti: günlük ihtiyaçlar, kişi başı pay, motor kalemleri         [sürüm 2]
+ *   familyCard — aile acil durum kartının son görülen kopyası                       [sürüm 2]
  *
  * Hane (ya da kullanıcı) değişince görüntü tabloları temizlenir (`prepareOfflineStore`). Başka haneye
  * ait bekleyen kayıtlar kuyrukta kalır ve kendi hanelerine gönderilir; farklı bir hesap açılırsa
  * kuyruk da silinir (başkasının değişiklikleri o hesap adına gönderilmesin).
  */
 import Dexie, { type DexieOptions, type EntityTable } from "dexie";
+import type { FamilyCardData } from "@/lib/family-card/types";
+import type { OutageKit, OutageSession } from "@/lib/outage/types";
 import type { SyncCatalogItem, SyncLocation, SyncLot, SyncMutation, SyncProduct } from "@/lib/sync/protocol";
 
 export type OfflineLot = SyncLot;
@@ -62,6 +67,15 @@ export interface TourState {
   addedLotIds: string[];
 }
 
+/** Aile kartının cihazdaki kopyası (çevrimdışı görüntüleme ve kesinti listesi için). */
+export interface CachedFamilyCard {
+  householdId: string;
+  householdName: string;
+  card: FamilyCardData;
+  /** Sunucudan alındığı an (ISO) */
+  cachedAt: string;
+}
+
 export const OFFLINE_DB_NAME = "kiler-offline";
 
 export class KilerOfflineDb extends Dexie {
@@ -72,6 +86,9 @@ export class KilerOfflineDb extends Dexie {
   declare queue: EntityTable<QueuedMutation, "seq">;
   declare meta: EntityTable<SyncMeta, "key">;
   declare tour: EntityTable<TourState, "id">;
+  declare outage: EntityTable<OutageSession, "id">;
+  declare kit: EntityTable<OutageKit, "householdId">;
+  declare familyCard: EntityTable<CachedFamilyCard, "householdId">;
 
   constructor(name: string = OFFLINE_DB_NAME, options?: DexieOptions) {
     super(name, options);
@@ -84,11 +101,17 @@ export class KilerOfflineDb extends Dexie {
       meta: "key",
       tour: "id",
     });
+    // Sürüm 2: kesinti modu ve aile kartı (yalnızca yeni tablolar; eski tablolar aynen kalır)
+    this.version(2).stores({
+      outage: "id",
+      kit: "householdId",
+      familyCard: "householdId",
+    });
   }
 
   /** Hanenin görüntüsünü tutan tablolar (kuyruk ve meta hariç). */
   get snapshotTables() {
-    return [this.lots, this.locations, this.catalog, this.products, this.tour];
+    return [this.lots, this.locations, this.catalog, this.products, this.tour, this.outage, this.kit, this.familyCard];
   }
 }
 

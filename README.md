@@ -212,3 +212,26 @@ günden eski dağıtım kilitleri. Yeni tablo: `lib/services/purge.ts` → `purg
 - Postgres havuzu: bağlantı 10 sn, boşta 10 sn, sorgu 30 sn (`DATABASE_STATEMENT_TIMEOUT_MS`). Neon'un havuzlu
   (`-pooler`) adresi başlangıç parametresi kabul etmediğinden orada sorgu sınırını bir kez rol düzeyinde ayarlayın:
   `ALTER ROLE <rol> SET statement_timeout = '30s';`
+
+## Acil durum özellikleri
+
+- **Kaç gün dayanırız?** Panoda her etkin plan için su, gıda, kamp ocağı gazı ve güç açısından stokun kaç gün
+  yeteceği ve ilk biten kaynak gösterilir (`lib/engine/autonomy.ts`).
+- **Kesinti modu (`/kesinti`)**: kesinti türü seçilir (elektrik, su, doğalgaz, iletişim, deprem); yapılacaklar,
+  kişi başı günlük pay, önce tüketilecekler, powerbank bütçesi ve önemli numaralar. Kesinti oturumu yalnızca
+  cihazda tutulur. Pano açıldığında `/kesinti` ve `/aile-karti` sayfaları service worker önbelleğine
+  (`kiler-acil`) alınır; bağlantı yokken de açılır.
+- **Tüket modu (`/tuket`)**: barkod okutulur, ürünün son tarihi en yakın lotundan düşülür (varsayılan 1 paket).
+  Çevrimdışı çalışır, değişiklik eşitleme kuyruğuna yazılır; "Geri al" ile geri alınabilir.
+- **Döner kiler otomatik pilotu** (Ayarlar → Döner kiler): her ayın ilk açılışında o ayın döner kiler
+  miktarları alışveriş listesine eklenir (ayda bir kez).
+- **Takvim beslemesi** (Ayarlar → Takvim): kişiye özel, gizli bir ICS bağlantısı (`/api/takvim/<belirteç>.ics`).
+  Belirteç yalnızca özetiyle saklanır; yenilenince eski bağlantı çalışmaz.
+- **Kağıt yedek** (`/api/yazdir?tur=envanter|canta|aile-karti`): konum konum envanter, 72 saatlik çanta listesi
+  ve aile acil durum kartı PDF'leri.
+- **Aile acil durum kartı (`/aile-karti`)**: toplanma alanı, il dışı irtibat kişisi, vana ve sigorta yerleri,
+  önemli numaralar ve deprem hazırlığı kontrolleri.
+
+Yeni ortam değişkeni yoktur. Bu özellikler yeni tablolar (`calendar_feed`, `family_card`) ve `household`
+tablosuna iki sütun ekler; dağıtımdan önce `pnpm db:migrate` çalıştırın. Çevrimdışı açılışı denemek için
+`pnpm build && pnpm start` ile panoyu bir kez çevrimiçi açın, sonra ağı kapatıp `/kesinti`'ye gidin.

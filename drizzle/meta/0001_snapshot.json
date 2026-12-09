@@ -1,5 +1,5 @@
 {
-  "id": "36918cd5-48bc-41ad-82d6-c54bcf2d5944",
+  "id": "745dcd42-8370-4575-b33a-7b7d580476f7",
   "prevId": "602eba24-bbf9-4dfc-ad66-db10ecde238e",
   "version": "7",
   "dialect": "postgresql",
@@ -550,6 +550,73 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.calendar_feed": {
+      "name": "calendar_feed",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "rotated_at": {
+          "name": "rotated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_accessed_at": {
+          "name": "last_accessed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "calendar_feed_user_id_user_id_fk": {
+          "name": "calendar_feed_user_id_user_id_fk",
+          "tableFrom": "calendar_feed",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "calendar_feed_token_hash_unique": {
+          "name": "calendar_feed_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1463,6 +1530,128 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.family_card": {
+      "name": "family_card",
+      "schema": "",
+      "columns": {
+        "household_id": {
+          "name": "household_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "assembly_area": {
+          "name": "assembly_area",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "meeting_point": {
+          "name": "meeting_point",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "out_of_area_name": {
+          "name": "out_of_area_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "out_of_area_phone": {
+          "name": "out_of_area_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contacts": {
+          "name": "contacts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "gas_valve": {
+          "name": "gas_valve",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "water_valve": {
+          "name": "water_valve",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fuse_box": {
+          "name": "fuse_box",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "important_numbers": {
+          "name": "important_numbers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checks": {
+          "name": "checks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "family_card_household_id_household_id_fk": {
+          "name": "family_card_household_id_household_id_fk",
+          "tableFrom": "family_card",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.household": {
       "name": "household",
       "schema": "",
@@ -1582,6 +1771,19 @@
         },
         "health_consent_by": {
           "name": "health_consent_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rotation_autopilot": {
+          "name": "rotation_autopilot",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "rotation_applied_month": {
+          "name": "rotation_applied_month",
           "type": "text",
           "primaryKey": false,
           "notNull": false
