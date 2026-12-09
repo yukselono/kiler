@@ -20,22 +20,58 @@ async function ownedAlert(householdId: string, alertId: string) {
   return a;
 }
 
-/** "Gördüm": uyarı bir sonraki durum değişikliğine kadar kapanır. */
-export async function acknowledgeAlertAction(alertId: string): Promise<ActionResult<undefined>> {
+/** Uyarının "Geri al" ile dönebileceği önceki durumu (`restoreAlertAction`). */
+export interface AlertPreviousState {
+  state: "open" | "notified" | "snoozed";
+  snoozeUntil: string | null;
+}
+
+function previousState(a: { state: string; snoozeUntil: Date | null }): AlertPreviousState | null {
+  if (a.state !== "open" && a.state !== "notified" && a.state !== "snoozed") return null;
+  return { state: a.state, snoozeUntil: a.snoozeUntil ? a.snoozeUntil.toISOString() : null };
+}
+
+/** "Gördüm": uyarı bir sonraki durum değişikliğine kadar kapanır. Geri alma için önceki durumu döndürür. */
+export async function acknowledgeAlertAction(alertId: string): Promise<ActionResult<AlertPreviousState | null>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await ownedAlert(ctx.householdId, alertId);
+    const prev = await ownedAlert(ctx.householdId, alertId);
     await db.update(alert).set({ state: "acknowledged" }).where(eq(alert.id, alertId));
+    refresh();
+    return previousState(prev);
+  });
+}
+
+const previousStateSchema = z.object({
+  state: z.enum(["open", "notified", "snoozed"]),
+  snoozeUntil: z.iso.datetime({ offset: true }).nullable(),
+});
+
+/**
+ * "Geri al": "Gördüm" ya da erteleme öncesi duruma döner. Yalnızca kapatılmış/ertelenmiş uyarı geri alınır;
+ * bu arada kendiliğinden çözüldüyse (ör. lot tüketildi) dokunulmaz.
+ */
+export async function restoreAlertAction(alertId: string, previous: AlertPreviousState): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const current = await ownedAlert(ctx.householdId, alertId);
+    const p = previousStateSchema.parse(previous);
+    if (current.state === "acknowledged" || current.state === "snoozed") {
+      await db
+        .update(alert)
+        .set({ state: p.state, snoozeUntil: p.state === "snoozed" && p.snoozeUntil ? new Date(p.snoozeUntil) : null })
+        .where(eq(alert.id, alertId));
+    }
     refresh();
     return undefined;
   });
 }
 
 /** Erteleme: 1, 7 ya da 30 gün (SPEC §7.2). Süre bitince uyarı yeniden açık sayılır. */
-export async function snoozeAlertAction(alertId: string, days = 7): Promise<ActionResult<undefined>> {
+export async function snoozeAlertAction(alertId: string, days = 7): Promise<ActionResult<AlertPreviousState | null>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await ownedAlert(ctx.householdId, alertId);
+    const prev = await ownedAlert(ctx.householdId, alertId);
     const d = z
       .number()
       .int()
@@ -45,7 +81,7 @@ export async function snoozeAlertAction(alertId: string, days = 7): Promise<Acti
     const until = new Date(Date.now() + d.data * 86_400_000);
     await db.update(alert).set({ state: "snoozed", snoozeUntil: until }).where(eq(alert.id, alertId));
     refresh();
-    return undefined;
+    return previousState(prev);
   });
 }
 

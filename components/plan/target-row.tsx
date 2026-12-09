@@ -1,10 +1,11 @@
 "use client";
 
 import { ChevronDown, HelpCircle, ListPlus, Pencil, RotateCcw } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { addToListAction, setTargetOverrideAction } from "@/app/(app)/plan/actions";
 import { TextInput } from "@/components/app/form";
+import { useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
 import { ProgressBar } from "@/components/app/score";
 import { Badge } from "@/components/ui/badge";
@@ -71,24 +72,20 @@ export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(String(t.quantity).replace(".", ","));
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const pt = packText(t.pack, t.quantity, t.unit);
   const done = t.gap <= 0;
 
   function saveOverride(quantity: number | null) {
-    startTransition(async () => {
-      const res = await setTargetOverrideAction(t.planId, t.catalogItemId, quantity);
-      if (!res.ok) { toast.error(res.error); return; }
-      setEditing(false);
-      toast.success(quantity === null ? "Hesaplanan değere döndü." : "Hedef elle değiştirildi; yeniden hesaplamada korunur.");
+    void run(() => setTargetOverrideAction(t.planId, t.catalogItemId, quantity), {
+      success: quantity === null ? "Hesaplanan değere döndü." : "Hedef elle değiştirildi; yeniden hesaplamada korunur.",
+      onSuccess: () => setEditing(false),
     });
   }
 
   function addToList() {
-    startTransition(async () => {
-      const res = await addToListAction([gapToListInput({ catalogItemId: t.catalogItemId, planId: t.planId, gap: t.gap, unit: t.unit, pack: t.pack })]);
-      if (!res.ok) { toast.error(res.error); return; }
-      toast.success(res.data.added ? "Alışveriş listesine eklendi." : "Listede zaten vardı; miktar güncellendi.");
+    void run(() => addToListAction([gapToListInput({ catalogItemId: t.catalogItemId, planId: t.planId, gap: t.gap, unit: t.unit, pack: t.pack })]), {
+      success: (r) => (r.added ? "Alışveriş listesine eklendi." : "Listede zaten vardı; miktar güncellendi."),
     });
   }
 
@@ -139,22 +136,22 @@ export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean
         ) : null}
 
         <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" className="h-10 px-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <Button variant="ghost" className="h-11 px-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             <HelpCircle /> Neden?
             <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
           </Button>
           {writable ? (
             <>
-              <Button variant="ghost" className="h-10 px-2" onClick={() => setEditing((e) => !e)}>
+              <Button variant="ghost" className="h-11 px-2" onClick={() => setEditing((e) => !e)}>
                 <Pencil /> Elle
               </Button>
               {t.isOverride ? (
-                <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={() => saveOverride(null)}>
+                <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => saveOverride(null)}>
                   <RotateCcw /> Sıfırla
                 </Button>
               ) : null}
               {!done && t.listable ? (
-                <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={addToList}>
+                <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={addToList}>
                   <ListPlus /> Listeye ekle
                 </Button>
               ) : null}

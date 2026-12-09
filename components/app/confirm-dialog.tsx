@@ -11,7 +11,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** Silme, sıfırlama gibi geri alınamaz işlemler için onay penceresi. */
+/**
+ * Silme, sıfırlama gibi geri alınamaz işlemler için onay penceresi. `alertdialog` rolüyle duyurulur; dışına
+ * dokunmak ya da Esc pencereyi kapatır (işlem sürerken kapanmaz). Odak ilk düğmeye (Vazgeç) gider.
+ */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -37,7 +40,7 @@ export function ConfirmDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(v) => (pending ? undefined : onOpenChange(v))}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} role="alertdialog">
         <DialogHeader>
           <DialogTitle className="text-lg leading-snug">{title}</DialogTitle>
           {description ? <DialogDescription className="text-sm leading-relaxed">{description}</DialogDescription> : null}

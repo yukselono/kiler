@@ -3,11 +3,13 @@
 import { Plus, Settings2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { deletePlanAction, savePlanAction, setPlanDaysAction } from "@/app/(app)/plan/actions";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { ChoiceChips, SwitchRow, TextInput } from "@/components/app/form";
 import { type HomeForm, PlanEditor } from "@/components/app/household-editors";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { DURATION_PRESETS } from "@/lib/i18n/tr";
@@ -47,15 +49,12 @@ export function PlanTabs({ plans, currentId }: { plans: PlanSummary[]; currentId
 }
 
 export function DurationChips({ plan, writable }: { plan: PlanSummary; writable: boolean }) {
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const [custom, setCustom] = useState("");
   const isPreset = DURATION_PRESETS.some((d) => d.days === plan.days);
   function setDays(days: number) {
     if (!writable || days === plan.days) return;
-    startTransition(async () => {
-      const res = await setPlanDaysAction(plan.id, days);
-      if (!res.ok) toast.error(res.error);
-    });
+    void run(() => setPlanDaysAction(plan.id, days));
   }
   return (
     <div className="space-y-2" aria-busy={pending}>
@@ -89,7 +88,8 @@ export function DurationChips({ plan, writable }: { plan: PlanSummary; writable:
 export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; home: HomeForm; canDelete: boolean }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<PlanForm>(toForm(plan));
-  const [pending, startTransition] = useTransition();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { pending, run } = useAction();
   const router = useRouter();
   return (
     <>
@@ -121,15 +121,7 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
                 variant="destructive"
                 className="h-12"
                 disabled={pending}
-                onClick={() => {
-                  if (!confirm(`“${plan.name}” planı silinsin mi?`)) return;
-                  startTransition(async () => {
-                    const res = await deletePlanAction(plan.id);
-                    if (!res.ok) { toast.error(res.error); return; }
-                    setOpen(false);
-                    router.push("/plan");
-                  });
-                }}
+                onClick={() => setConfirmDelete(true)}
                 aria-label="Planı sil"
               >
                 <Trash2 />
@@ -139,11 +131,9 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
               className="h-12 flex-1"
               disabled={pending}
               onClick={() =>
-                startTransition(async () => {
-                  const res = await savePlanAction({ ...form, id: plan.id, evacuation: plan.evacuation });
-                  if (!res.ok) { toast.error(res.error); return; }
-                  toast.success("Plan güncellendi, hedefler yeniden hesaplandı.");
-                  setOpen(false);
+                void run(() => savePlanAction({ ...form, id: plan.id, evacuation: plan.evacuation }), {
+                  success: "Plan güncellendi, hedefler yeniden hesaplandı.",
+                  onSuccess: () => setOpen(false),
                 })
               }
             >
@@ -152,6 +142,25 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
           </DrawerFooter>
         </DrawerContent>
       </Drawer>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`“${plan.name}” planı silinsin mi?`}
+        description="Planın hedefleri ve elle değiştirdiğiniz miktarlar silinir. Stoğunuz ve diğer planlar etkilenmez. Bu işlem geri alınamaz."
+        confirmLabel="Planı sil"
+        destructive
+        pending={pending}
+        onConfirm={() =>
+          void run(() => deletePlanAction(plan.id), {
+            success: `“${plan.name}” planı silindi.`,
+            onSuccess: () => {
+              setConfirmDelete(false);
+              setOpen(false);
+              router.push("/plan");
+            },
+          })
+        }
+      />
     </>
   );
 }
@@ -159,7 +168,7 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
 export function NewPlanButton({ home }: { home: HomeForm }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<PlanForm>({ days: 30, outages: ["power", "water"], seasonMode: "auto", campStove: true, evacuation: false });
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const router = useRouter();
   return (
     <>
@@ -186,11 +195,11 @@ export function NewPlanButton({ home }: { home: HomeForm }) {
               className="h-12"
               disabled={pending}
               onClick={() =>
-                startTransition(async () => {
-                  const res = await savePlanAction(form);
-                  if (!res.ok) { toast.error(res.error); return; }
-                  setOpen(false);
-                  router.push(`/plan?plan=${res.data}`);
+                void run(() => savePlanAction(form), {
+                  onSuccess: (id) => {
+                    setOpen(false);
+                    router.push(`/plan?plan=${id}`);
+                  },
                 })
               }
             >

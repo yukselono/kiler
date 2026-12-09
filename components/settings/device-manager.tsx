@@ -7,10 +7,10 @@ import { ChoiceChips, Field, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
 import { batteryTypeLabel, formatNumber } from "@/lib/i18n/tr";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { AddButton, EditorActions, EntityCard, SummaryRow } from "./entity-ui";
 import { SectionTitle } from "./settings-header";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 type BatteryType = keyof typeof batteryTypeLabel;
 

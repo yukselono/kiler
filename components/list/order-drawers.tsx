@@ -7,13 +7,13 @@
  * - Siparişi düzenle: site, sipariş no, tarih, not.
  */
 import { Minus, PackageCheck, Plus } from "lucide-react";
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { createLotAction } from "@/app/(app)/envanter/actions";
 import { updateOrderAction, updateOrderLineAction } from "@/app/(app)/siparisler/actions";
 import { Field, FormError, NativeSelect, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
+import { useAction } from "@/components/app/use-action";
 import { DateTypeChips } from "@/components/tur/date-drawer";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -63,7 +63,7 @@ export function ReceiveDrawer({
   const [date, setDate] = useState<DateValue>(null);
   const [locationId, setLocationId] = useState(locations.length === 1 ? locations[0].id : "");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const qty = parseDecimal(quantity);
 
   function bump(dir: 1 | -1) {
@@ -74,23 +74,22 @@ export function ReceiveDrawer({
   function save() {
     if (!qty || qty <= 0) return setError("Geçerli bir miktar girin.");
     setError(null);
-    startTransition(async () => {
-      const res = await createLotAction({
-        catalogItemId: item.id,
-        quantity: qty,
-        unit: defaults.unit,
-        dateType: tracksDate ? dateType : "none",
-        expiresOn: tracksDate ? (date?.iso ?? null) : null,
-        datePrecision: tracksDate && date ? date.precision : null,
-        locationId: locationId || null,
-        status: "active",
-        acquiredOn: today,
-        orderLineId: line.id,
-      });
-      if (!res.ok) return setError(res.error);
-      toast.success(`${item.name} stoğa eklendi; satır teslim alındı.`);
-      onOpenChange(false);
-    });
+    run(
+      () =>
+        createLotAction({
+          catalogItemId: item.id,
+          quantity: qty,
+          unit: defaults.unit,
+          dateType: tracksDate ? dateType : "none",
+          expiresOn: tracksDate ? (date?.iso ?? null) : null,
+          datePrecision: tracksDate && date ? date.precision : null,
+          locationId: locationId || null,
+          status: "active",
+          acquiredOn: today,
+          orderLineId: line.id,
+        }),
+      { success: `${item.name} stoğa eklendi; satır teslim alındı.`, errorToast: false, onError: setError, onSuccess: () => onOpenChange(false) },
+    );
   }
 
   return (
@@ -184,7 +183,7 @@ export function LineEditDrawer({
     catalogItemId: line.catalogItemId,
   });
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
 
   function save() {
     const quantity = parseDecimal(form.quantity);
@@ -193,18 +192,17 @@ export function LineEditDrawer({
     const amount = form.amount.trim() ? parseDecimal(form.amount) : null;
     if (form.amount.trim() && (amount === null || amount < 0)) return setError("Tutar geçersiz.");
     setError(null);
-    startTransition(async () => {
-      const res = await updateOrderLineAction(line.id, {
-        title: form.title.trim(),
-        quantity,
-        amount,
-        eta: form.eta || null,
-        catalogItemId: form.catalogItemId,
-      });
-      if (!res.ok) return setError(res.error);
-      toast.success("Satır güncellendi.");
-      onOpenChange(false);
-    });
+    run(
+      () =>
+        updateOrderLineAction(line.id, {
+          title: form.title.trim(),
+          quantity,
+          amount,
+          eta: form.eta || null,
+          catalogItemId: form.catalogItemId,
+        }),
+      { success: "Satır güncellendi.", errorToast: false, onError: setError, onSuccess: () => onOpenChange(false) },
+    );
   }
 
   const id = (k: string) => `le-${k}-${line.id}`;
@@ -260,20 +258,20 @@ export function OrderEditDrawer({
 }) {
   const [form, setForm] = useState({ site: order.site, orderNo: order.orderNo ?? "", orderedOn: order.orderedOn ?? "", note: order.note ?? "" });
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
 
   function save() {
-    startTransition(async () => {
-      const res = await updateOrderAction(order.id, {
-        site: form.site.trim(),
-        orderNo: form.orderNo.trim() || null,
-        orderedOn: form.orderedOn || null,
-        note: form.note.trim() || null,
-      });
-      if (!res.ok) return setError(res.error);
-      toast.success("Sipariş güncellendi.");
-      onOpenChange(false);
-    });
+    setError(null);
+    run(
+      () =>
+        updateOrderAction(order.id, {
+          site: form.site.trim(),
+          orderNo: form.orderNo.trim() || null,
+          orderedOn: form.orderedOn || null,
+          note: form.note.trim() || null,
+        }),
+      { success: "Sipariş güncellendi.", errorToast: false, onError: setError, onSuccess: () => onOpenChange(false) },
+    );
   }
 
   const id = (k: string) => `oe-${k}-${order.id}`;

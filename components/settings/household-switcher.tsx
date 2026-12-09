@@ -4,7 +4,7 @@ import { Check, Home } from "lucide-react";
 import { switchHouseholdAction } from "@/app/(app)/ayarlar/actions";
 import { roleLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 export interface HouseholdOption {
   id: string;

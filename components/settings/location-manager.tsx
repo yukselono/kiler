@@ -21,11 +21,11 @@ import {
 import { formatNumber, humidityLabel } from "@/lib/i18n/tr";
 import type { LocationForm } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { AddButton, EditorActions, EntityCard, SummaryRow } from "./entity-ui";
 import { openLabels, PrintLabelsLink } from "./print-labels";
 import { SectionTitle } from "./settings-header";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 export interface LocationRow {
   id: string;

@@ -10,7 +10,7 @@ import { saveFamilyCardAction, setQuakeCheckAction } from "@/app/(app)/aile-kart
 import { useOnline } from "@/components/app/offline-banner";
 import { Field, StickyActions, TextArea, TextInput } from "@/components/app/form";
 import { useCachedFamilyCard } from "@/components/kesinti/emergency-store";
-import { useAction } from "@/components/settings/use-action";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import {
   CONTACTS_MAX,

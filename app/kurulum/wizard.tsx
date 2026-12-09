@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Check, Plus, Sparkles } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { ChoiceChips, Field, FormError, SwitchRow, TextInput } from "@/components/app/form";
 import { LogoMark } from "@/components/app/logo";
+import { useAction } from "@/components/app/use-action";
 import {
   DEFAULT_HOME,
   HealthConsentBox,
@@ -49,7 +50,7 @@ export function OnboardingWizard({
   // Sağlık bilgileri (hamilelik, emzirme, düzenli ilaç, alerji/beslenme notu) yalnızca açık rızayla girilir.
   const [healthConsent, setHealthConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
 
   const babies = people
     .filter((p) => {
@@ -93,20 +94,22 @@ export function OnboardingWizard({
       ...templates.filter((t) => selectedTemplates.includes(t.name)),
       ...customLocations.map((n) => ({ name: n, heated: true })),
     ];
-    startTransition(async () => {
-      const res = await completeOnboarding({
-        name,
-        city: city || null,
-        people: healthConsent ? people : people.map(withoutHealthForm),
-        pets,
-        home,
-        locations,
-        plan,
-        createBagPlan,
-        healthConsent,
-      });
-      if (res && !res.ok) setError(res.error);
-    });
+    // Başarıda sunucu /plan'a yönlendirir; hata (ağ dahil) formun altında ve bildirimde gösterilir.
+    void run(
+      () =>
+        completeOnboarding({
+          name,
+          city: city || null,
+          people: healthConsent ? people : people.map(withoutHealthForm),
+          pets,
+          home,
+          locations,
+          plan,
+          createBagPlan,
+          healthConsent,
+        }),
+      { onError: setError },
+    );
   }
 
   return (

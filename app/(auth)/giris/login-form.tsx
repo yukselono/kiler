@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { thrownActionMessage } from "@/lib/actions/outcome";
 import { authClient } from "@/lib/auth-client";
 import { safeNextPath } from "@/lib/safe-next";
 
@@ -41,8 +42,11 @@ export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: bool
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" });
-    setPending(false);
+    // Ağ hatasında istek fırlatabilir: bekleme durumu her koşulda kalkar.
+    const { error } = await authClient.emailOtp
+      .sendVerificationOtp({ email: email.trim(), type: "sign-in" })
+      .catch(() => ({ error: { message: thrownActionMessage(null, navigator.onLine) } }))
+      .finally(() => setPending(false));
     if (error) {
       toast.error(authErrorMessage(error, "Kod gönderilemedi."));
       return;
@@ -55,8 +59,10 @@ export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: bool
   async function verify(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
-    const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: otp.trim() });
-    setPending(false);
+    const { error } = await authClient.signIn
+      .emailOtp({ email: email.trim(), otp: otp.trim() })
+      .catch(() => ({ error: { message: thrownActionMessage(null, navigator.onLine) } }))
+      .finally(() => setPending(false));
     if (error) {
       toast.error(authErrorMessage(error, "Giriş yapılamadı."));
       return;

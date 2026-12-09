@@ -8,7 +8,7 @@ import { WEEKDAYS_TR } from "@/lib/dates";
 import type { NotifySettings } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { SectionTitle } from "./settings-header";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hh(h) }));

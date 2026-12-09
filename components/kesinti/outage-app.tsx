@@ -20,7 +20,7 @@ import { useOfflineStore, useSyncMeta, useTourData } from "@/lib/offline/hooks";
 import { quantityStep } from "@/lib/offline/view";
 import { checklistProgress, outageChecklist } from "@/lib/outage/checklist";
 import { eatFirst, offlineLotsToInputs, powerbankBudget } from "@/lib/outage/plan";
-import { endOutage, getActiveOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
+import { endOutage, getActiveOutage, resumeOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
 import { OUTAGE_TYPE_LABEL, OUTAGE_TYPES, type OutageKit, type OutageType, toEngineOutages } from "@/lib/outage/types";
 import { useCachedFamilyCard, useDeviceToday, useOutageKit } from "./emergency-store";
 import { AutonomySummary, ChecklistView, EatFirstView, RationView } from "./sections";
@@ -214,7 +214,22 @@ export function OutageApp({
               variant="outline"
               className="h-12"
               onClick={() => {
-                if (window.confirm("Kesinti bitti mi? İşaretler bu cihazdan kaldırılacak.")) void endOutage(getOfflineDb(), householdId);
+                // Onay yerine geri alma: yanlışlıkla dokunulursa işaretler ve türlerle birlikte geri gelir.
+                endOutage(getOfflineDb(), householdId)
+                  .then(() =>
+                    toast.success("Kesinti bitti olarak kaydedildi.", {
+                      description: "İşaretler bu cihazdan kaldırıldı.",
+                      duration: 8000,
+                      action: {
+                        label: "Geri al",
+                        onClick: () =>
+                          void resumeOutage(getOfflineDb(), householdId).catch((e: unknown) =>
+                            toast.error(e instanceof Error ? e.message : "Geri alınamadı."),
+                          ),
+                      },
+                    }),
+                  )
+                  .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Kaydedilemedi."));
               }}
             >
               Kesinti bitti

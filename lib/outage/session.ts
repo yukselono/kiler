@@ -50,3 +50,17 @@ export async function endOutage(db: KilerOfflineDb, householdId: string, now: Da
     if (current) await db.outage.put({ ...current, endedAt: now.toISOString() });
   });
 }
+
+/**
+ * Az önce bitirilen oturumu sürdürür ("Geri al"): işaretler ve türler olduğu gibi kalır. Bu arada yeni bir oturum
+ * başlatıldıysa ya da kayıt başka haneye aitse hiçbir şey yapmaz; sürdürülen oturumu (yoksa null) döndürür.
+ */
+export async function resumeOutage(db: KilerOfflineDb, householdId: string): Promise<OutageSession | null> {
+  return db.transaction("rw", db.outage, async () => {
+    const s = await db.outage.get("current");
+    if (!s || s.householdId !== householdId || !s.endedAt) return null;
+    const resumed = { ...s, endedAt: null };
+    await db.outage.put(resumed);
+    return resumed;
+  });
+}

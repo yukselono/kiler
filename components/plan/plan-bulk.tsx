@@ -1,17 +1,18 @@
 "use client";
 
 import { ListPlus, Plus } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { addTargetAction, addToListAction } from "@/app/(app)/plan/actions";
 import { Field, NativeSelect, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { ListAddInput } from "@/lib/services/list";
 
 export function AddGapsButton({ items, label }: { items: ListAddInput[]; label: string }) {
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   if (!items.length) return null;
   return (
     <Button
@@ -19,15 +20,11 @@ export function AddGapsButton({ items, label }: { items: ListAddInput[]; label: 
       disabled={pending}
       data-testid="add-gaps"
       onClick={() =>
-        startTransition(async () => {
-          const res = await addToListAction(items);
-          if (!res.ok) { toast.error(res.error); return; }
-          const { added, updated } = res.data;
-          toast.success(
+        void run(() => addToListAction(items), {
+          success: ({ added, updated }) =>
             added || updated
               ? `Alışveriş listesine ${added} kalem eklendi${updated ? `, ${updated} kalem güncellendi` : ""}.`
               : "Hepsi zaten listede.",
-          );
         })
       }
     >
@@ -46,7 +43,7 @@ export function AddTargetButton({
   const [open, setOpen] = useState(false);
   const [itemId, setItemId] = useState("");
   const [qty, setQty] = useState("1");
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
   const item = options.find((o) => o.id === itemId);
   return (
     <>
@@ -80,12 +77,12 @@ export function AddTargetButton({
               onClick={() => {
                 const n = parseDecimal(qty);
                 if (!item || !n || n <= 0) return toast.error("Kalem ve miktar seçin.");
-                startTransition(async () => {
-                  const res = await addTargetAction(planId, item.id, n, item.unit);
-                  if (!res.ok) { toast.error(res.error); return; }
-                  toast.success("Plana eklendi.");
-                  setOpen(false);
-                  setItemId("");
+                void run(() => addTargetAction(planId, item.id, n, item.unit), {
+                  success: "Plana eklendi.",
+                  onSuccess: () => {
+                    setOpen(false);
+                    setItemId("");
+                  },
                 });
               }}
             >

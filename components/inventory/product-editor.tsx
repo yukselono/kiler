@@ -4,11 +4,11 @@
  * Ürün alanları (yeni ürün ve düzenleme): marka, ad, paket, paket kalorisi, valf tipi (yalnızca ocak/kartuş
  * kalemlerinde), barkod. Paket kalorisi kalori hedefini paket sayısına çevirirken kullanılır (SPEC §5.3).
  */
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { updateProductAction } from "@/app/(app)/envanter/product-actions";
 import { Field, FormError, NativeSelect, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
+import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { VALVE_TYPES, type ValveType, valveTypeLabel } from "@/lib/engine/valve";
@@ -167,19 +167,20 @@ export function ProductEditDrawer({
 }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAction();
 
   function save() {
     const p = productPayload(value);
     if (!p.ok) return setError(p.error);
     setError(null);
-    startTransition(async () => {
-      const res = await updateProductAction(productId, p.data);
-      if (!res.ok) return setError(res.error);
-      if (res.data.warning) toast.warning(res.data.warning);
-      else toast.success("Ürün güncellendi.");
-      onSaved(value);
-      onOpenChange(false);
+    // `{ warning }` dönerse ortak yardımcı uyarı gösterir; hata formda da yazılır.
+    void run(() => updateProductAction(productId, p.data), {
+      success: "Ürün güncellendi.",
+      onError: setError,
+      onSuccess: () => {
+        onSaved(value);
+        onOpenChange(false);
+      },
     });
   }
 

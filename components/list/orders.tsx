@@ -1,14 +1,17 @@
 "use client";
 
 import { PackageCheck, PackagePlus, Pencil, Plus, Trash2, Undo2, X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { createOrderAction, deleteOrderAction, markLineReceivedAction, setOrderStatusAction } from "@/app/(app)/siparisler/actions";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Field, NativeSelect, TextInput } from "@/components/app/form";
+import { useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import type { ActionResult } from "@/lib/actions/result";
 import { diffDays, formatDateTr } from "@/lib/dates";
 import { formatMoney, formatNumber, orderStatusLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
@@ -16,7 +19,6 @@ import { CatalogPicker } from "./catalog-picker";
 import { LineEditDrawer, type OrderCatalogItem, OrderEditDrawer, type OrderLineView, ReceiveDrawer } from "./order-drawers";
 
 type Status = keyof typeof orderStatusLabel;
-type ActionRes = { ok: true } | { ok: false; error: string };
 
 export interface OrderView {
   id: string;
@@ -28,7 +30,7 @@ export interface OrderView {
   lines: OrderLineView[];
 }
 
-type Run = (fn: () => Promise<ActionRes>, ok?: string) => void;
+type Run = (fn: () => Promise<ActionResult<unknown>>, ok?: string, after?: () => void) => void;
 
 function EtaBadge({ eta, today, received }: { eta: string | null; today: string; received: string | null }) {
   if (received) return <Badge variant="secondary">Geldi · {formatDateTr(received)}</Badge>;
@@ -57,17 +59,9 @@ export function OrderList({
   catalog?: OrderCatalogItem[];
   locations?: { id: string; name: string }[];
 }) {
-  const [pending, startTransition] = useTransition();
-  function run(fn: () => Promise<ActionRes>, ok?: string) {
-    startTransition(async () => {
-      const res = await fn();
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      if (ok) toast.success(ok);
-    });
-  }
+  const { pending, run: runAction } = useAction();
+  const run: Run = (fn, ok, after) => void runAction(fn, { success: ok, onSuccess: after ? () => after() : undefined });
+  const [deleting, setDeleting] = useState<OrderView | null>(null);
   const active = orders.filter((o) => o.status !== "delivered" && o.status !== "cancelled");
   const past = orders.filter((o) => o.status === "delivered" || o.status === "cancelled");
 
@@ -89,7 +83,7 @@ export function OrderList({
           {writable ? (
             <NativeSelect
               aria-label="Sipariş durumu"
-              className="h-10 w-36"
+              className="h-11 w-36"
               value={o.status}
               onChange={(e) => run(() => setOrderStatusAction(o.id, e.target.value as Status), "Durum güncellendi.")}
               options={(Object.keys(orderStatusLabel) as Status[]).map((s) => ({ value: s, label: orderStatusLabel[s] }))}
@@ -116,12 +110,7 @@ export function OrderList({
         {writable ? (
           <div className="flex justify-end gap-1">
             <OrderEditButton order={o} />
-            <Button
-              variant="ghost"
-              className="h-10 px-2 text-destructive"
-              disabled={pending}
-              onClick={() => confirm("Bu sipariş silinsin mi?") && run(() => deleteOrderAction(o.id), "Sipariş silindi.")}
-            >
+            <Button variant="ghost" className="h-11 px-2 text-destructive" disabled={pending} onClick={() => setDeleting(o)}>
               <Trash2 /> Sil
             </Button>
           </div>
@@ -144,6 +133,20 @@ export function OrderList({
           <ul className={cn("mt-2 space-y-3")}>{past.map(card)}</ul>
         </details>
       ) : null}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Sipariş silinsin mi?"
+        description={
+          deleting
+            ? `${deleting.site || "Sipariş"}${deleting.orderNo ? ` #${deleting.orderNo}` : ""} ve ${deleting.lines.length} satırı silinir; teslim hatırlatmaları da durur. Teslim alınıp stoğa eklenen ürünler stokta kalır. Bu işlem geri alınamaz.`
+            : undefined
+        }
+        confirmLabel="Siparişi sil"
+        destructive
+        pending={pending}
+        onConfirm={() => deleting && run(() => deleteOrderAction(deleting.id), "Sipariş silindi.", () => setDeleting(null))}
+      />
     </div>
   );
 }
@@ -191,15 +194,15 @@ function LineRow({
         <EtaBadge eta={l.eta} today={today} received={l.receivedOn} />
         {writable && o.status !== "cancelled" ? (
           l.receivedOn ? (
-            <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, false))}>
+            <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, false), "Teslim alınmadı olarak işaretlendi.")}>
               <Undo2 /> Geri al
             </Button>
           ) : item ? (
-            <Button className="h-10 px-3" onClick={() => setReceiving(true)} data-testid="receive-line">
+            <Button className="h-11 px-3" onClick={() => setReceiving(true)} data-testid="receive-line">
               <PackagePlus /> Teslim alındı → tarih gir
             </Button>
           ) : (
-            <Button className="h-10 px-3" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, true), "Teslim alındı.")}>
+            <Button className="h-11 px-3" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, true), "Teslim alındı.")}>
               <PackageCheck /> Teslim alındı
             </Button>
           )
@@ -217,7 +220,7 @@ function OrderEditButton({ order }: { order: OrderView }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" className="h-10 px-2" onClick={() => setOpen(true)}>
+      <Button variant="ghost" className="h-11 px-2" onClick={() => setOpen(true)}>
         <Pencil /> Düzenle
       </Button>
       {open ? <OrderEditDrawer order={order} open={open} onOpenChange={setOpen} /> : null}
@@ -300,7 +303,7 @@ function NewOrderButton({ today, run, pending, catalog }: { today: string; run: 
                 ) : null}
               </div>
             ))}
-            <Button variant="ghost" className="h-10" onClick={() => setLines([...lines, EMPTY_LINE])}>
+            <Button variant="ghost" className="h-11" onClick={() => setLines([...lines, EMPTY_LINE])}>
               <Plus /> Satır ekle
             </Button>
           </div>
@@ -326,14 +329,12 @@ function NewOrderButton({ today, run, pending, catalog }: { today: string; run: 
                       orderNo: form.orderNo || null,
                       orderedOn: form.orderedOn || null,
                       lines: parsed,
-                    }).then((r) => {
-                      if (r.ok) {
-                        setOpen(false);
-                        setLines([EMPTY_LINE]);
-                      }
-                      return r;
                     }),
                   "Sipariş eklendi.",
+                  () => {
+                    setOpen(false);
+                    setLines([EMPTY_LINE]);
+                  },
                 );
               }}
             >

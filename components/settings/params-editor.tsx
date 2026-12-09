@@ -16,7 +16,7 @@ import {
 } from "@/lib/engine/params";
 import { batteryTypeLabel, formatNumber } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import {
   buildParamsOverride,
   type ComplexParam,
@@ -30,7 +30,7 @@ import {
   parseParamInput,
   validateParamsConsistency,
 } from "./param-fields";
-import { useAction } from "./use-action";
+import { useAction } from "@/components/app/use-action";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
