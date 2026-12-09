@@ -21,6 +21,7 @@ import {
   product,
 } from "@/lib/db/schema";
 import { mergeParams, overriddenParamPaths, type Params } from "@/lib/engine/params";
+import { withoutHealthData } from "@/lib/person-fields";
 import type {
   CatalogItemInput,
   DeviceInput,
@@ -92,7 +93,8 @@ export async function loadHouseholdModel(db: Db, householdId: string): Promise<H
   ]);
   return {
     household: hh,
-    people,
+    // Sağlık bilgisi rızası yoksa (ör. rıza öncesinden kalan kayıtlar) sağlık alanları kullanılmaz.
+    people: hh.healthConsentAt ? people : people.map(withoutHealthData),
     pets,
     devices,
     plans,

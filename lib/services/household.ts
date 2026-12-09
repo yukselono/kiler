@@ -7,8 +7,10 @@ import { and, eq, inArray } from "drizzle-orm";
 import { annualDate, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { check, device, household, location, membership, person, pet, plan } from "@/lib/db/schema";
+import { withoutHealthData } from "@/lib/person-fields";
 import type { LocationForm, OnboardingData, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
 import { personSchema, petSchema, planSchema, locationSchema } from "@/lib/schemas";
+import { hasHealthConsent } from "./consent";
 import { recomputeTargets } from "./targets";
 
 export function newQrToken() {
@@ -28,23 +30,31 @@ function freezeTestDueOn(today: string, winterStart: string) {
 }
 
 export async function createHousehold(db: Db, userId: string, input: OnboardingData, today: string): Promise<string> {
+  // Sağlık bilgileri yalnızca açık rızayla kaydedilir (KVKK md. 6).
+  const healthConsent = input.healthConsent === true;
   const householdId = await db.transaction(async (tx) => {
     const [hh] = await tx
       .insert(household)
-      .values({ name: input.name, city: input.city ?? null, ...input.home })
+      .values({
+        name: input.name,
+        city: input.city ?? null,
+        ...input.home,
+        ...(healthConsent ? { healthConsentAt: new Date(), healthConsentBy: userId } : {}),
+      })
       .returning({ id: household.id, seasonWinterStart: household.seasonWinterStart });
     await tx.insert(membership).values({ householdId: hh.id, userId, role: "owner" });
 
     // Kişiler: önce ekle, sonra emzirme bağlantılarını kur.
     const keyToId = new Map<string, string>();
     for (const [i, p] of input.people.entries()) {
+      const values = personValues(p);
       const [row] = await tx
         .insert(person)
-        .values({ ...personValues(p), householdId: hh.id, sort: i })
+        .values({ ...(healthConsent ? values : withoutHealthData(values)), householdId: hh.id, sort: i })
         .returning({ id: person.id });
       keyToId.set(p.key, row.id);
     }
-    for (const p of input.people) {
+    for (const p of healthConsent ? input.people : []) {
       const babyId = p.breastfeedingForKey ? keyToId.get(p.breastfeedingForKey) : undefined;
       if (babyId) {
         await tx
@@ -121,6 +131,7 @@ function personValues(p: ReturnType<typeof personSchema.parse>) {
     usesDiapers: p.usesDiapers,
     diaperSize: p.diaperSize ?? null,
     dietFlags: p.dietFlags,
+    dietNote: p.dietNote ?? null,
     hasRegularMeds: p.hasRegularMeds,
     medsPlanDiscussed: p.medsPlanDiscussed,
     complementaryFoodApproved: p.complementaryFoodApproved,
@@ -151,12 +162,17 @@ function locationValues(l: ReturnType<typeof locationSchema.parse>) {
   };
 }
 
+/**
+ * Kişiyi ekler ya da günceller. Hanenin sağlık bilgisi rızası yoksa sağlık alanları (hamilelik, emzirme,
+ * düzenli ilaç, alerji/beslenme notu) gelen değerden bağımsız olarak boş kaydedilir.
+ */
 export async function upsertPerson(db: Db, householdId: string, raw: PersonForm) {
   const p = personSchema.parse(raw);
-  const values = personValues(p);
+  const consent = await hasHealthConsent(db, householdId);
+  const values = consent ? personValues(p) : withoutHealthData(personValues(p));
   // Emzirme: anahtar aynı hanede bir kişi kimliği olmalı
   let breastfeedingForPersonId: string | null = null;
-  if (p.breastfeedingForKey) {
+  if (consent && p.breastfeedingForKey) {
     const [baby] = await db
       .select({ id: person.id })
       .from(person)

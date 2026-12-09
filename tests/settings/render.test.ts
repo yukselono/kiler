@@ -20,6 +20,8 @@ vi.mock("@/app/(app)/ayarlar/kisiler/actions", () => ({
   removePersonAction: noop,
   savePetAction: noop,
   removePetAction: noop,
+  grantHealthConsentAction: noop,
+  withdrawHealthConsentAction: noop,
 }));
 vi.mock("@/app/(app)/ayarlar/konumlar/actions", () => ({
   saveLocationAction: noop,
@@ -40,7 +42,14 @@ vi.mock("@/app/(app)/ayarlar/uyeler/actions", () => ({
   changeRoleAction: noop,
   removeMemberAction: noop,
 }));
-vi.mock("@/app/(app)/ayarlar/hesap/actions", () => ({ leaveHouseholdAction: noop, deleteHouseholdAction: noop }));
+vi.mock("@/app/(app)/ayarlar/hesap/actions", () => ({
+  leaveHouseholdAction: noop,
+  deleteHouseholdAction: noop,
+  requestAccountDeletionCodeAction: noop,
+  deleteAccountAction: noop,
+  revokeSessionAction: noop,
+  revokeOtherSessionsAction: noop,
+}));
 vi.mock("@/app/davet/[token]/actions", () => ({ acceptInviteAction: noop }));
 
 const HH = "11111111-1111-4111-8111-111111111111";
@@ -158,6 +167,7 @@ describe("ayarlar bileşenleri SSR", () => {
         pets: [{ id: "33333333-3333-4333-8333-333333333333", name: "Pamuk", species: "kedi", foodGPerDay: 60, waterLPerDay: 0.2 }],
         today: "2026-12-09",
         writable: true,
+        healthConsent: null,
       }),
     );
     expect(kisiler).toContain("Ayşe");
