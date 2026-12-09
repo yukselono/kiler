@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 import { brandColors as C } from "@/lib/brand";
 
@@ -14,9 +15,19 @@ export const OG_ALT = "Kiler: ev acil durum stoğu, son tüketim tarihi takibi v
 
 const FEATURES = ["Haneye göre hedefler", "Son tüketim tarihi takibi", "Kesinti modu", "E-posta uyarıları"];
 
-export async function renderOgImage() {
+/**
+ * Logo dosyası önbellekli okunur: Cache Components açıkken önbelleksiz dosya okuması görseli her istekte yeniden
+ * üretilen dinamik bir yola çevirirdi (app/serwist/[path]/route.ts ile aynı yöntem).
+ */
+async function logoDataUri() {
+  "use cache";
+  cacheLife("max");
   const logoSvg = await readFile(join(process.cwd(), "public", "brand", "kiler-logo.svg"));
-  const logoSrc = `data:image/svg+xml;base64,${logoSvg.toString("base64")}`;
+  return `data:image/svg+xml;base64,${logoSvg.toString("base64")}`;
+}
+
+export async function renderOgImage() {
+  const logoSrc = await logoDataUri();
   return new ImageResponse(
     (
       <div
