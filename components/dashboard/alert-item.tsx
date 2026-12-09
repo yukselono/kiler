@@ -4,7 +4,19 @@
  * Uyarı kartı (pano ve /uyarilar): önem derecesi simge + metinle (yalnızca renkle değil), "Gördüm" ve
  * 1 / 7 / 30 gün erteleme (SPEC §7.2).
  */
-import { AlertOctagon, AlertTriangle, BellOff, Check, ChevronRight, Info, type LucideIcon, Megaphone } from "lucide-react";
+import {
+  AlertOctagon,
+  AlertTriangle,
+  BellOff,
+  Check,
+  ChevronRight,
+  CloudLightning,
+  Info,
+  type LucideIcon,
+  Megaphone,
+  Snowflake,
+  ThermometerSun,
+} from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -48,7 +60,15 @@ export interface AlertItemData {
   hrefLabel: string | null;
   /** Ertelenmişse bitiş günü (ISO) */
   snoozedUntil?: string | null;
+  /** Hava uyarısı türü (başlığın yanında simge) */
+  weather?: "frost" | "heat" | "storm" | null;
 }
+
+const WEATHER_ICON: Record<NonNullable<AlertItemData["weather"]>, LucideIcon> = {
+  frost: Snowflake,
+  heat: ThermometerSun,
+  storm: CloudLightning,
+};
 
 export function SeverityTag({ severity }: { severity: Severity }) {
   const Icon = SEVERITY_ICON[severity];
@@ -64,6 +84,7 @@ export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean
   const [pending, startTransition] = useTransition();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const snoozeId = useId();
+  const WeatherIcon = a.weather ? WEATHER_ICON[a.weather] : null;
   function act(fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) {
     startTransition(async () => {
       const res = await fn();
@@ -78,7 +99,10 @@ export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean
   return (
     <li className={cn("rounded-xl border border-l-4 bg-card p-3", tone[a.severity])} data-testid="alert-item" data-severity={a.severity}>
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 font-medium">{a.title}</div>
+        <div className="flex min-w-0 items-start gap-1.5 font-medium">
+          {WeatherIcon ? <WeatherIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
+          {a.title}
+        </div>
         <SeverityTag severity={a.severity} />
       </div>
       {a.message ? <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{a.message}</p> : null}

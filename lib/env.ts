@@ -48,6 +48,18 @@ export const env = {
   get defaultTz() {
     return read("DEFAULT_TZ") ?? "Europe/Istanbul";
   },
+  /** Web Push (VAPID) genel anahtarı, base64url (`pnpm vapid`). Boşsa anlık bildirimler kapalı. */
+  get vapidPublicKey() {
+    return read("VAPID_PUBLIC_KEY") ?? "";
+  },
+  /** Web Push (VAPID) özel anahtarı, base64url. Asla istemciye gönderilmez. */
+  get vapidPrivateKey() {
+    return read("VAPID_PRIVATE_KEY") ?? "";
+  },
+  /** VAPID iletişim adresi: "mailto:…" ya da "https://…" (push hizmeti sorun olursa ulaşabilsin). */
+  get vapidSubject() {
+    return read("VAPID_SUBJECT") ?? "";
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },
@@ -118,6 +130,9 @@ const OPTIONAL: Record<string, z.ZodType<string>> = {
   ADMIN_EMAIL: z.email(),
   RESEND_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/=]+$/, "whsec_<base64> biçiminde olmalı"),
   DATABASE_STATEMENT_TIMEOUT_MS: z.string().regex(/^\d+$/, "milisaniye (tam sayı)"),
+  VAPID_PUBLIC_KEY: z.string().regex(/^[A-Za-z0-9_-]{86,87}=?$/, "base64url, 65 bayt (pnpm vapid)"),
+  VAPID_PRIVATE_KEY: z.string().regex(/^[A-Za-z0-9_-]{42,43}=?$/, "base64url, 32 bayt (pnpm vapid)"),
+  VAPID_SUBJECT: z.string().regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, "mailto: ya da https: ile başlamalı"),
 };
 
 export interface EnvReport {

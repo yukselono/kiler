@@ -5,6 +5,7 @@ import { saveHouseholdAction } from "@/app/(app)/ayarlar/hane/actions";
 import { Field, StickyActions, TextInput } from "@/components/app/form";
 import { HomeEditor, type HomeForm } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
+import { ProvinceSelect } from "./province-select";
 import { type MonthDayValue, SeasonDateField } from "./season-date-field";
 import { useAction } from "./use-action";
 
@@ -66,16 +67,7 @@ export function HouseholdForm({ initial, writable }: { initial: HouseholdFormVal
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Field label="İl / ilçe (isteğe bağlı)" htmlFor="hh-city" hint="Yalnızca il ve ilçe yeterli; açık adres gerekmez.">
-            <TextInput
-              id="hh-city"
-              value={form.city}
-              maxLength={60}
-              autoComplete="address-level2"
-              placeholder="Ankara / Çankaya"
-              onChange={(e) => set({ city: e.target.value })}
-            />
-          </Field>
+          <ProvinceSelect id="hh-city" value={form.city} onChange={(city) => set({ city })} />
         </section>
 
         <section className="space-y-4" aria-labelledby="hh-home">

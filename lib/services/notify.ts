@@ -6,6 +6,11 @@
  * - E-postadaki düğmeler imzalı (rastgele belirteç, veritabanında yalnızca HMAC özeti), tek kullanımlık, 7 gün
  *   geçerli; abonelikten çıkma bağlantısı 180 gün geçerli ve tekrar kullanılabilir (RFC 8058 tek tıkla çıkış).
  *
+ * Web Push (anlık bildirim): anlık kanal uyarıları, üyenin `push` ayarı açıksa ve abone cihazı varsa e-postaya ek
+ * olarak bildirim olarak da gönderilir. Aynı kurallar (durum, notBefore, sessiz saatler, günlük sınır) uygulanır;
+ * kim neyi aldı `alert_delivery` (kanal `push`) tablosunda ayrı izlenir. E-postadan çıkmış ya da adresi engellenmiş
+ * üye de bildirimi alabilir (ayrı kanal). Push anahtarları yoksa bu adım atlanır.
+ *
  * Tekrar gönderim koruması:
  * - Dilim kilidi: `(hane, dilim)` için `dispatch_claim` kaydını ekleyebilen tek çalıştırma dağıtır
  *   (`insert … on conflict do nothing returning`). Üst üste binen çalıştırmalar aynı e-postayı iki kez göndermez.
@@ -37,8 +42,10 @@ import { type DigestSection, DigestEmail, type EmailAlertItem, InstantAlertEmail
 import { emailActionKey, env } from "@/lib/env";
 import { formatNumber } from "@/lib/i18n/tr";
 import { resolveNotify } from "@/lib/notify";
+import { type PushConfig, pushConfig } from "@/lib/push/send";
 import { consumeFirst, listLots } from "./inventory";
 import { loadHouseholdModel, primaryPlan } from "./model";
+import { alertPushMessage, deliverPush, subscriptionsForHousehold } from "./push";
 
 const DAY_MS = 86_400_000;
 /** Tek kullanımlık düğmeler (tüketildi, ertele, listeye ekle) */
@@ -166,6 +173,10 @@ export interface DispatchResult {
   alertsSent: number;
   /** Gönderilemeyen e-postalar (sonraki dilimde yeniden denenir; özet hariç) */
   failedEmails: number;
+  /** En az bir cihaza ulaşan anlık bildirim (üye başına bir) */
+  pushes: number;
+  /** Hiçbir cihaza ulaşamayan anlık bildirim (sonraki dilimde yeniden denenir) */
+  failedPushes: number;
 }
 
 export interface DispatchOptions {
@@ -173,12 +184,16 @@ export interface DispatchOptions {
   slot?: string;
   /** Günlük işin bir kez okuduğu genel katalog (yalnızca haftalık özet gerekirse çağrılır) */
   globalCatalog?: () => Promise<CatalogItem[]>;
+  /** Web Push yapılandırması (varsayılan: ortamdan; null: push kapalı). Testler için. */
+  pushConfig?: PushConfig | null;
+  /** Push isteği için fetch (testler için) */
+  fetchImpl?: typeof fetch;
 }
 
 const OPEN_STATES = ["open", "notified", "snoozed"] as const;
 
 export async function dispatchHousehold(db: Db, householdId: string, now = new Date(), opts: DispatchOptions = {}): Promise<DispatchResult> {
-  const result: DispatchResult = { skipped: false, instantEmails: 0, digestEmails: 0, alertsSent: 0, failedEmails: 0 };
+  const result: DispatchResult = { skipped: false, instantEmails: 0, digestEmails: 0, alertsSent: 0, failedEmails: 0, pushes: 0, failedPushes: 0 };
   const slot = opts.slot ?? dispatchSlot(now);
   if (!(await claimDispatch(db, householdId, slot, now))) return { ...result, skipped: true };
 
@@ -208,11 +223,18 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
         .select({ d: alertDelivery, rule: alert.rule })
         .from(alertDelivery)
         .innerJoin(alert, eq(alert.id, alertDelivery.alertId))
-        .where(and(eq(alert.householdId, householdId), eq(alertDelivery.channel, "instant"), gte(alertDelivery.sentAt, dayStart))),
+        .where(and(eq(alert.householdId, householdId), inArray(alertDelivery.channel, ["instant", "push"]), gte(alertDelivery.sentAt, dayStart))),
     ]);
     if (!hh) return result;
     const tz = hh.timezone;
     const alerts = alertRows.filter((a) => a.state !== "snoozed" || (a.snoozeUntil != null && a.snoozeUntil <= now));
+
+    // Web Push: yalnızca anahtarlar tanımlıysa ve anlık uyarı varsa abonelikler okunur.
+    const push = opts.pushConfig === undefined ? pushConfig() : opts.pushConfig;
+    const subs =
+      push && alerts.some((a) => a.channel === "instant")
+        ? await subscriptionsForHousehold(db, householdId, members.map((x) => x.u.id))
+        : [];
 
     const settingsUrl = `${env.appUrl}/ayarlar/bildirimler`;
     const notifiedIds = new Set<string>();
@@ -221,7 +243,57 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
     let memberError: unknown = null;
     for (const { m, u, suppressed } of members) {
       const settings = resolveNotify(m.notify);
-      // Abonelikten çıkmış ya da adresi engellenmiş (geri dönme/şikâyet) üyeye bildirim gönderilmez.
+
+      // --- Anlık bildirim (Web Push): e-postadan bağımsız kanal ---
+      const mySubs = subs.filter((x) => x.userId === u.id);
+      if (push && settings.push && mySubs.length) {
+        try {
+          const minePush = deliveries.filter((x) => x.d.userId === u.id && x.d.channel === "push").map((x) => x.d);
+          // Push ayarı açık = bu kanal için "anlık" açık; e-posta aboneliği push'u etkilemez. Sessiz saatler ortak.
+          const pushSettings = { ...settings, instant: true, unsubscribed: false };
+          const toPush = alerts.filter((a) => {
+            if (a.channel !== "instant") return false;
+            const prev = minePush.find((d) => d.alertId === a.id);
+            const lastSame = recent
+              .filter((r) => r.d.userId === u.id && r.d.channel === "push" && r.rule === a.rule)
+              .reduce<Date | null>((acc, r) => (!acc || r.d.sentAt > acc ? r.d.sentAt : acc), null);
+            return (
+              instantDecision(
+                { rule: a.rule, channel: a.channel, state: a.state === "snoozed" ? "open" : a.state, sendAfter: a.sendAfter },
+                pushSettings,
+                now,
+                tz,
+                { delivered: !!prev && prev.sentAt >= a.firstSeenAt, lastInstantSameRuleAt: lastSame },
+              ).action === "send"
+            );
+          });
+          if (toPush.length) {
+            const previous = new Map(minePush.map((d) => [d.alertId, d.sentAt]));
+            // E-postadaki gibi önce kayıt, sonra gönderim (çökme yinelenen bildirime yol açmaz).
+            await recordDeliveries(db, toPush, u.id, "push", now);
+            recorded = true;
+            const res = await deliverPush(db, mySubs, alertPushMessage(toPush, hh.name, householdId), {
+              config: push,
+              urgency: toPush.some((a) => a.severity === "critical") ? "high" : "normal",
+              topic: `uyari-${householdId.slice(0, 8)}`,
+              fetchImpl: opts.fetchImpl,
+              now,
+            });
+            if (res.sent > 0) {
+              result.pushes++;
+              for (const a of toPush) notifiedIds.add(a.id);
+            } else if (res.failed > 0) {
+              // Hiçbir cihaza ulaşılamadı (geçici hata): kayıt geri alınır, sonraki dilimde yeniden denenir.
+              result.failedPushes++;
+              await revertDeliveries(db, toPush, u.id, "push", previous);
+            }
+          }
+        } catch (err) {
+          memberError ??= err;
+        }
+      }
+
+      // Abonelikten çıkmış ya da adresi engellenmiş (geri dönme/şikâyet) üyeye e-posta gönderilmez.
       if (settings.unsubscribed || suppressed) continue;
       try {
         const mine = deliveries.filter((x) => x.d.userId === u.id).map((x) => x.d);
@@ -233,7 +305,7 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
           const prev = mine.find((d) => d.alertId === a.id && d.channel === "instant");
           const delivered = !!prev && prev.sentAt >= a.firstSeenAt;
           const lastSame = recent
-            .filter((r) => r.d.userId === u.id && r.rule === a.rule)
+            .filter((r) => r.d.userId === u.id && r.d.channel === "instant" && r.rule === a.rule)
             .reduce<Date | null>((acc, r) => (!acc || r.d.sentAt > acc ? r.d.sentAt : acc), null);
           const decision: InstantDecision = instantDecision(
             { rule: a.rule, channel: a.channel, state: a.state === "snoozed" ? "open" : a.state, sendAfter: a.sendAfter },
@@ -357,7 +429,9 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
   }
 }
 
-async function recordDeliveries(db: Db, alerts: AlertRow[], userId: string, channel: "instant" | "digest", now: Date) {
+type DeliveryChannel = "instant" | "digest" | "push";
+
+async function recordDeliveries(db: Db, alerts: AlertRow[], userId: string, channel: DeliveryChannel, now: Date) {
   if (!alerts.length) return;
   await db
     .insert(alertDelivery)
@@ -366,7 +440,7 @@ async function recordDeliveries(db: Db, alerts: AlertRow[], userId: string, chan
 }
 
 /** Başarısız gönderimden sonra: yeni kayıtlar silinir, önceden var olanların zamanı geri yüklenir. */
-async function revertDeliveries(db: Db, alerts: AlertRow[], userId: string, channel: "instant" | "digest", previous: Map<string, Date>) {
+async function revertDeliveries(db: Db, alerts: AlertRow[], userId: string, channel: DeliveryChannel, previous: Map<string, Date>) {
   if (!alerts.length) return;
   const ids = alerts.map((a) => a.id);
   const restore = ids.filter((id) => previous.has(id)).map((id) => ({ alertId: id, userId, channel, sentAt: previous.get(id)! }));
@@ -383,7 +457,7 @@ const SECTION_RULES: { title: string; rules: string[] }[] = [
   { title: "Tarihi yaklaşanlar", rules: ["EXPIRY_SOON"] },
   { title: "Kritik eksikler", rules: ["MISSING_CRITICAL"] },
   { title: "Zamanı gelen kontroller", rules: ["CHECK_DUE"] },
-  { title: "Mevsim", rules: ["SEASON_WINTER", "SEASON_SUMMER", "LOCATION_RISK"] },
+  { title: "Mevsim ve hava durumu", rules: ["SEASON_WINTER", "SEASON_SUMMER", "LOCATION_RISK", "FROST_FORECAST", "HEAT_FORECAST", "STORM_FORECAST"] },
   { title: "Diğer", rules: ["CHILD_REACH", "AGE_MILESTONE", "ORDER_DUE", "NO_DATE", "BELOW_TARGET"] },
 ];
 

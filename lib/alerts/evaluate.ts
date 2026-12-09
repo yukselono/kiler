@@ -18,6 +18,7 @@ import { noDateRule } from "./rules/noDate";
 import { orderDueRule } from "./rules/orders";
 import { seasonRules } from "./rules/season";
 import { stockRules } from "./rules/stock";
+import { weatherRules } from "./rules/weather";
 
 export type RuleFn = (ctx: RuleContext) => AlertCandidate[];
 
@@ -28,6 +29,7 @@ export const RULE_FUNCTIONS: readonly RuleFn[] = [
   checkDueRule, // CHECK_DUE
   seasonRules, // SEASON_WINTER, SEASON_SUMMER
   locationRiskRule, // LOCATION_RISK
+  weatherRules, // FROST_FORECAST, HEAT_FORECAST, STORM_FORECAST
   childReachRule, // CHILD_REACH
   ageMilestoneRule, // AGE_MILESTONE
   orderDueRule, // ORDER_DUE

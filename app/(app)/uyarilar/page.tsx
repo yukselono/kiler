@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
 import { AlertItem, SEVERITY_ICON } from "@/components/dashboard/alert-item";
-import { alertLink, alertMessage } from "@/components/dashboard/alert-link";
+import { alertLink, alertMessage, alertWeather } from "@/components/dashboard/alert-link";
 import { Button } from "@/components/ui/button";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
@@ -70,6 +70,7 @@ export default async function AlertsPage() {
                         href: link.href,
                         hrefLabel: link.label,
                         snoozedUntil: a.snoozedUntilIso,
+                        weather: alertWeather(a),
                       }}
                     />
                   );

@@ -82,6 +82,24 @@ async function seed() {
     { key: "barcode:day:old", windowStart: ago(3), count: 10 },
     { key: "barcode:day:new", windowStart: ago(0.5), count: 2 },
   ]);
+  const day = (d: number) => ago(d).toISOString().slice(0, 10);
+  await db.insert(schema.weatherCache).values([
+    { lat: 39.9, lon: 32.9, fetchedOn: day(15), days: [] },
+    { lat: 39.9, lon: 32.9, fetchedOn: day(13), days: [] },
+  ]);
+  const sub = (endpoint: string, over: Partial<typeof schema.pushSubscription.$inferInsert>) => ({
+    userId: ctx.userId,
+    endpoint: `https://fcm.googleapis.com/fcm/send/${endpoint}`,
+    p256dh: "p",
+    auth: "a",
+    createdAt: ago(60),
+    ...over,
+  });
+  await db.insert(schema.pushSubscription).values([
+    sub("stale", { failureCount: 12, lastSuccessAt: ago(40) }),
+    sub("recently-ok", { failureCount: 12, lastSuccessAt: ago(5) }),
+    sub("few-failures", { failureCount: 3, lastSuccessAt: ago(50) }),
+  ]);
   return ctx;
 }
 
@@ -100,6 +118,8 @@ describe("purgeExpired", () => {
       dispatchClaims: 1,
       rateLimits: 1,
       appRateLimits: 1,
+      weatherCache: 1,
+      stalePushSubscriptions: 1,
     });
 
     expect(ids(await db.select().from(schema.emailActionToken), "tokenHash")).toEqual(["tok-recent", "tok-valid"]);
@@ -115,6 +135,8 @@ describe("purgeExpired", () => {
     expect(ids(await db.select().from(schema.dispatchClaim), "slot")).toEqual(["new"]);
     expect(ids(await db.select().from(schema.rateLimit), "id")).toEqual(["rl-new"]);
     expect(ids(await db.select().from(schema.appRateLimit), "key")).toEqual(["barcode:day:new"]);
+    expect(await db.select().from(schema.weatherCache)).toHaveLength(1);
+    expect((await db.select().from(schema.pushSubscription)).map((x) => x.endpoint.split("/").pop()).sort()).toEqual(["few-failures", "recently-ok"]);
 
     const again = await purgeExpired(db, NOW);
     expect(Object.values(again.deleted).every((n) => n === 0)).toBe(true);

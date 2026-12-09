@@ -6,6 +6,7 @@ import { DateBadge } from "@/components/app/date-badge";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
+import { alertWeather } from "@/components/dashboard/alert-link";
 import { AutonomyCard } from "@/components/dashboard/autonomy-card";
 import { EmergencyCard } from "@/components/dashboard/emergency-card";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
@@ -44,7 +45,7 @@ function alertLink(a: AlertRow): { href: string | null; label: string | null } {
     case "person":
       return { href: "/plan", label: "Hedefleri gör" };
     case "household":
-      return { href: "/ayarlar/konumlar", label: "Konumlar" };
+      return p.weather === "storm" ? { href: "/kesinti", label: "Kesinti modu" } : { href: "/ayarlar/konumlar", label: "Konumlar" };
     default:
       return { href: null, label: null };
   }
@@ -94,6 +95,7 @@ export default async function DashboardPage() {
       severity: a.severity,
       href: link.href,
       hrefLabel: link.label,
+      weather: alertWeather(a),
     };
   });
   const ps = d.primaryStock;

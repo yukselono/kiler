@@ -16,7 +16,7 @@ import type { StorageRiskKind, StorageRiskSeverity } from "@/lib/season/sensitiv
 /* Kurallar, önem, kanal, durum                                        */
 /* ------------------------------------------------------------------ */
 
-/** SPEC §7.1 sırasıyla (sıralamada ikinci anahtar). FROST_FORECAST v2'de eklenecek. */
+/** SPEC §7.1 sırasıyla (sıralamada ikinci anahtar). *_FORECAST: Open-Meteo tahminine dayalı hava uyarıları. */
 export const ALERT_RULES = [
   "EXPIRY_SOON",
   "EXPIRED_STT",
@@ -29,6 +29,9 @@ export const ALERT_RULES = [
   "SEASON_WINTER",
   "SEASON_SUMMER",
   "LOCATION_RISK",
+  "FROST_FORECAST",
+  "HEAT_FORECAST",
+  "STORM_FORECAST",
   "CHILD_REACH",
   "AGE_MILESTONE",
   "ORDER_DUE",
@@ -158,8 +161,29 @@ export interface AlertHousehold {
   timezone: string;
 }
 
+/** Günlük hava tahmini (Open-Meteo, yaklaşık konum); değerler bilinmiyorsa null. */
+export interface AlertWeatherDay {
+  /** YYYY-MM-DD (konumun yerel günü) */
+  date: string;
+  /** °C */
+  tMin: number | null;
+  tMax: number | null;
+  /** En güçlü rüzgâr, km/sa */
+  windMax: number | null;
+  /** Toplam yağış, mm */
+  precip: number | null;
+}
+
+export interface AlertWeather {
+  days: AlertWeatherDay[];
+  /** İl adı (gösterim için) */
+  place: string | null;
+}
+
 export interface AlertState {
   household: AlertHousehold;
+  /** Hava tahmini; konum seçilmemişse ya da tahmin alınamadıysa null / yok (hava kuralları çalışmaz) */
+  weather?: AlertWeather | null;
   people: AlertPerson[];
   locations: AlertLocation[];
   /** Hanenin lotları (her durumda olabilir; etkin olmayanlar yok sayılır) */
@@ -304,6 +328,35 @@ export type LocationRiskPayload = {
   seasonYear: number | null;
 };
 
+export type WeatherKind = "frost" | "heat" | "storm";
+
+export type WeatherDayRef = AlertWeatherDay & {
+  /** "11 Ara 2026" */
+  dateText: string;
+};
+
+/** Tahmine göre riskli lot ve nedeni */
+export type WeatherRiskItem = {
+  lot: AlertLotRef;
+  reason: string;
+};
+
+/** FROST_FORECAST, HEAT_FORECAST, STORM_FORECAST */
+export type WeatherPayload = {
+  weather: WeatherKind;
+  place: string | null;
+  /** Koşulun beklendiği günler (bugün ve sonraki 2 gün içinde) */
+  days: WeatherDayRef[];
+  firstDate: string;
+  firstDateText: string;
+  /** Don: en düşük sıcaklık · sıcak: en yüksek sıcaklık · fırtına: en güçlü rüzgâr (km/sa) */
+  extreme: number;
+  /** Fırtına: en yüksek günlük yağış (mm) */
+  maxPrecip: number | null;
+  items: WeatherRiskItem[];
+  advice: string[];
+};
+
 export type ChildReachPayload = {
   lot: AlertLotRef;
   locationId: string;
@@ -374,6 +427,9 @@ export interface AlertPayloadMap {
   SEASON_WINTER: SeasonPayload;
   SEASON_SUMMER: SeasonPayload;
   LOCATION_RISK: LocationRiskPayload;
+  FROST_FORECAST: WeatherPayload;
+  HEAT_FORECAST: WeatherPayload;
+  STORM_FORECAST: WeatherPayload;
   CHILD_REACH: ChildReachPayload;
   AGE_MILESTONE: MilestonePayload;
   ORDER_DUE: OrderDuePayload;
