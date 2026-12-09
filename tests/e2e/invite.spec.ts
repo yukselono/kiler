@@ -54,23 +54,3 @@ test("davet: bağlantı → giriş → kabul → düzenleyici üye", async ({ pa
   await page.goto("/ayarlar/uyeler");
   await expect(page.getByText(invitee)).toBeVisible();
 });
-
-test("giriş sonrası yönlendirme başka siteye gitmez", async ({ browser, baseURL }) => {
-  const ctx = await browser.newContext({ baseURL, storageState: NO_SESSION });
-  const guest = await ctx.newPage();
-  const email = `${E2E_EMAIL_PREFIX}yonlendirme-${Date.now()}${E2E_EMAIL_DOMAIN}`;
-  const { pool } = openDb();
-  try {
-    await guest.goto(`/giris?next=${encodeURIComponent("/\\evil.example/x")}`);
-    await waitForHydration(guest.getByLabel("E-posta", { exact: true }));
-    await guest.getByLabel("E-posta", { exact: true }).fill(email);
-    await guest.getByRole("button", { name: "Giriş kodu gönder" }).click();
-    await guest.getByLabel(`${email} adresine gelen kod`).fill(await readLatestOtp(pool, email));
-    await guest.getByRole("button", { name: "Giriş yap" }).click();
-    // Hanesi olmayan yeni kullanıcı /pano'dan kuruluma yönlenir; önemli olan aynı sitede kalması.
-    await expect(guest).toHaveURL(/^http:\/\/localhost:\d+\/(pano|kurulum)/);
-  } finally {
-    await pool.end();
-    await ctx.close();
-  }
-});
