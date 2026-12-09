@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { LogoMark } from "@/components/app/logo";
 import { isDevMailboxVisible } from "@/lib/env";
@@ -19,6 +20,13 @@ export default function LoginPage() {
       <Suspense>
         <LoginForm devMailbox={isDevMailboxVisible()} />
       </Suspense>
+      <p className="text-center text-xs text-muted-foreground">
+        Kişisel verilerinizin nasıl işlendiğini{" "}
+        <Link href="/gizlilik" className="font-medium underline underline-offset-4">
+          KVKK aydınlatma metninde
+        </Link>{" "}
+        okuyabilirsiniz.
+      </p>
     </div>
   );
 }

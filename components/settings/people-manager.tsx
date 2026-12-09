@@ -1,16 +1,26 @@
 "use client";
 
-import { PawPrint, User } from "lucide-react";
+import { PawPrint, TriangleAlert, User } from "lucide-react";
 import { useState } from "react";
 import {
+  grantHealthConsentAction,
   removePersonAction,
   removePetAction,
   savePersonAction,
   savePetAction,
+  withdrawHealthConsentAction,
 } from "@/app/(app)/ayarlar/kisiler/actions";
-import { describeAge, newPerson, PersonEditor, PetEditor, personAge } from "@/components/app/household-editors";
+import {
+  describeAge,
+  HealthConsentBox,
+  newPerson,
+  PersonEditor,
+  PetEditor,
+  personAge,
+} from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/i18n/tr";
+import { formatDiaperSize } from "@/lib/person-fields";
 import type { PersonForm, PetForm } from "@/lib/schemas";
 import { ConfirmDialog } from "./confirm-dialog";
 import { AddButton, EditorActions, EntityCard, SummaryRow } from "./entity-ui";
@@ -24,13 +34,99 @@ const draftKey = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${++d
 
 function personBadges(p: PersonForm, today: string) {
   const { months } = personAge(p, today);
+  const size = formatDiaperSize(p.diaperSize);
   return [
     p.pregnancyDue ? "Hamile" : null,
     p.breastfeedingForKey ? "Emziriyor" : null,
-    p.usesDiapers && months < 48 ? "Bez" : null,
+    p.usesDiapers && months < 48 ? (size ? `Bez · ${size}` : "Bez") : null,
     p.hasRegularMeds ? "Düzenli ilaç" : null,
-    (p.dietFlags?.length ?? 0) > 0 ? "Beslenme notu" : null,
+    (p.dietFlags ?? []).includes("vegetarian") ? "Vejetaryen" : null,
+    p.dietNote ? "Alerji / beslenme notu" : null,
   ];
+}
+
+export interface HealthConsentInfo {
+  /** Sunucuda hanenin saat dilimine göre biçimlenmiş tarih */
+  givenAtText: string;
+  givenByName: string | null;
+}
+
+/** Sağlık bilgileri rızası: verme (anında), geri alma ve rıza öncesi kayıtları silme (onaylı). */
+function HealthConsentPanel({
+  householdId,
+  consent,
+  legacyHealthData,
+  writable,
+}: {
+  householdId: string;
+  consent: HealthConsentInfo | null;
+  legacyHealthData: number;
+  writable: boolean;
+}) {
+  const [confirm, setConfirm] = useState<"withdraw" | "clear" | null>(null);
+  const grant = useAction();
+  const withdraw = useAction();
+  const busy = grant.pending || withdraw.pending;
+
+  return (
+    <>
+      <HealthConsentBox
+        className="mb-4"
+        checked={!!consent}
+        disabled={!writable || busy}
+        onCheckedChange={(v) => {
+          if (v) {
+            grant.run(() => grantHealthConsentAction(householdId), {
+              success: "Rıza kaydedildi. Sağlık alanlarını doldurabilirsiniz.",
+            });
+          } else {
+            setConfirm("withdraw");
+          }
+        }}
+      >
+        {consent ? (
+          <p className="text-xs text-muted-foreground">
+            Rıza verildi: {consent.givenAtText}
+            {consent.givenByName ? ` · ${consent.givenByName}` : ""}
+          </p>
+        ) : null}
+        {!consent && legacyHealthData > 0 ? (
+          <div role="status" className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
+            <p className="flex items-start gap-2">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+              <span>
+                {legacyHealthData} kişide rıza alınmadan önce girilmiş sağlık bilgisi var. Bu bilgiler öneri hesabında
+                kullanılmıyor. Saklamak istiyorsanız rıza verin; istemiyorsanız silin.
+              </span>
+            </p>
+            {writable ? (
+              <Button type="button" variant="outline" className="h-12 w-full" disabled={busy} onClick={() => setConfirm("clear")}>
+                Sağlık bilgilerini sil
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {!writable ? (
+          <p className="text-xs text-muted-foreground">Rızayı yalnızca düzenleyici ya da sahip verebilir veya geri alabilir.</p>
+        ) : null}
+      </HealthConsentBox>
+      <ConfirmDialog
+        open={confirm !== null}
+        onOpenChange={(o) => (o ? undefined : setConfirm(null))}
+        title={confirm === "withdraw" ? "Rıza geri alınsın mı?" : "Sağlık bilgileri silinsin mi?"}
+        description="Hanedeki tüm kişilerin hamilelik, emzirme, düzenli ilaç ve alerji/beslenme bilgileri silinir; öneriler bu bilgiler olmadan yeniden hesaplanır. Silinen bilgiler geri getirilemez."
+        confirmLabel={confirm === "withdraw" ? "Rızayı geri al ve sil" : "Sağlık bilgilerini sil"}
+        destructive
+        pending={withdraw.pending}
+        onConfirm={() =>
+          withdraw.run(() => withdrawHealthConsentAction(householdId), {
+            success: confirm === "withdraw" ? "Rıza geri alındı; sağlık bilgileri silindi." : "Sağlık bilgileri silindi.",
+            onSuccess: () => setConfirm(null),
+          })
+        }
+      />
+    </>
+  );
 }
 
 export function PeopleManager({
@@ -39,12 +135,18 @@ export function PeopleManager({
   pets,
   today,
   writable,
+  healthConsent,
+  legacyHealthData = 0,
 }: {
   householdId: string;
   people: PersonForm[];
   pets: PetForm[];
   today: string;
   writable: boolean;
+  /** Hanenin sağlık bilgisi rızası (yoksa null: sağlık alanları kilitli) */
+  healthConsent: HealthConsentInfo | null;
+  /** Rıza yokken sağlık alanı dolu kişi sayısı (rıza öncesinden kalan kayıtlar) */
+  legacyHealthData?: number;
 }) {
   const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set());
   const [personDrafts, setPersonDrafts] = useState<PersonForm[]>([]);
@@ -73,6 +175,12 @@ export function PeopleManager({
         <p className="mb-3 text-sm text-muted-foreground">
           Gerçek ad gerekmez. Yaşlar her gün yeniden hesaplanır; bebeklerde doğum gününü de girin.
         </p>
+        <HealthConsentPanel
+          householdId={householdId}
+          consent={healthConsent}
+          legacyHealthData={legacyHealthData}
+          writable={writable}
+        />
         <ul className="space-y-3">
           {people.map((p, i) => (
             <PersonItem
@@ -83,6 +191,7 @@ export function PeopleManager({
               today={today}
               babies={babies}
               writable={writable}
+              healthEnabled={!!healthConsent}
               canDelete={people.length > 1}
               open={openKeys.has(p.key)}
               onOpenChange={(o) => toggle(p.key, o)}
@@ -98,6 +207,7 @@ export function PeopleManager({
               today={today}
               babies={babies}
               writable={writable}
+              healthEnabled={!!healthConsent}
               canDelete={false}
               open
               onOpenChange={() => setPersonDrafts((d) => d.filter((x) => x.key !== p.key))}
@@ -169,6 +279,7 @@ function PersonItem({
   today,
   babies,
   writable,
+  healthEnabled,
   canDelete,
   open,
   onOpenChange,
@@ -180,6 +291,7 @@ function PersonItem({
   today: string;
   babies: { key: string; nickname: string }[];
   writable: boolean;
+  healthEnabled: boolean;
   canDelete: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -236,6 +348,7 @@ function PersonItem({
             babies={babies.filter((b) => b.key !== draft.key)}
             today={today}
             index={index}
+            healthEnabled={healthEnabled}
             onRemove={writable && !isNew && canDelete ? () => setConfirmOpen(true) : undefined}
           />
         </fieldset>

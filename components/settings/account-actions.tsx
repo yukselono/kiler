@@ -1,12 +1,24 @@
 "use client";
 
-import { DoorOpen, Trash2 } from "lucide-react";
+import { DoorOpen, LogOut, Monitor, Smartphone, Tablet, Trash2, UserX } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { deleteHouseholdAction, leaveHouseholdAction } from "@/app/(app)/ayarlar/hesap/actions";
+import { toast } from "sonner";
+import {
+  deleteAccountAction,
+  deleteHouseholdAction,
+  leaveHouseholdAction,
+  requestAccountDeletionCodeAction,
+  revokeOtherSessionsAction,
+  revokeSessionAction,
+} from "@/app/(app)/ayarlar/hesap/actions";
 import { Field, TextInput } from "@/components/app/form";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "./confirm-dialog";
 import { SectionTitle } from "./settings-header";
+import { SignOutButton } from "./sign-out-button";
 import { useAction } from "./use-action";
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr-TR");
@@ -120,6 +132,274 @@ export function HouseholdDangerZone({
             onChange={(e) => setTyped(e.target.value)}
           />
         </Field>
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Oturumlar                                                           */
+/* ------------------------------------------------------------------ */
+
+export interface SessionRow {
+  id: string;
+  label: string;
+  device: "mobile" | "tablet" | "desktop" | null;
+  /** Sunucuda biçimlenmiş tarih-saat metinleri */
+  createdText: string;
+  lastActiveText: string;
+  current: boolean;
+}
+
+const deviceIcon = { mobile: Smartphone, tablet: Tablet, desktop: Monitor } as const;
+
+/** Etkin oturumlar: bu cihaz işaretli; başka bir oturumu ya da diğer tüm oturumları kapatma. */
+export function SessionList({ sessions }: { sessions: SessionRow[] }) {
+  const revoke = useAction();
+  const revokeOthers = useAction();
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const others = sessions.filter((s) => !s.current).length;
+
+  return (
+    <section aria-labelledby="sessions-title">
+      <SectionTitle id="sessions-title">Oturumlar</SectionTitle>
+      <div className="space-y-3 rounded-2xl border bg-card p-4">
+        <p className="text-sm text-muted-foreground">
+          Hesabınızla giriş yapılmış cihazlar. Oturumlar son kullanımdan sonra en çok 30 gün açık kalır. Tanımadığınız
+          bir cihaz görürseniz kapatın.
+        </p>
+        <ul className="divide-y rounded-xl border" data-testid="session-list">
+          {sessions.map((s) => {
+            const Icon = deviceIcon[s.device ?? "desktop"];
+            return (
+              <li key={s.id} className="space-y-3 p-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1 text-sm">
+                    <p className="flex flex-wrap items-center gap-2 font-medium">
+                      {s.label}
+                      {s.current ? <Badge>Bu cihaz</Badge> : null}
+                    </p>
+                    <p className="text-muted-foreground">Açılış: {s.createdText}</p>
+                    <p className="text-muted-foreground">Son etkinlik: {s.lastActiveText}</p>
+                  </div>
+                </div>
+                {s.current ? (
+                  <SignOutButton label="Bu oturumu kapat" />
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 w-full gap-2"
+                    disabled={revoke.pending || revokeOthers.pending}
+                    aria-busy={revoke.pending && pendingId === s.id}
+                    onClick={() => {
+                      setPendingId(s.id);
+                      revoke.run(() => revokeSessionAction(s.id), { success: "Oturum kapatıldı." });
+                    }}
+                  >
+                    <LogOut aria-hidden /> {revoke.pending && pendingId === s.id ? "Kapatılıyor…" : "Bu oturumu kapat"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {others > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 w-full"
+            disabled={revoke.pending || revokeOthers.pending}
+            onClick={() =>
+              revokeOthers.run(() => revokeOtherSessionsAction(), { success: "Diğer tüm oturumlar kapatıldı." })
+            }
+          >
+            {revokeOthers.pending ? "Kapatılıyor…" : `Diğer tüm oturumları kapat (${others})`}
+          </Button>
+        ) : null}
+        <p className="text-xs text-muted-foreground">
+          Kapatılan bir oturumun o cihazda tamamen sona ermesi birkaç dakika sürebilir.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Hesabı silme                                                        */
+/* ------------------------------------------------------------------ */
+
+/** Hesap silindikten sonra cihazdaki çevrimdışı kopya ve kişisel önbellekler koşulsuz silinir. */
+async function clearDeviceData() {
+  try {
+    const { clearOfflineStore, getOfflineDb } = await import("@/lib/offline/db");
+    await clearOfflineStore(getOfflineDb());
+  } catch {
+    // IndexedDB yoksa silinecek bir şey de yoktur.
+  }
+  try {
+    const { clearPersonalCaches } = await import("@/lib/pwa");
+    await clearPersonalCaches();
+  } catch {
+    // Önbellek erişimi yoksa geç.
+  }
+}
+
+const normEmail = (s: string) => s.trim().toLowerCase();
+
+/**
+ * Hesabı kalıcı olarak silme: 1) sonuçları gösterip e-postaya kod gönderir, 2) kod + e-posta adresiyle onaylar.
+ * Tek sahibi olunan ve başka üyesi olan bir hane varsa düğme kapalıdır ve ne yapılacağı açıklanır.
+ */
+export function AccountDeletion({
+  email,
+  deleteHouseholds,
+  leaveHouseholds,
+  blockingMessage,
+}: {
+  email: string;
+  /** Tek üyesi olunan, tüm verisiyle silinecek haneler */
+  deleteHouseholds: string[];
+  /** Yalnızca üyeliğin silineceği haneler */
+  leaveHouseholds: string[];
+  /** Silmeyi engelleyen durumun açıklaması (tek sahip) */
+  blockingMessage: string | null;
+}) {
+  const router = useRouter();
+  const [step, setStep] = useState<"closed" | "intro" | "code">("closed");
+  const [code, setCode] = useState("");
+  const [typedEmail, setTypedEmail] = useState("");
+  const [finishing, setFinishing] = useState(false);
+  const send = useAction();
+  const remove = useAction();
+  const codeOk = /^\d{6}$/.test(code);
+  const emailOk = normEmail(typedEmail) !== "" && normEmail(typedEmail) === normEmail(email);
+  const busy = send.pending || remove.pending || finishing;
+
+  function sendCode(next: "code" | null) {
+    send.run(() => requestAccountDeletionCodeAction(), {
+      success: (d) => `Kod ${d.email} adresine gönderildi.`,
+      onSuccess: () => {
+        if (next) setStep(next);
+      },
+    });
+  }
+
+  async function finish() {
+    setFinishing(true);
+    await clearDeviceData();
+    toast.success("Hesabınız ve kişisel verileriniz silindi.");
+    router.replace("/giris");
+    router.refresh();
+  }
+
+  return (
+    <section aria-labelledby="delete-account-title">
+      <SectionTitle id="delete-account-title">Hesabı sil</SectionTitle>
+      <div className="space-y-3 rounded-2xl border border-destructive/30 bg-card p-4 text-sm">
+        <p>
+          Hesabınız ve kişisel verileriniz kalıcı olarak silinir: oturumlar, bildirim ayarları, size gönderilen
+          e-postaların kayıtları ve üyelikleriniz. Bu işlem geri alınamaz; önce verinizi indirmek isteyebilirsiniz.
+        </p>
+        {deleteHouseholds.length > 0 ? (
+          <p>
+            <span className="font-medium">Tüm verisiyle silinecek haneler</span> (tek üyesi sizsiniz):{" "}
+            {deleteHouseholds.join(", ")}
+          </p>
+        ) : null}
+        {leaveHouseholds.length > 0 ? (
+          <p>
+            <span className="font-medium">Ayrılacağınız haneler</span> (veriler diğer üyelerde kalır):{" "}
+            {leaveHouseholds.join(", ")}
+          </p>
+        ) : null}
+        {blockingMessage ? (
+          <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">
+            {blockingMessage}{" "}
+            <Link href="/ayarlar/uyeler" className="font-medium underline underline-offset-4">
+              Üyeler
+            </Link>
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          variant="destructive"
+          className="h-12 w-full gap-2"
+          disabled={!!blockingMessage || busy}
+          onClick={() => {
+            setCode("");
+            setTypedEmail("");
+            setStep("intro");
+          }}
+        >
+          <UserX aria-hidden /> Hesabımı sil
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={step === "intro"}
+        onOpenChange={(o) => setStep(o ? "intro" : "closed")}
+        title="Hesabınız kalıcı olarak silinsin mi?"
+        description={
+          <>
+            Onay için <span className="font-semibold text-foreground">{email}</span> adresine 6 haneli bir kod
+            göndereceğiz. Kod 10 dakika geçerlidir.
+          </>
+        }
+        confirmLabel="Kodu gönder"
+        destructive
+        pending={send.pending}
+        onConfirm={() => sendCode("code")}
+      />
+      <ConfirmDialog
+        open={step === "code"}
+        onOpenChange={(o) => setStep(o ? "code" : "closed")}
+        title="Hesabı silmeyi onaylayın"
+        description="E-postanıza gelen kodu ve hesabınızın e-posta adresini yazın. Bu işlem geri alınamaz."
+        confirmLabel="Hesabımı kalıcı olarak sil"
+        destructive
+        pending={remove.pending || finishing}
+        confirmDisabled={!codeOk || !emailOk}
+        onConfirm={() => {
+          if (!codeOk || !emailOk) return;
+          remove.run(() => deleteAccountAction({ code, confirmEmail: typedEmail }), {
+            onSuccess: () => {
+              void finish();
+            },
+          });
+        }}
+      >
+        <div className="space-y-4">
+          <Field label="Doğrulama kodu" htmlFor="delete-account-code" hint="6 haneli kod">
+            <TextInput
+              id="delete-account-code"
+              value={code}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="[0-9]*"
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            />
+          </Field>
+          <Field label="E-posta adresiniz" htmlFor="delete-account-email">
+            <TextInput
+              id="delete-account-email"
+              type="email"
+              value={typedEmail}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder={email}
+              onChange={(e) => setTypedEmail(e.target.value)}
+            />
+          </Field>
+          <Button type="button" variant="ghost" className="h-12 w-full" disabled={busy} onClick={() => sendCode(null)}>
+            {send.pending ? "Gönderiliyor…" : "Kodu yeniden gönder"}
+          </Button>
+        </div>
       </ConfirmDialog>
     </section>
   );

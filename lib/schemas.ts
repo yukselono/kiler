@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { isValidIso } from "@/lib/dates";
+import { DIAPER_SIZES, DIET_NOTE_MAX } from "@/lib/person-fields";
 
 export const isoDate = z.string().refine((s) => isValidIso(s), "Geçerli bir tarih girin (YYYY-AA-GG).");
 export const optionalIsoDate = z
@@ -39,8 +40,15 @@ export const personSchema = z.object({
   infantFeeding: z.enum(["breast", "formula", "mixed"]).nullish(),
   formulaMlPerDay: z.number().int().min(0).max(3000).nullish(),
   usesDiapers: z.boolean().default(false),
-  diaperSize: trimmed(10).nullish(),
+  diaperSize: z.enum(DIAPER_SIZES, { error: "Bez bedenini listeden seçin." }).nullish(),
   dietFlags: z.array(trimmed(30)).max(10).default([]),
+  /** Alerji / beslenme notu (sağlık bilgisi: hanenin açık rızası olmadan kaydedilmez) */
+  dietNote: z
+    .string()
+    .trim()
+    .max(DIET_NOTE_MAX, `Alerji / beslenme notu en fazla ${DIET_NOTE_MAX} karakter olabilir.`)
+    .nullish()
+    .transform((s) => (s ? s : null)),
   hasRegularMeds: z.boolean().default(false),
   medsPlanDiscussed: z.boolean().default(false),
   complementaryFoodApproved: z.boolean().default(false),
@@ -92,6 +100,8 @@ export const onboardingSchema = z.object({
   locations: z.array(locationSchema).max(30).default([]),
   plan: planSchema,
   createBagPlan: z.boolean().default(true),
+  /** Sağlık bilgileri için açık rıza (verilmezse kişilerin sağlık alanları kaydedilmez) */
+  healthConsent: z.boolean().default(false),
 });
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 export type OnboardingData = z.output<typeof onboardingSchema>;

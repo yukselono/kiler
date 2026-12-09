@@ -4,6 +4,7 @@ import {
   Bell,
   CalendarRange,
   ChevronRight,
+  FileText,
   Home,
   type LucideIcon,
   MapPin,
@@ -142,6 +143,7 @@ async function SettingsMenu() {
   const data: MenuItem[] = [
     { href: "/ayarlar/aktar", title: "İçe / dışa aktarma", subtitle: "Excel ile içe aktar, verinizi indirin", icon: ArrowLeftRight },
     { href: "/ayarlar/hesap", title: "Hesap ve gizlilik", subtitle: ctx.user.email, icon: ShieldCheck },
+    { href: "/gizlilik", title: "KVKK aydınlatma metni", subtitle: "Hangi veriler, neden, ne kadar süre", icon: FileText },
   ];
 
   return (

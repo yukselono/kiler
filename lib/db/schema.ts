@@ -120,6 +120,10 @@ export const household = pgTable("household", {
   seasonSummerStart: text("season_summer_start").notNull().default("05-15"),
   params: jsonb("params").$type<ParamsOverride>().notNull().default({}),
   lastEvaluatedOn: date("last_evaluated_on", { mode: "string" }),
+  /** Sağlık bilgileri (hamilelik, emzirme, düzenli ilaç, alerji/beslenme notu) için açık rıza zamanı (KVKK md. 6) */
+  healthConsentAt: ts("health_consent_at"),
+  /** Rızayı veren üye (hesabı silinirse boşalır) */
+  healthConsentBy: text("health_consent_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -187,6 +191,8 @@ export const person = pgTable(
     usesDiapers: boolean("uses_diapers").notNull().default(false),
     diaperSize: text("diaper_size"),
     dietFlags: text("diet_flags").array().notNull().default(sql`'{}'::text[]`),
+    /** Kısa alerji / beslenme notu (sağlık bilgisi: hane açık rızası olmadan saklanmaz) */
+    dietNote: text("diet_note"),
     hasRegularMeds: boolean("has_regular_meds").notNull().default(false),
     medsPlanDiscussed: boolean("meds_plan_discussed").notNull().default(false),
     complementaryFoodApproved: boolean("complementary_food_approved").notNull().default(false),

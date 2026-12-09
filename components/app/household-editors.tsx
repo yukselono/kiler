@@ -4,8 +4,11 @@
  * Hane profili düzenleyicileri: kişi, evcil hayvan, ev özellikleri, plan.
  * Hem karşılama sihirbazında hem Ayarlar'da kullanılır. Durum (state) üst bileşendedir.
  */
-import { Trash2 } from "lucide-react";
+import { ShieldCheck, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ageInMonths, ageInYears } from "@/lib/dates";
 import {
   activityLabel,
@@ -19,9 +22,19 @@ import {
   seasonModeLabel,
   sexLabel,
 } from "@/lib/i18n/tr";
+import {
+  DIAPER_SIZES,
+  DIET_NOTE_MAX,
+  diaperSizeLabel,
+  HEALTH_CONSENT_LABEL,
+  HEALTH_CONSENT_NOTE,
+  HEALTH_CONSENT_PURPOSE,
+  isDiaperSize,
+} from "@/lib/person-fields";
 import type { PersonForm, PetForm, PlanForm } from "@/lib/schemas";
+import { cn } from "@/lib/utils";
 import { BirthDateField } from "./birth-date-field";
-import { ChoiceChips, Field, SwitchRow, TextInput } from "./form";
+import { ChoiceChips, Field, NativeSelect, SwitchRow, TextInput } from "./form";
 
 const opts = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
@@ -56,6 +69,56 @@ export function describeAge(p: Pick<PersonForm, "birthDate">, today: string) {
   return `${years} yaşında`;
 }
 
+const DIAPER_SIZE_OPTIONS = DIAPER_SIZES.map((v) => ({ value: v, label: diaperSizeLabel[v] }));
+
+/**
+ * Sağlık bilgileri için açık rıza kutusu (KVKK md. 6). Sihirbazda yerel durumla, Ayarlar → Kişiler'de sunucu
+ * işlemiyle kullanılır. `children` ek bilgi (rızayı kimin ne zaman verdiği, eski kayıtlar) için.
+ */
+export function HealthConsentBox({
+  checked,
+  onCheckedChange,
+  disabled,
+  children,
+  className,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
+  children?: ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  return (
+    <div className={cn("space-y-3 rounded-2xl border bg-card p-4", className)} data-testid="health-consent">
+      <p className="flex items-center gap-2 font-semibold">
+        <ShieldCheck className="size-5 text-primary" aria-hidden /> Sağlık bilgileri için açık rıza
+      </p>
+      <p id={`${id}-desc`} className="text-sm text-muted-foreground">
+        {HEALTH_CONSENT_PURPOSE}
+      </p>
+      <label htmlFor={id} className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-4 py-3">
+        <Checkbox
+          id={id}
+          className="mt-0.5 size-5"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={`${id}-desc ${id}-note`}
+          onCheckedChange={(v) => onCheckedChange(v === true)}
+        />
+        <span className="text-sm font-medium">{HEALTH_CONSENT_LABEL}</span>
+      </label>
+      <p id={`${id}-note`} className="text-xs text-muted-foreground">
+        {HEALTH_CONSENT_NOTE}{" "}
+        <Link href="/gizlilik" className="underline underline-offset-4" target="_blank" rel="noopener">
+          Aydınlatma metni
+        </Link>
+      </p>
+      {children}
+    </div>
+  );
+}
+
 export function PersonEditor({
   value,
   onChange,
@@ -63,6 +126,7 @@ export function PersonEditor({
   babies,
   today,
   index,
+  healthEnabled,
 }: {
   value: PersonForm;
   onChange: (next: PersonForm) => void;
@@ -70,6 +134,8 @@ export function PersonEditor({
   babies: { key: string; nickname: string }[];
   today: string;
   index: number;
+  /** Hanenin sağlık bilgisi rızası var mı? Yoksa sağlık alanları kilitlidir (ve sunucuda kaydedilmez). */
+  healthEnabled: boolean;
 }) {
   const p = value;
   const set = (patch: Partial<PersonForm>) => onChange({ ...p, ...patch });
@@ -175,28 +241,20 @@ export function PersonEditor({
           onCheckedChange={(v) => set({ usesDiapers: v })}
         />
       ) : null}
-
-      {canBreastfeed ? (
-        <>
-          {babies.length > 0 ? (
-            <Field label="Emziriyor mu?">
-              <ChoiceChips
-                ariaLabel="Emzirme"
-                options={[{ value: "", label: "Hayır" }, ...babies.map((b) => ({ value: b.key, label: b.nickname || "Bebek" }))]}
-                value={p.breastfeedingForKey ?? ""}
-                onChange={(v) => set({ breastfeedingForKey: (v as string) || null })}
-              />
-            </Field>
-          ) : null}
-          <Field label="Hamilelik: tahmini doğum tarihi (isteğe bağlı)" htmlFor={`${id}-due`} hint="Ek kalori için kullanılır.">
-            <TextInput
-              id={`${id}-due`}
-              type="date"
-              value={p.pregnancyDue ?? ""}
-              onChange={(e) => set({ pregnancyDue: e.target.value || null })}
-            />
-          </Field>
-        </>
+      {diaperAge && p.usesDiapers ? (
+        <Field
+          label="Bez bedeni (isteğe bağlı)"
+          htmlFor={`${id}-diaper`}
+          hint="Paketteki numara. 3 ayda bir “bezler hâlâ doğru bedende mi?” hatırlatmasında gösterilir."
+        >
+          <NativeSelect
+            id={`${id}-diaper`}
+            options={DIAPER_SIZE_OPTIONS}
+            placeholder="Seçilmedi"
+            value={p.diaperSize ?? ""}
+            onChange={(e) => set({ diaperSize: isDiaperSize(e.target.value) ? e.target.value : null })}
+          />
+        </Field>
       ) : null}
 
       <SwitchRow
@@ -211,19 +269,70 @@ export function PersonEditor({
           })
         }
       />
-      <SwitchRow
-        label="Düzenli ilaç kullanıyor"
-        description="Yalnızca var/yok tutulur; ilaç adı ve doz istenmez."
-        checked={!!p.hasRegularMeds}
-        onCheckedChange={(v) => set({ hasRegularMeds: v, medsPlanDiscussed: v ? p.medsPlanDiscussed : false })}
-      />
-      {p.hasRegularMeds ? (
+
+      <fieldset
+        disabled={!healthEnabled}
+        aria-describedby={healthEnabled ? undefined : `${id}-health-locked`}
+        className="min-w-0 space-y-4 rounded-xl border border-dashed p-3"
+      >
+        <legend className="px-1 text-sm font-semibold">Sağlık bilgileri (isteğe bağlı)</legend>
+        {!healthEnabled ? (
+          <p id={`${id}-health-locked`} className="text-xs text-muted-foreground">
+            Bu alanları doldurmak için önce sağlık bilgileri için açık rıza kutusunu işaretleyin. Rıza olmadan bu
+            alanlar kaydedilmez.
+          </p>
+        ) : null}
+        {canBreastfeed ? (
+          <>
+            {babies.length > 0 ? (
+              <Field label="Emziriyor mu?">
+                <ChoiceChips
+                  ariaLabel="Emzirme"
+                  options={[{ value: "", label: "Hayır" }, ...babies.map((b) => ({ value: b.key, label: b.nickname || "Bebek" }))]}
+                  value={p.breastfeedingForKey ?? ""}
+                  onChange={(v) => set({ breastfeedingForKey: (v as string) || null })}
+                />
+              </Field>
+            ) : null}
+            <Field label="Hamilelik: tahmini doğum tarihi" htmlFor={`${id}-due`} hint="Ek kalori için kullanılır.">
+              <TextInput
+                id={`${id}-due`}
+                type="date"
+                value={p.pregnancyDue ?? ""}
+                onChange={(e) => set({ pregnancyDue: e.target.value || null })}
+              />
+            </Field>
+          </>
+        ) : null}
         <SwitchRow
-          label="Yedek planı doktorla konuşuldu"
-          checked={!!p.medsPlanDiscussed}
-          onCheckedChange={(v) => set({ medsPlanDiscussed: v })}
+          label="Düzenli ilaç kullanıyor"
+          description="Yalnızca var/yok tutulur; ilaç adı ve doz istenmez."
+          checked={!!p.hasRegularMeds}
+          disabled={!healthEnabled}
+          onCheckedChange={(v) => set({ hasRegularMeds: v, medsPlanDiscussed: v ? p.medsPlanDiscussed : false })}
         />
-      ) : null}
+        {p.hasRegularMeds ? (
+          <SwitchRow
+            label="Yedek planı doktorla konuşuldu"
+            checked={!!p.medsPlanDiscussed}
+            disabled={!healthEnabled}
+            onCheckedChange={(v) => set({ medsPlanDiscussed: v })}
+          />
+        ) : null}
+        <Field
+          label="Alerji / beslenme notu"
+          htmlFor={`${id}-diet-note`}
+          hint={`Kısa tutun (en fazla ${DIET_NOTE_MAX} karakter), ör. “fıstık alerjisi”, “glütensiz”. İlaç adı ya da doz yazmayın.`}
+        >
+          <TextInput
+            id={`${id}-diet-note`}
+            value={p.dietNote ?? ""}
+            maxLength={DIET_NOTE_MAX}
+            autoComplete="off"
+            onChange={(e) => set({ dietNote: e.target.value || null })}
+          />
+        </Field>
+      </fieldset>
     </div>
   );
 }
@@ -238,7 +347,9 @@ export function newPerson(key: string, today: string, overrides: Partial<PersonF
     sex: "unspecified",
     activity: "sedentary",
     usesDiapers: false,
+    diaperSize: null,
     dietFlags: [],
+    dietNote: null,
     hasRegularMeds: false,
     medsPlanDiscussed: false,
     complementaryFoodApproved: false,

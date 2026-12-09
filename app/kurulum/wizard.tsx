@@ -6,6 +6,7 @@ import { ChoiceChips, Field, FormError, SwitchRow, TextInput } from "@/component
 import { LogoMark } from "@/components/app/logo";
 import {
   DEFAULT_HOME,
+  HealthConsentBox,
   type HomeForm,
   HomeEditor,
   newPerson,
@@ -16,6 +17,7 @@ import {
 } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { withoutHealthForm } from "@/lib/person-fields";
 import type { LocationForm, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
 import { completeOnboarding } from "./actions";
 
@@ -44,6 +46,8 @@ export function OnboardingWizard({
   const [customName, setCustomName] = useState("");
   const [plan, setPlan] = useState<PlanForm>({ days: 14, outages: ["power", "water"], seasonMode: "auto", campStove: true });
   const [createBagPlan, setCreateBagPlan] = useState(true);
+  // Sağlık bilgileri (hamilelik, emzirme, düzenli ilaç, alerji/beslenme notu) yalnızca açık rızayla girilir.
+  const [healthConsent, setHealthConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -93,12 +97,13 @@ export function OnboardingWizard({
       const res = await completeOnboarding({
         name,
         city: city || null,
-        people,
+        people: healthConsent ? people : people.map(withoutHealthForm),
         pets,
         home,
         locations,
         plan,
         createBagPlan,
+        healthConsent,
       });
       if (res && !res.ok) setError(res.error);
     });
@@ -138,11 +143,20 @@ export function OnboardingWizard({
           <p className="text-sm text-muted-foreground">
             Hanede yaşayan herkesi ekleyin. Kullanıcı hesabı gerekmez. Sağlıkla ilgili alanlar isteğe bağlıdır.
           </p>
+          <HealthConsentBox
+            checked={healthConsent}
+            onCheckedChange={(v) => {
+              setHealthConsent(v);
+              // Rıza kaldırılınca girilmiş sağlık bilgileri de silinir (henüz kaydedilmedi).
+              if (!v) setPeople((arr) => arr.map(withoutHealthForm));
+            }}
+          />
           {people.map((p, i) => (
             <PersonEditor
               key={p.key}
               index={i}
               value={p}
+              healthEnabled={healthConsent}
               today={today}
               babies={babies.filter((b) => b.key !== p.key)}
               onChange={(next) => setPeople((arr) => arr.map((x) => (x.key === p.key ? next : x)))}

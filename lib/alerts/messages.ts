@@ -128,6 +128,12 @@ export const MILESTONE_TEXT = {
   kcal_band: "Kalori bandı değişti; gıda hedefleri yeniden hesaplandı.",
 } as const;
 
+/** Bez beden kontrolü: kayıtlı beden varsa mesajda gösterilir (SPEC §5.10). */
+export function diaperSizeCheckText(sizeLabel: string | null | undefined): string {
+  if (!sizeLabel) return MILESTONE_TEXT.size_check_diapers;
+  return `Stoktaki bezler hâlâ doğru bedende mi? Kayıtlı beden: ${sizeLabel}. Beden değiştiyse Ayarlar → Kişiler'den güncelleyin. Uyku tulumunun bedenini de kontrol edin.`;
+}
+
 export function diaperCountText(from: number, to: number): string {
   return `Günlük bez varsayımı: ${from} → ${to} adet.`;
 }

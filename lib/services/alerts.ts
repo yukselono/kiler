@@ -140,6 +140,7 @@ export async function buildAlertState(
       birthDate: p.birthDate,
       usesDiapers: p.usesDiapers,
       infantFeeding: p.infantFeeding,
+      diaperSize: p.diaperSize,
     })),
     locations: locs.map((l) => ({
       id: l.id,

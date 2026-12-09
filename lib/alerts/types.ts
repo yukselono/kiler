@@ -103,6 +103,8 @@ export interface AlertPerson {
   birthDate: string;
   usesDiapers: boolean;
   infantFeeding: InfantFeeding | null;
+  /** Kayıtlı bez bedeni (SPEC §5.1); 3 ayda bir beden kontrolü mesajında gösterilir */
+  diaperSize?: string | null;
 }
 
 /** Bir planın bir kalem için hedefi ve geçerli stoğu (motorun StockLine'ından düzleştirilmiş). */

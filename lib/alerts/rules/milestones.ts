@@ -8,7 +8,8 @@
  */
 import { addDays, addMonths, ageInMonths, formatDateTr } from "@/lib/dates";
 import { DEFAULT_PARAMS, type DiaperBand } from "@/lib/engine/params";
-import { MILESTONE_TEXT, diaperCountText, milestoneTitle } from "@/lib/alerts/messages";
+import { MILESTONE_TEXT, diaperCountText, diaperSizeCheckText, milestoneTitle } from "@/lib/alerts/messages";
+import { formatDiaperSize } from "@/lib/person-fields";
 import type { AlertCandidate, AlertPerson, MilestoneItemKey, MilestonePayload } from "@/lib/alerts/types";
 import { cmp, validDate, type RuleContext } from "./common";
 
@@ -46,7 +47,9 @@ function monthItems(n: number, person: AlertPerson, bands: readonly DiaperBand[]
   if ((SIZE_CHECK_MONTHS as readonly number[]).includes(n)) {
     items.push({
       key: "size_check",
-      message: person.usesDiapers ? MILESTONE_TEXT.size_check_diapers : MILESTONE_TEXT.size_check_sleepsack,
+      message: person.usesDiapers
+        ? diaperSizeCheckText(formatDiaperSize(person.diaperSize))
+        : MILESTONE_TEXT.size_check_sleepsack,
     });
   }
   return items;

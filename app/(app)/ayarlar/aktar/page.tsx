@@ -69,6 +69,13 @@ async function ImportExport() {
             <FileText className="size-5" aria-hidden /> CSV (yalnızca Liste)
           </a>
         </div>
+        <p className="text-sm text-muted-foreground">
+          Hesabınız, hane ayarları ve kişiler dahil tüm kişisel verileriniz için:{" "}
+          <a href="/api/export/personal" download className="font-medium text-foreground underline underline-offset-4">
+            Kişisel verilerim (JSON)
+          </a>
+          .
+        </p>
       </section>
 
       {writable ? (
