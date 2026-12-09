@@ -1,17 +1,24 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { env } from "@/lib/env";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
 
+const description = "Ev acil durum stoğu, son tüketim tarihleri ve hazırlık takibi";
+
+// Paylaşım kartları ve mutlak adresler derleme anındaki APP_URL'den üretilir (görseller: opengraph-image.tsx).
 export const metadata: Metadata = {
+  metadataBase: new URL(env.appUrl),
   title: { default: "Kiler", template: "%s · Kiler" },
-  description: "Ev acil durum stoğu, son tüketim tarihleri ve hazırlık takibi",
+  description,
   applicationName: "Kiler",
   appleWebApp: { capable: true, title: "Kiler", statusBarStyle: "default" },
   formatDetection: { telephone: false },
+  openGraph: { type: "website", locale: "tr_TR", siteName: "Kiler", title: "Kiler", description },
+  twitter: { card: "summary_large_image", title: "Kiler", description },
 };
 
 export const viewport: Viewport = {
