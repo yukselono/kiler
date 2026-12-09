@@ -19,7 +19,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "cron:daily": "tsx scripts/cron-daily.ts",
-    "params:dump": "tsx scripts/dump-params.ts"
+    "params:dump": "tsx scripts/dump-params.ts",
+    "brand": "tsx scripts/brand.ts"
   },
   "dependencies": {
     "@serwist/turbopack": "^9.6.0",

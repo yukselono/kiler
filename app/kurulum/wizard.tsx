@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowRight, Check, Plus, Sparkles } from "lucide-react";
 import { useState, useTransition } from "react";
 import { ChoiceChips, Field, FormError, SwitchRow, TextInput } from "@/components/app/form";
+import { LogoMark } from "@/components/app/logo";
 import {
   DEFAULT_HOME,
   type HomeForm,
@@ -107,7 +108,7 @@ export function OnboardingWizard({
     <div className="space-y-6" data-testid="onboarding">
       <header className="space-y-3">
         <div className="flex items-center gap-3">
-          <div className="flex size-11 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-primary-foreground">K</div>
+          <LogoMark animated className="h-14 w-auto" />
           <div>
             <h1 className="text-xl font-semibold">{firstHousehold ? "Kiler'e hoş geldiniz" : "Yeni hane"}</h1>
             <p className="text-sm text-muted-foreground">

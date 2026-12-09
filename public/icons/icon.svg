@@ -1,7 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1d1915"/><g transform="translate(256 256) scale(1) translate(-256 -264)">
-  <g fill="#e9a94b">
-    <rect x="180" y="112" width="152" height="44" rx="14"/>
-    <path d="M168 176h176a32 32 0 0 1 32 32v160a48 48 0 0 1-48 48H184a48 48 0 0 1-48-48V208a32 32 0 0 1 32-32z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg-l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E3D6FF"/><stop offset="1" stop-color="#FFD6C7"/></linearGradient>
+    <radialGradient id="bg-m" cx=".12" cy=".92" r=".62"><stop offset="0" stop-color="#C6F1DF"/><stop offset="1" stop-color="#C6F1DF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bg-b" cx=".95" cy=".05" r=".5"><stop offset="0" stop-color="#FFF0B8"/><stop offset="1" stop-color="#FFF0B8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg-l)"/>
+  <rect width="512" height="512" rx="116" fill="url(#bg-m)"/>
+  <rect width="512" height="512" rx="116" fill="url(#bg-b)"/>
+  <g transform="translate(256 256) scale(1) translate(-256 -270)">
+  <clipPath id="k-c"><rect x="136" y="168" width="240" height="268" rx="76"/></clipPath>
+  <rect x="136" y="168" width="240" height="268" rx="76" fill="#FFFFFF"/>
+  <g clip-path="url(#k-c)"><path fill="#C7B5FF" d="M90 252 C150 220 212 286 268 252 S378 222 430 250 V470 H90 Z"/><path fill="#FFBDA3" d="M90 316 C152 290 214 346 272 316 S382 294 430 318 V470 H90 Z"/><path fill="#9FE6CB" d="M90 380 C160 360 220 404 280 378 S390 362 430 382 V470 H90 Z"/><path d="M176 232 V300" stroke="#fff" stroke-width="16" stroke-linecap="round" opacity=".85"/></g>
+  <rect x="136" y="168" width="240" height="268" rx="76" fill="none" stroke="#2B2350" stroke-width="22"/>
+  <rect x="172" y="102" width="168" height="52" rx="18" fill="#2B2350"/><rect x="194" y="118" width="46" height="10" rx="5" fill="#C7B5FF" opacity=".9"/>
+  <path transform="translate(386 132)" fill="#FFDD7A" stroke="#2B2350" stroke-width="9" stroke-linejoin="round" d="M0 -40 C5 -12 12 -5 40 0 C12 5 5 12 0 40 C-5 12 -12 5 -40 0 C-12 -5 -5 -12 0 -40 Z"/>
   </g>
-  <rect x="192" y="256" width="128" height="80" rx="14" fill="#1d1915"/>
-  <path d="M222 296l22 22 46-46" fill="none" stroke="#e9a94b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+</svg>

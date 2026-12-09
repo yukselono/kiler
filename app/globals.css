@@ -53,80 +53,103 @@
 }
 
 :root {
-  --background: oklch(0.985 0.004 75);
-  --foreground: oklch(0.2 0.015 55);
+  /* Pastel tema: lavanta ana renk; şeftali, nane, tereyağı vurgular. Metin renkleri AA kontrastını korur. */
+  --background: oklch(0.985 0.01 300);
+  --foreground: oklch(0.25 0.055 290);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.015 55);
+  --card-foreground: oklch(0.25 0.055 290);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.015 55);
-  --primary: oklch(0.5 0.13 50);
-  --primary-foreground: oklch(0.99 0.005 75);
-  --secondary: oklch(0.955 0.012 75);
-  --secondary-foreground: oklch(0.27 0.02 55);
-  --muted: oklch(0.955 0.01 75);
-  --muted-foreground: oklch(0.5 0.02 55);
-  --accent: oklch(0.94 0.03 75);
-  --accent-foreground: oklch(0.27 0.03 55);
-  --destructive: oklch(0.56 0.21 27);
-  --success: oklch(0.55 0.13 150);
+  --popover-foreground: oklch(0.25 0.055 290);
+  --primary: oklch(0.54 0.18 293);
+  --primary-foreground: oklch(0.99 0.005 300);
+  --secondary: oklch(0.95 0.03 295);
+  --secondary-foreground: oklch(0.3 0.08 292);
+  --muted: oklch(0.955 0.018 295);
+  --muted-foreground: oklch(0.5 0.04 290);
+  --accent: oklch(0.945 0.04 50);
+  --accent-foreground: oklch(0.35 0.08 40);
+  --destructive: oklch(0.6 0.2 18);
+  --success: oklch(0.56 0.12 165);
   --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.77 0.15 75);
-  --warning-foreground: oklch(0.25 0.05 60);
-  --border: oklch(0.91 0.01 75);
-  --input: oklch(0.89 0.012 75);
-  --ring: oklch(0.62 0.12 55);
-  --chart-1: oklch(0.6 0.13 50);
-  --chart-2: oklch(0.6 0.1 150);
-  --chart-3: oklch(0.55 0.12 250);
-  --chart-4: oklch(0.75 0.14 80);
-  --chart-5: oklch(0.55 0.18 25);
-  --radius: 0.75rem;
-  --sidebar: oklch(0.98 0.005 75);
-  --sidebar-foreground: oklch(0.2 0.015 55);
-  --sidebar-primary: oklch(0.5 0.13 50);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.95 0.015 75);
-  --sidebar-accent-foreground: oklch(0.27 0.02 55);
-  --sidebar-border: oklch(0.91 0.01 75);
-  --sidebar-ring: oklch(0.62 0.12 55);
+  --warning: oklch(0.76 0.15 72);
+  --warning-foreground: oklch(0.3 0.07 60);
+  --border: oklch(0.91 0.025 295);
+  --input: oklch(0.88 0.03 295);
+  --ring: oklch(0.65 0.16 293);
+  --chart-1: oklch(0.68 0.15 293);
+  --chart-2: oklch(0.74 0.13 165);
+  --chart-3: oklch(0.75 0.13 45);
+  --chart-4: oklch(0.72 0.12 235);
+  --chart-5: oklch(0.83 0.14 90);
+  --radius: 0.875rem;
+  --sidebar: oklch(0.98 0.012 300);
+  --sidebar-foreground: oklch(0.25 0.055 290);
+  --sidebar-primary: oklch(0.54 0.18 293);
+  --sidebar-primary-foreground: oklch(0.99 0.005 300);
+  --sidebar-accent: oklch(0.95 0.03 295);
+  --sidebar-accent-foreground: oklch(0.3 0.08 292);
+  --sidebar-border: oklch(0.91 0.025 295);
+  --sidebar-ring: oklch(0.65 0.16 293);
+  /* Arka plan lekeleri ve öne çıkan kart degradesi */
+  --blob-1: oklch(0.88 0.08 295 / 0.55);
+  --blob-2: oklch(0.91 0.07 45 / 0.5);
+  --blob-3: oklch(0.92 0.07 165 / 0.45);
+  --blob-4: oklch(0.95 0.08 95 / 0.45);
+  --hero-1: oklch(0.93 0.05 295);
+  --hero-2: oklch(0.945 0.045 45);
+  --hero-3: oklch(0.945 0.05 165);
+  /* Logo (components/app/logo.tsx) */
+  --logo-ink: #2b2350;
+  --logo-glass: #ffffff;
+  --logo-stripe: #c7b5ff;
 }
 
 .dark {
-  --background: oklch(0.17 0.01 55);
-  --foreground: oklch(0.96 0.008 75);
-  --card: oklch(0.22 0.012 55);
-  --card-foreground: oklch(0.96 0.008 75);
-  --popover: oklch(0.22 0.012 55);
-  --popover-foreground: oklch(0.96 0.008 75);
-  --primary: oklch(0.78 0.13 70);
-  --primary-foreground: oklch(0.2 0.03 55);
-  --secondary: oklch(0.28 0.012 55);
-  --secondary-foreground: oklch(0.96 0.008 75);
-  --muted: oklch(0.27 0.01 55);
-  --muted-foreground: oklch(0.72 0.015 70);
-  --accent: oklch(0.3 0.02 60);
-  --accent-foreground: oklch(0.96 0.008 75);
-  --destructive: oklch(0.68 0.19 24);
-  --success: oklch(0.7 0.14 150);
-  --success-foreground: oklch(0.18 0.03 150);
-  --warning: oklch(0.8 0.14 80);
-  --warning-foreground: oklch(0.22 0.04 60);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.7 0.12 65);
-  --chart-1: oklch(0.78 0.13 70);
-  --chart-2: oklch(0.7 0.12 150);
-  --chart-3: oklch(0.68 0.12 250);
-  --chart-4: oklch(0.82 0.13 90);
-  --chart-5: oklch(0.68 0.18 25);
-  --sidebar: oklch(0.2 0.01 55);
-  --sidebar-foreground: oklch(0.96 0.008 75);
-  --sidebar-primary: oklch(0.78 0.13 70);
-  --sidebar-primary-foreground: oklch(0.2 0.03 55);
-  --sidebar-accent: oklch(0.28 0.015 55);
-  --sidebar-accent-foreground: oklch(0.96 0.008 75);
-  --sidebar-border: oklch(1 0 0 / 11%);
-  --sidebar-ring: oklch(0.7 0.12 65);
+  --background: oklch(0.2 0.035 290);
+  --foreground: oklch(0.96 0.012 300);
+  --card: oklch(0.245 0.04 290);
+  --card-foreground: oklch(0.96 0.012 300);
+  --popover: oklch(0.245 0.04 290);
+  --popover-foreground: oklch(0.96 0.012 300);
+  --primary: oklch(0.8 0.11 295);
+  --primary-foreground: oklch(0.22 0.06 290);
+  --secondary: oklch(0.3 0.045 290);
+  --secondary-foreground: oklch(0.96 0.012 300);
+  --muted: oklch(0.29 0.04 290);
+  --muted-foreground: oklch(0.75 0.035 295);
+  --accent: oklch(0.33 0.05 310);
+  --accent-foreground: oklch(0.96 0.012 300);
+  --destructive: oklch(0.72 0.16 18);
+  --success: oklch(0.8 0.12 165);
+  --success-foreground: oklch(0.22 0.05 165);
+  --warning: oklch(0.86 0.12 88);
+  --warning-foreground: oklch(0.25 0.05 70);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.75 0.12 295);
+  --chart-1: oklch(0.8 0.11 295);
+  --chart-2: oklch(0.82 0.11 165);
+  --chart-3: oklch(0.83 0.1 45);
+  --chart-4: oklch(0.8 0.1 235);
+  --chart-5: oklch(0.88 0.12 90);
+  --sidebar: oklch(0.22 0.035 290);
+  --sidebar-foreground: oklch(0.96 0.012 300);
+  --sidebar-primary: oklch(0.8 0.11 295);
+  --sidebar-primary-foreground: oklch(0.22 0.06 290);
+  --sidebar-accent: oklch(0.3 0.045 290);
+  --sidebar-accent-foreground: oklch(0.96 0.012 300);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.75 0.12 295);
+  --blob-1: oklch(0.42 0.13 295 / 0.4);
+  --blob-2: oklch(0.42 0.09 30 / 0.28);
+  --blob-3: oklch(0.42 0.08 170 / 0.25);
+  --blob-4: oklch(0.45 0.07 90 / 0.15);
+  --hero-1: oklch(0.32 0.08 295);
+  --hero-2: oklch(0.3 0.065 340);
+  --hero-3: oklch(0.3 0.05 195);
+  --logo-ink: #fff9f3;
+  --logo-glass: #3b3268;
+  --logo-stripe: #8e7bd6;
 }
 
 @layer base {
@@ -141,6 +164,75 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Arka planda yavaşça kayan pastel lekeler (sabit katman; kaydırmayı etkilemez). */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -15%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(38% 32% at 12% 8%, var(--blob-1), transparent 70%),
+      radial-gradient(34% 28% at 92% 18%, var(--blob-2), transparent 70%),
+      radial-gradient(40% 32% at 84% 88%, var(--blob-3), transparent 70%),
+      radial-gradient(34% 30% at 8% 78%, var(--blob-4), transparent 70%);
+    animation: kiler-drift 36s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes kiler-drift {
+  to {
+    transform: translate3d(4%, -3%, 0) rotate(8deg) scale(1.05);
+  }
+}
+@keyframes kiler-wave {
+  from {
+    transform: translateX(-26px);
+  }
+  to {
+    transform: translateX(26px);
+  }
+}
+@keyframes kiler-twinkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(0.72) rotate(25deg);
+  }
+}
+@keyframes kiler-draw {
+  from {
+    stroke-dasharray: 0 999;
+  }
+}
+
+/* Logo canlandırması (LogoMark animated) */
+.kiler-logo-animated .kiler-logo-wave {
+  animation: kiler-wave 3.6s ease-in-out infinite alternate;
+}
+.kiler-logo-animated .kiler-logo-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kiler-twinkle 2.8s ease-in-out infinite;
+}
+/* Skor halkası ilk açılışta dolar */
+.kiler-score-arc {
+  animation: kiler-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Panodaki öne çıkan kart */
+.kiler-hero {
+  background-image: linear-gradient(135deg, var(--hero-1), var(--hero-2) 55%, var(--hero-3));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  .kiler-logo-animated .kiler-logo-wave,
+  .kiler-logo-animated .kiler-logo-sparkle,
+  .kiler-score-arc {
+    animation: none;
   }
 }
 /* Mobil: alt sekme çubuğu ve güvenli alanlar */
@@ -158,7 +250,8 @@
 }
 
 @media print {
-  .no-print {
+  .no-print,
+  body::before {
     display: none !important;
   }
 }

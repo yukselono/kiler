@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DateBadge } from "@/components/app/date-badge";
+import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
 import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
@@ -85,21 +86,24 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-5">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{d.model.household.name}</h1>
-        <p className="text-sm text-muted-foreground">
-          {formatDateTr(today)} · {d.model.people.length} kişi · {d.lotCount} lot
-        </p>
+      <header className="flex items-center gap-3">
+        <LogoMark className="h-12 w-auto" />
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{d.model.household.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {formatDateTr(today)} · {d.model.people.length} kişi · {d.lotCount} lot
+          </p>
+        </div>
       </header>
 
       {ps ? (
-        <section className="space-y-3 rounded-2xl border bg-card p-4" aria-label="Hazırlık skoru">
+        <section className="kiler-hero space-y-3 rounded-2xl border p-4 shadow-sm" aria-label="Hazırlık skoru">
           <div className="flex items-center justify-around">
             <ScoreRing value={ps.score.score} label="Hazırlık" />
             <ScoreRing value={ps.score.criticalScore} label="Yalnızca Kritik" />
           </div>
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-muted-foreground">{ps.plan.name}</span>
+            <span className="text-foreground/75">{ps.plan.name}</span>
             <Sparkline values={d.history.map((h) => h.score)} />
             <Link href={`/plan?plan=${ps.plan.id}`} className="inline-flex min-h-11 items-center gap-1 font-medium text-primary">
               Plan <ArrowRight className="size-4" />

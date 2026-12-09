@@ -1,5 +1,10 @@
 # Kiler
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/kiler-logo-dark.svg">
+  <img src="public/brand/kiler-logo.svg" alt="Kiler" width="240">
+</picture>
+
 Hane profiline göre acil durum stoğu öneren, evdeki stoğu son tüketim tarihleriyle birlikte takip eden ve eksikler,
 yaklaşan tarihler, mevsim geçişleri için e-posta gönderen, mobil öncelikli bir web uygulaması (PWA).
 Ayrıntılı ürün tanımı: [SPEC.md](SPEC.md).
@@ -44,6 +49,7 @@ Telefonda denemek için bilgisayarla aynı ağdayken `http://<bilgisayarın-yere
 | `pnpm lint` / `pnpm typecheck` | ESLint / TypeScript |
 | `pnpm cron:daily` | Günlük işi sunucusuz çalıştırır (hedefler → uyarılar → e-postalar) |
 | `pnpm params:dump` | Motor katsayılarını yazdırır |
+| `pnpm brand` | Logo, PWA simgeleri ve favicon'u `lib/brand.ts`'ten yeniden üretir |
 
 ## Yapı
 

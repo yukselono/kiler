@@ -34,11 +34,18 @@ function NavBar({ pathname }: { pathname: string | null }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors",
+                  "group flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="size-6" aria-hidden />
+                <span
+                  className={cn(
+                    "flex h-8 w-14 items-center justify-center rounded-full transition-all duration-300",
+                    active ? "bg-primary/15 scale-105" : "group-hover:bg-muted",
+                  )}
+                >
+                  <Icon className="size-6" aria-hidden />
+                </span>
                 {label}
               </Link>
             </li>

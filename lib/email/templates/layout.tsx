@@ -3,13 +3,13 @@ import { Body, Container, Head, Hr, Html, Link, Preview, Section, Text } from "r
 import { DISCLAIMER } from "@/lib/i18n/tr";
 
 export const colors = {
-  bg: "#f5f5f4",
+  bg: "#f4effd",
   card: "#ffffff",
-  text: "#1c1917",
-  muted: "#57534e",
-  accent: "#b45309",
-  border: "#e7e5e4",
-  danger: "#b91c1c",
+  text: "#221c3a",
+  muted: "#5c5874",
+  accent: "#6b4fc4",
+  border: "#e5def5",
+  danger: "#c0263f",
 };
 
 export function EmailLayout({

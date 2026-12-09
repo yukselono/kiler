@@ -15,7 +15,7 @@ export function ScoreRing({ value, label, size = 112 }: { value: number; label: 
     <figure className="flex flex-col items-center gap-2" aria-label={`${label}: yüzde ${pct}`}>
       <div className="relative" style={{ width: size, height: size }}>
         <svg viewBox="0 0 100 100" className={cn("absolute inset-0 -rotate-90", tone(value))} aria-hidden>
-          <circle cx="50" cy="50" r={r} fill="none" strokeWidth="10" className="stroke-muted" />
+          <circle cx="50" cy="50" r={r} fill="none" strokeWidth="10" className="stroke-foreground/10" />
           {pct > 0 ? (
             <circle
               cx="50"
@@ -25,6 +25,7 @@ export function ScoreRing({ value, label, size = 112 }: { value: number; label: 
               strokeWidth="10"
               strokeLinecap="round"
               stroke="currentColor"
+              className="kiler-score-arc"
               strokeDasharray={`${(c * pct) / 100} ${c}`}
             />
           ) : null}
