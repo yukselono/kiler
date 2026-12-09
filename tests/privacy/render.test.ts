@@ -143,7 +143,23 @@ describe("/gizlilik", () => {
     const html = text(render(PrivacyPage, {}));
     expect(html).toContain("[VERİ SORUMLUSU ADI]");
     expect(html).toContain("[İLETİŞİM E-POSTASI]");
-    for (const s of ["Vercel", "Neon", "Frankfurt", "Resend", "İrlanda", "Open Food Facts", "yalnızca okutulan barkod numarası"]) {
+    for (const s of [
+      "Vercel",
+      "Neon",
+      "Frankfurt",
+      "Resend",
+      "İrlanda",
+      "Open Food Facts",
+      "yalnızca okutulan barkod numarası",
+      // Hava tahmini ve anlık bildirim hizmetleri
+      "Open-Meteo",
+      "yaklaşık 10 km",
+      "Firebase Cloud Messaging",
+      "Apple Push Notification service",
+      "Mozilla",
+      "Windows Push Notification Services",
+      "uçtan uca şifrelenir",
+    ]) {
       expect(html).toContain(s);
     }
     expect(html).toContain("E-posta gönderim kayıtları: 180 gün");

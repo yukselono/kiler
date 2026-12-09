@@ -90,9 +90,10 @@ export default function PrivacyPage() {
               Giriş kodları bu kayda yazılmaz.
             </li>
             <li>
-              <strong>Hane bilgileri:</strong> hane adı, il/ilçe, ev özellikleri (kat, ısınma, pişirme, balkon, araç),
-              mevsim tarihleri, saklama konumları, pilli cihazlar, stok ve son kullanma tarihleri, planlar, alışveriş
-              listesi ve siparişler (site, sipariş numarası, tutar).
+              <strong>Hane bilgileri:</strong> hane adı, il (hava tahmini için il merkezinin yaklaşık konumu), ev
+              özellikleri (kat, ısınma, pişirme, balkon, araç), mevsim tarihleri, saklama konumları, pilli cihazlar,
+              stok ve son kullanma tarihleri, planlar, alışveriş listesi, siparişler (site, sipariş numarası, tutar),
+              girdiyseniz aylık hazırlık bütçesi ve kalemler için tahmini fiyatlar.
             </li>
             <li>
               <strong>Hanedeki kişiler:</strong> takma ad (gerçek ad istenmez), doğum tarihi (yetişkinlerde ay ve yıl
@@ -109,7 +110,14 @@ export default function PrivacyPage() {
               <strong>Paylaşım:</strong> hane üyelikleri ve rolleri, davet ettiğiniz kişinin e-posta adresi.
             </li>
             <li>
-              <strong>Tercihler:</strong> e-posta bildirim ayarlarınız (anlık uyarılar, haftalık özet, sessiz saatler).
+              <strong>Tercihler:</strong> bildirim ayarlarınız (anlık e-posta uyarıları, haftalık özet, sessiz saatler,
+              anlık bildirim).
+            </li>
+            <li>
+              <strong>Anlık bildirim (isteğe bağlı):</strong> bir cihazda anlık bildirimi açarsanız tarayıcınızın
+              oluşturduğu bildirim aboneliği (bildirim hizmetindeki cihaz adresi ve şifreleme anahtarları), kısa cihaz
+              etiketi (ör. &quot;Chrome · Android&quot;; tam tarayıcı bilgisi saklanmaz), aboneliğin oluşturulma ve son
+              başarılı gönderim zamanı.
             </li>
           </ul>
           <p>
@@ -165,6 +173,19 @@ export default function PrivacyPage() {
               <strong>Open Food Facts</strong> (barkoddan ürün bilgisi): yalnızca okutulan barkod numarası gönderilir;
               hesabınıza ya da hanenize ait bir bilgi gönderilmez.
             </li>
+            <li>
+              <strong>Open-Meteo</strong> (hava tahmini; don, aşırı sıcak ve fırtına uyarıları): sunucumuz günde bir
+              kez, seçtiğiniz ilin merkezinin yaklaşık (yaklaşık 10 km&apos;ye yuvarlanmış) koordinatını gönderir. Hesap,
+              hane ya da kişi bilgisi gönderilmez; tarayıcınız bu hizmete bağlanmaz.
+            </li>
+            <li>
+              <strong>Tarayıcınızın anlık bildirim hizmeti</strong> (yalnızca bir cihazda anlık bildirimi açtıysanız):
+              tarayıcınıza göre Google (Firebase Cloud Messaging; Chrome ve Android), Apple (Apple Push Notification
+              service; Safari, iPhone ve iPad), Mozilla (Firefox) ya da Microsoft (Windows Push Notification Services;
+              Edge). Bildirimin içeriği (uyarı başlığı ve kısa açıklaması) cihazınıza özel anahtarla uçtan uca
+              şifrelenir; hizmet içeriği okuyamaz, yalnızca şifreli yükü, cihaz adresini ve gönderim zamanını alır.
+              Hangi hizmetin kullanılacağını tarayıcınız belirler.
+            </li>
           </ul>
           <p>
             Bu sağlayıcıların sunucuları Türkiye dışında bulunduğundan verileriniz yurt dışına aktarılır. Aktarım,
@@ -185,6 +206,14 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>E-posta gönderim kayıtları:</strong> 180 gün.
+            </li>
+            <li>
+              <strong>Anlık bildirim abonelikleri:</strong> bildirimi kapatana kadar; bildirim hizmeti aboneliğin
+              geçersiz olduğunu bildirirse hemen, cihaza 30 gün boyunca hiç ulaşılamazsa düzenli temizlikte silinir.
+            </li>
+            <li>
+              <strong>Hava tahmini önbelleği:</strong> 14 gün (yalnızca yaklaşık koordinat ve tahmin; kişisel veri
+              içermez).
             </li>
             <li>
               <strong>Giriş ve onay kodları:</strong> 10 dakika geçerlidir; kullanılınca ya da süresi dolunca silinir.
@@ -285,7 +314,9 @@ export default function PrivacyPage() {
             Çerezler yalnızca Kiler&apos;in kendi alan adına aittir ve tarayıcıdaki betiklerden okunamaz (HttpOnly).
             Ayrıca cihazınızda şunlar tutulur: tema tercihi (yerel depolama), çevrimdışı çalışma için stok verisinin
             kopyası ve gönderilmeyi bekleyen değişiklikler (IndexedDB), uygulama dosyaları ve çevrimdışı açılan
-            sayfalar (önbellek). Çıkış yaptığınızda ya da hesabınızı sildiğinizde bu kopyalar silinir.
+            sayfalar (önbellek). Çıkış yaptığınızda ya da hesabınızı sildiğinizde bu kopyalar silinir. Anlık bildirimi
+            açtıysanız bildirim izni ve aboneliği tarayıcınızda tutulur; Ayarlar → Bildirimler&apos;den kapatabilir ya
+            da tarayıcının site ayarlarından izni geri alabilirsiniz.
           </p>
         </Section>
 
