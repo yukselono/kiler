@@ -85,6 +85,7 @@ export function DigestEmail({
   planName,
   sections,
   consumeFirst,
+  autonomy = [],
   appUrl,
   settingsUrl,
   unsubscribeUrl,
@@ -96,6 +97,8 @@ export function DigestEmail({
   planName: string | null;
   sections: DigestSection[];
   consumeFirst: string[];
+  /** "Kaç gün dayanırız?" satırları (plan başına) */
+  autonomy?: string[];
   appUrl: string;
   settingsUrl: string;
   unsubscribeUrl: string;
@@ -118,6 +121,16 @@ export function DigestEmail({
             {criticalScore != null ? ` · Yalnızca Kritik: ${pct(criticalScore)}` : ""}
           </Text>
           {planName ? <Text style={{ ...textStyle, color: colors.muted, fontSize: 13, margin: "4px 0 0" }}>{planName}</Text> : null}
+        </Section>
+      ) : null}
+      {autonomy.length ? (
+        <Section style={{ margin: "0 0 8px" }}>
+          <Text style={{ ...textStyle, fontSize: 17, fontWeight: 700, margin: "8px 0 8px" }}>Kaç gün dayanırız?</Text>
+          {autonomy.map((line) => (
+            <Text key={line} style={{ ...textStyle, fontSize: 14, margin: "0 0 4px" }}>
+              • {line}
+            </Text>
+          ))}
         </Section>
       ) : null}
       {sections

@@ -20,6 +20,7 @@ import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { device, emailLog, household, location, membership, person, pet, session, user } from "@/lib/db/schema";
 import { resolveNotify, type NotifySettings } from "@/lib/notify";
+import { loadFamilyCardForExport } from "@/lib/services/family-card";
 import { userAgentLabel } from "@/lib/services/sessions";
 
 export const PERSONAL_EXPORT_FORMAT = "kiler-kisisel-veriler";
@@ -41,7 +42,10 @@ export interface AccountSection {
  * Yeni modüllerin kişisel veri bölümleri. Örnek:
  * `{ key: "emergencyCard", collect: (db, { householdId }) => loadEmergencyCard(db, householdId) }`
  */
-export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [];
+export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [
+  // Aile acil durum kartı: toplanma alanı, kişiler, önemli numaralar (kişisel veri içerir)
+  { key: "familyCard", collect: (db, { householdId }) => loadFamilyCardForExport(db, householdId) },
+];
 export const ACCOUNT_SECTIONS: AccountSection[] = [];
 
 type Iso = string;

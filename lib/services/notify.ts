@@ -32,6 +32,7 @@ import {
   user,
 } from "@/lib/db/schema";
 import { sendEmail } from "@/lib/email/send";
+import { autonomyDigestLines, getAutonomy } from "@/lib/services/autonomy";
 import { type DigestSection, DigestEmail, type EmailAlertItem, InstantAlertEmail } from "@/lib/email/templates/alerts";
 import { emailActionKey, env } from "@/lib/env";
 import { formatNumber } from "@/lib/i18n/tr";
@@ -425,6 +426,10 @@ async function buildDigest(
     const items: EmailAlertItem[] = shown.map((a) => ({ title: a.title, message: alertMessage(a), severity: a.severity, actions: [] }));
     sections.push({ title: s.title, items, more: rows.length - shown.length || undefined });
   }
+  // Özet asıl içeriği; dayanıklılık hesabı başarısız olursa özet yine gönderilir.
+  const autonomy = await getAutonomy(db, model, today)
+    .then(autonomyDigestLines)
+    .catch(() => [] as string[]);
   const first = consumeFirst(lots, 5).map(
     (r) => `${r.title} — ${formatNumber(r.lot.quantity, 2)} ${r.lot.unit}${r.location ? ` — ${r.location.name}` : ""}${r.effectiveExpiry ? ` — ${r.effectiveExpiry}` : ""}`,
   );
@@ -442,6 +447,7 @@ async function buildDigest(
       planName: plan?.name ?? null,
       sections,
       consumeFirst: first,
+      autonomy,
       appUrl: `${env.appUrl}/pano`,
       settingsUrl,
       unsubscribeUrl: unsubscribe.url,
