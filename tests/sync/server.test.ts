@@ -123,7 +123,7 @@ describe("mutasyonlar", () => {
         op: "create",
         productId,
         at: now(),
-        patch: { catalogItemId: s.items.konserve.id, brand: "Dardanel", name: "Ton balığı", barcode: "8690000000002", packSize: 160, packUnit: "g", imageUrl: null, source: "manual" },
+        patch: { catalogItemId: s.items.konserve.id, brand: "Dardanel", name: "Ton balığı", barcode: "8690000000002", packSize: 160, packUnit: "g", imageUrl: null, source: "manual", kcalPerPack: 317 },
       },
       {
         id: randomUUID(),
@@ -144,7 +144,7 @@ describe("mutasyonlar", () => {
     expect(rows[0]).toMatchObject({ productId, quantity: 3, datePrecision: "month" });
     const prows = await db.select().from(product).where(eq(product.id, productId));
     expect(prows).toHaveLength(1);
-    expect(prows[0]).toMatchObject({ householdId: s.household.id, barcode: "8690000000002" });
+    expect(prows[0]).toMatchObject({ householdId: s.household.id, barcode: "8690000000002", kcalPerPack: 317, valveType: null });
     expect(twice.changes.products.map((p) => p.id)).toContain(productId);
   });
 

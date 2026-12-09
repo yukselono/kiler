@@ -76,6 +76,7 @@ export function AddProduct({
   const [brand, setBrand] = useState("");
   const [packSize, setPackSize] = useState("");
   const [packUnit, setPackUnit] = useState("");
+  const [kcal, setKcal] = useState("");
   const [itemId, setItemId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [dateType, setDateType] = useState<DatedType>("TETT");
@@ -126,6 +127,7 @@ export function AddProduct({
     setBrand(p?.brand ?? "");
     setPackSize(p?.packSize ? String(p.packSize).replace(".", ",") : "");
     setPackUnit(p?.packUnit ?? "");
+    setKcal(p?.kcalPerPack ? String(Math.round(p.kcalPerPack)) : "");
     const preset = p?.catalogItemId ? catalog.find((c) => c.id === p.catalogItemId) : null;
     if (preset) {
       setItemId(preset.id);
@@ -145,6 +147,7 @@ export function AddProduct({
     setBrand("");
     setPackSize("");
     setPackUnit("");
+    setKcal("");
     setItemId(null);
     setDate(null);
     setStep("form");
@@ -171,6 +174,7 @@ export function AddProduct({
           packUnit: parseDecimal(packSize) && packUnit ? packUnit : null,
           imageUrl: fromOff ? (found.product?.imageUrl ?? null) : null,
           source: fromOff ? "openfoodfacts" : "manual",
+          kcalPerPack: parseDecimal(kcal),
         },
       };
     }
@@ -334,6 +338,23 @@ export function AddProduct({
                     </select>
                   </label>
                 </div>
+                <label className="block text-sm">
+                  <span className="mb-1 block font-medium">Paket kalorisi (kcal, isteğe bağlı)</span>
+                  <input
+                    value={kcal}
+                    onChange={(e) => setKcal(e.target.value.replace(/[^\d.,]/g, ""))}
+                    inputMode="decimal"
+                    placeholder="Ör. 1400"
+                    data-testid="product-kcal-input"
+                    aria-describedby="product-kcal-hint"
+                    className={inputClass}
+                  />
+                  <span id="product-kcal-hint" className="mt-1 block text-xs text-muted-foreground">
+                    {found.product?.kcalPerPack
+                      ? "Open Food Facts besin değerinden hesaplandı (100 g kalorisi × paket). Etiketle karşılaştırın."
+                      : "Yiyeceklerde etiketteki 100 g kalorisi × paket gramı ÷ 100. Kalori hedefi paket sayısına çevrilirken kullanılır."}
+                  </span>
+                </label>
                 <p className="text-xs text-muted-foreground">Barkod: {found.code}</p>
               </fieldset>
             ) : null}

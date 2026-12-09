@@ -70,6 +70,10 @@ describe("syncMutationSchema", () => {
     expect(syncMutationSchema.safeParse({ ...base, patch: { ...patch, barcode: "123" } }).success).toBe(false);
     expect(syncMutationSchema.safeParse({ ...base, patch: { ...patch, imageUrl: "https://evil.example/x.jpg" } }).success).toBe(false);
     expect(syncMutationSchema.safeParse({ ...base, patch: { ...patch, name: " " } }).success).toBe(false);
+    // Paket kalorisi ve valf tipi isteğe bağlı (eski istemciler göndermez)
+    expect(syncMutationSchema.safeParse({ ...base, patch: { ...patch, kcalPerPack: 634, valveType: "msf1a" } }).success).toBe(true);
+    expect(syncMutationSchema.safeParse({ ...base, patch: { ...patch, kcalPerPack: -1 } }).success).toBe(false);
+    expect(syncMutationSchema.safeParse({ ...base, patch: { ...patch, valveType: "bilinmeyen" } }).success).toBe(false);
   });
 });
 

@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { isValidIso } from "@/lib/dates";
 import type { DatePrecision, DateType, LotStatus } from "@/lib/engine/types";
+import { VALVE_TYPES } from "@/lib/engine/valve";
 
 /* ------------------------------------------------------------------ */
 /* Sabitler                                                            */
@@ -113,6 +114,10 @@ export const productCreatePayloadSchema = z.object({
     .nullable()
     .refine((s) => s === null || isAllowedImageUrl(s), "Görsel adresi kabul edilmedi."),
   source: z.enum(["manual", "openfoodfacts"]),
+  /** Paket kalorisi (kcal; etiketten ya da Open Food Facts'ten). Eski istemciler göndermez. */
+  kcalPerPack: z.number().finite().positive().max(200_000).nullish(),
+  /** Gaz kartuşu valf tipi (lib/engine/valve.ts). Eski istemciler göndermez. */
+  valveType: z.enum(VALVE_TYPES).nullish(),
 });
 export type ProductCreatePayload = z.infer<typeof productCreatePayloadSchema>;
 

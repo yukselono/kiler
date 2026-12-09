@@ -42,6 +42,8 @@ export async function findLocalProduct(db: Db, householdId: string, code: string
     packUnit: row.packUnit,
     imageUrl: row.imageUrl,
     categories: [],
+    kcalPerPack: row.kcalPerPack,
+    valveType: row.valveType,
     productId: row.id,
     catalogItemId: row.catalogItemId,
   };

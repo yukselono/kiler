@@ -1,0 +1,49 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
+import { assertMember } from "@/lib/dal";
+import { todayInTz } from "@/lib/dates";
+import { db } from "@/lib/db/client";
+import { PrefError } from "@/lib/services/catalog-prefs";
+import { createProduct, type ProductCreateInput, type ProductUpdateInput, updateProduct } from "@/lib/services/products";
+import { recomputeTargets } from "@/lib/services/targets";
+
+async function userErrors<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    if (e instanceof PrefError) throw new UserError(e.message);
+    throw e;
+  }
+}
+
+/** Yeni ürün (düzenleyici): marka, paket, paket kalorisi, valf tipi. Kimliği döner. */
+export async function createProductAction(input: ProductCreateInput): Promise<ActionResult<string>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const row = await userErrors(createProduct(db, ctx.householdId, input));
+    return row.id;
+  });
+}
+
+/**
+ * Hanenin ürününü günceller (düzenleyici). Paket ve kalori, tercih edilen üründe hedef yuvarlamasını değiştirdiği
+ * için hedefler yeniden hesaplanır.
+ */
+export async function updateProductAction(productId: string, patch: ProductUpdateInput): Promise<ActionResult<{ warning?: string }>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    if (typeof productId !== "string") throw new UserError("Ürün bulunamadı.");
+    await userErrors(updateProduct(db, ctx.householdId, productId, patch));
+    let warning: string | undefined;
+    try {
+      await recomputeTargets(db, ctx.householdId, { today: todayInTz(ctx.household.timezone) });
+    } catch (err) {
+      console.error("[envanter] ürün sonrası hedefler yeniden hesaplanamadı", err);
+      warning = "Ürün kaydedildi, ancak öneriler yeniden hesaplanamadı.";
+    }
+    refresh();
+    return { warning };
+  });
+}

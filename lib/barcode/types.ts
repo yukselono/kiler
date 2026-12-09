@@ -15,6 +15,10 @@ export interface BarcodeProduct {
   imageUrl: string | null;
   /** Open Food Facts kategori etiketleri ("en:canned-tunas"): katalog kalemi önerisi için */
   categories: string[];
+  /** Paket kalorisi (kcal; Open Food Facts besin değerinden ya da ürün kaydından). Eski önbellek kayıtlarında yok. */
+  kcalPerPack?: number | null;
+  /** Gaz kartuşu valf tipi (yalnızca `local` ürün kaydında) */
+  valveType?: string | null;
   /** Yalnızca `local`: hanenin (ya da genel) ürün kaydı */
   productId?: string;
   catalogItemId?: string | null;

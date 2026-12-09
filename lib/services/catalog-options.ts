@@ -18,6 +18,7 @@ export async function catalogOptions(db: Db, householdId: string) {
     priority: e.priority,
     store: e.store,
     valveType: e.item.valveType,
+    ruleKey: e.item.ruleKey,
     kcalPerPack: e.item.kcalPerPack,
   }));
 }
@@ -33,6 +34,7 @@ export async function productOptions(db: Db, householdId: string) {
       packUnit: product.packUnit,
       kcalPerPack: product.kcalPerPack,
       valveType: product.valveType,
+      barcode: product.barcode,
       householdId: product.householdId,
     })
     .from(product)

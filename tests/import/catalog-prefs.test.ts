@@ -176,3 +176,23 @@ describe("valf tipi ve evcil hayvan maması (veritabanıyla)", () => {
     expect(cat.gap).toBe(0.9);
   });
 });
+
+describe("ürün kaydı (paket kalorisi, valf tipi)", () => {
+  it("oluşturma ve güncelleme; başka hanenin ve genel ürün düzenlenemez", async () => {
+    const { createProduct, updateProduct } = await import("@/lib/services/products");
+    const food = await itemId("kuru-gida");
+    const p = await createProduct(db, ctx.householdId, { catalogItemId: food, brand: "", name: "Pirinç", packSize: 1, packUnit: "kg", kcalPerPack: 3600, barcode: "" });
+    expect(p).toMatchObject({ householdId: ctx.householdId, brand: null, barcode: null, packSize: 1, packUnit: "kg", kcalPerPack: 3600, source: "manual" });
+    const u = await updateProduct(db, ctx.householdId, p.id, { kcalPerPack: 3500, packSize: 2 });
+    expect(u).toMatchObject({ kcalPerPack: 3500, packSize: 2, packUnit: "kg", version: p.version + 1 });
+    // Birimsiz paket boyutu saklanmaz
+    const n = await updateProduct(db, ctx.householdId, p.id, { packUnit: null });
+    expect(n).toMatchObject({ packSize: null, packUnit: null });
+    await expect(updateProduct(db, other.householdId, p.id, { name: "Ele geçirildi" })).rejects.toThrow(/düzenlenemez/);
+    const [global] = await db.insert(schema.product).values({ householdId: null, catalogItemId: food, name: "Genel" }).returning();
+    await expect(updateProduct(db, ctx.householdId, global.id, { name: "x" })).rejects.toThrow(/düzenlenemez/);
+    await expect(createProduct(db, ctx.householdId, { catalogItemId: food, name: "x", valveType: "yok" as never })).rejects.toThrow();
+    const gas = await createProduct(db, ctx.householdId, { catalogItemId: await itemId("kamp-ocagi-kartus"), name: "Kartuş", valveType: "delmeli" });
+    expect(gas.valveType).toBe("delmeli");
+  });
+});
