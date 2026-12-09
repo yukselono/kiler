@@ -56,14 +56,33 @@ export interface HouseholdModel {
   overriddenParams: string[];
 }
 
-/** Hanenin görebildiği katalog: genel kalemler + haneye özel kalemler (+ hane tercihleri). */
-export async function loadCatalog(db: Db, householdId: string): Promise<CatalogEntry[]> {
-  const items = await db
-    .select()
-    .from(catalogItem)
-    .where(or(isNull(catalogItem.householdId), eq(catalogItem.householdId, householdId)))
-    .orderBy(asc(catalogItem.sort), asc(catalogItem.name));
-  const prefs = await db.select().from(catalogPref).where(eq(catalogPref.householdId, householdId));
+/** Genel (haneden bağımsız) katalog kalemleri. Günlük iş bir çalıştırmada bir kez yükler (bkz. `loadCatalog`). */
+export async function loadGlobalCatalog(db: Db): Promise<CatalogItem[]> {
+  return db.select().from(catalogItem).where(isNull(catalogItem.householdId)).orderBy(asc(catalogItem.sort), asc(catalogItem.name));
+}
+
+/**
+ * Hanenin görebildiği katalog: genel kalemler + haneye özel kalemler (+ hane tercihleri).
+ * `globalItems` verilirse genel kalemler yeniden okunmaz; yalnızca haneye özel kalemler okunup `sort`'a göre
+ * (kararlı) birleştirilir.
+ */
+export async function loadCatalog(db: Db, householdId: string, opts: { globalItems?: CatalogItem[] } = {}): Promise<CatalogEntry[]> {
+  const itemsQuery = opts.globalItems
+    ? db
+        .select()
+        .from(catalogItem)
+        .where(eq(catalogItem.householdId, householdId))
+        .orderBy(asc(catalogItem.sort), asc(catalogItem.name))
+        .then((own) => [...opts.globalItems!, ...own].sort((a, b) => a.sort - b.sort))
+    : db
+        .select()
+        .from(catalogItem)
+        .where(or(isNull(catalogItem.householdId), eq(catalogItem.householdId, householdId)))
+        .orderBy(asc(catalogItem.sort), asc(catalogItem.name));
+  const [items, prefs] = await Promise.all([
+    itemsQuery,
+    db.select().from(catalogPref).where(eq(catalogPref.householdId, householdId)),
+  ]);
   const prefByItem = new Map(prefs.map((p) => [p.catalogItemId, p]));
   const productIds = prefs.map((p) => p.preferredProductId).filter((x): x is string => !!x);
   const products = productIds.length ? await db.select().from(product).where(inArray(product.id, productIds)) : [];
@@ -80,7 +99,11 @@ export async function loadCatalog(db: Db, householdId: string): Promise<CatalogE
   });
 }
 
-export async function loadHouseholdModel(db: Db, householdId: string): Promise<HouseholdModel> {
+export async function loadHouseholdModel(
+  db: Db,
+  householdId: string,
+  opts: { globalItems?: CatalogItem[] } = {},
+): Promise<HouseholdModel> {
   const [hh] = await db.select().from(household).where(eq(household.id, householdId));
   if (!hh) throw new Error(`Hane bulunamadı: ${householdId}`);
   const [people, pets, devices, plans, catalog] = await Promise.all([
@@ -88,7 +111,7 @@ export async function loadHouseholdModel(db: Db, householdId: string): Promise<H
     db.select().from(pet).where(eq(pet.householdId, householdId)).orderBy(asc(pet.createdAt)),
     db.select().from(device).where(eq(device.householdId, householdId)).orderBy(asc(device.createdAt)),
     db.select().from(plan).where(eq(plan.householdId, householdId)).orderBy(asc(plan.sort), asc(plan.createdAt)),
-    loadCatalog(db, householdId),
+    loadCatalog(db, householdId, opts),
   ]);
   return {
     household: hh,

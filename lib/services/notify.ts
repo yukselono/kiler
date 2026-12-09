@@ -3,190 +3,357 @@
  *
  * - Bildirim ayarları kişiseldir (membership.notify); kim neyi aldı `alert_delivery` tablosunda.
  * - Aynı çalıştırmadaki tüm anlık uyarılar üye başına tek e-postada toplanır.
- * - E-postadaki düğmeler imzalı (rastgele belirteç, veritabanında yalnızca HMAC özeti), tek kullanımlık, 7 gün geçerli.
+ * - E-postadaki düğmeler imzalı (rastgele belirteç, veritabanında yalnızca HMAC özeti), tek kullanımlık, 7 gün
+ *   geçerli; abonelikten çıkma bağlantısı 180 gün geçerli ve tekrar kullanılabilir (RFC 8058 tek tıkla çıkış).
+ *
+ * Tekrar gönderim koruması:
+ * - Dilim kilidi: `(hane, dilim)` için `dispatch_claim` kaydını ekleyebilen tek çalıştırma dağıtır
+ *   (`insert … on conflict do nothing returning`). Üst üste binen çalıştırmalar aynı e-postayı iki kez göndermez.
+ * - En fazla bir kez: gönderim kaydı (`alert_delivery`, özet için `last_digest_at`) e-postadan ÖNCE yazılır.
+ *   Gönderim başarısız olursa kayıt geri alınır; gönderimle kayıt arasında süreç çökerse e-posta yeniden
+ *   gönderilmez (kayıt zaten var). Böylece çökme sınırsız tekrar gönderime yol açamaz.
  */
-import { createHash, createHmac, randomBytes } from "node:crypto";
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { createHmac, randomBytes } from "node:crypto";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { type InstantDecision, instantDecision, isDigestDue } from "@/lib/alerts";
-import { addDays, todayInTz } from "@/lib/dates";
+import { addDays, isoDate, todayInTz } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
-import { type AlertRow, alert, alertDelivery, emailActionToken, household, membership, scoreSnapshot, user } from "@/lib/db/schema";
-import { type DigestSection, DigestEmail, type EmailAlertItem, InstantAlertEmail } from "@/lib/email/templates/alerts";
+import {
+  type AlertRow,
+  alert,
+  alertDelivery,
+  type CatalogItem,
+  dispatchClaim,
+  emailActionToken,
+  emailSuppression,
+  household,
+  membership,
+  scoreSnapshot,
+  user,
+} from "@/lib/db/schema";
 import { sendEmail } from "@/lib/email/send";
-import { env } from "@/lib/env";
+import { type DigestSection, DigestEmail, type EmailAlertItem, InstantAlertEmail } from "@/lib/email/templates/alerts";
+import { emailActionKey, env } from "@/lib/env";
 import { formatNumber } from "@/lib/i18n/tr";
 import { resolveNotify } from "@/lib/notify";
 import { consumeFirst, listLots } from "./inventory";
-import { primaryPlan, loadHouseholdModel } from "./model";
+import { loadHouseholdModel, primaryPlan } from "./model";
 
-const TOKEN_TTL_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+/** Tek kullanımlık düğmeler (tüketildi, ertele, listeye ekle) */
+export const TOKEN_TTL_MS = 7 * DAY_MS;
+/** Abonelikten çıkma bağlantısı (List-Unsubscribe): posta istemcileri eski e-postalardan da kullanabilsin */
+export const UNSUBSCRIBE_TTL_MS = 180 * DAY_MS;
 export type EmailActionKind = "consume" | "snooze7" | "add_to_list" | "unsubscribe";
 
 /**
  * Belirteç özeti: EMAIL_ACTION_SECRET (yoksa BETTER_AUTH_SECRET) ile HMAC-SHA256 imzası. Veritabanında yalnızca bu
- * özet tutulur; anahtar değişirse gönderilmiş düğmeler geçersiz olur.
+ * özet tutulur; anahtar değişirse gönderilmiş düğmeler geçersiz olur. Üretimde anahtar yoksa hata (bkz. emailActionKey).
  */
 export function hashToken(token: string) {
-  return env.emailActionSecret
-    ? createHmac("sha256", env.emailActionSecret).update(token).digest("hex")
-    : createHash("sha256").update(token).digest("hex");
+  return createHmac("sha256", emailActionKey()).update(token).digest("hex");
 }
 
-export async function createActionToken(
-  db: Db,
-  t: { householdId: string; userId: string; alertId: string | null; action: EmailActionKind; subjectId?: string | null },
-  now = new Date(),
-) {
-  const token = randomBytes(24).toString("base64url");
-  await db.insert(emailActionToken).values({
-    tokenHash: hashToken(token),
-    householdId: t.householdId,
-    userId: t.userId,
-    alertId: t.alertId,
-    action: t.action,
-    subjectId: t.subjectId ?? null,
-    expiresAt: new Date(now.getTime() + TOKEN_TTL_MS),
-  });
-  return `${env.appUrl}/api/email-action/${token}`;
+export interface ActionTokenInput {
+  householdId: string;
+  userId: string;
+  alertId: string | null;
+  action: EmailActionKind;
+  subjectId?: string | null;
 }
+
+type ActionTokenRow = typeof emailActionToken.$inferInsert;
+
+/** Belirteç üretir (veritabanına yazmaz): satır + bağlantı. Dağıtıcı satırları tek seferde ekler. */
+export function newActionToken(t: ActionTokenInput, now = new Date()): { row: ActionTokenRow; url: string } {
+  const token = randomBytes(24).toString("base64url");
+  const ttl = t.action === "unsubscribe" ? UNSUBSCRIBE_TTL_MS : TOKEN_TTL_MS;
+  return {
+    row: {
+      tokenHash: hashToken(token),
+      householdId: t.householdId,
+      userId: t.userId,
+      alertId: t.alertId,
+      action: t.action,
+      subjectId: t.subjectId ?? null,
+      expiresAt: new Date(now.getTime() + ttl),
+    },
+    url: `${env.appUrl}/api/email-action/${token}`,
+  };
+}
+
+export async function createActionToken(db: Db, t: ActionTokenInput, now = new Date()) {
+  const { row, url } = newActionToken(t, now);
+  await db.insert(emailActionToken).values(row);
+  return url;
+}
+
+/** RFC 2369 + RFC 8058: posta istemcisinin "abonelikten çık" düğmesi, onay sayfası olmadan POST ile çalışır. */
+export function unsubscribeHeaders(unsubscribeUrl: string): Record<string, string> {
+  return {
+    "List-Unsubscribe": `<${unsubscribeUrl}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Dilim                                                               */
+/* ------------------------------------------------------------------ */
+
+/** vercel.json'daki çalıştırma saatleri (UTC). Zamanlamayı değiştirirseniz burayı da güncelleyin. */
+export const DISPATCH_WINDOWS_UTC = [5, 7, 15] as const;
+
+/**
+ * Çalıştırma dilimi: `now`'dan önceki (ya da ona eşit) en son çalıştırma saati, "YYYY-MM-DD@HH" (UTC).
+ * Gecikmeli tetiklemeler (GitHub Actions dakikalarca gecikebilir) aynı dilime düşer; 05:00'ten önce önceki günün
+ * son dilimi.
+ */
+export function dispatchSlot(now: Date): string {
+  const windows = [...DISPATCH_WINDOWS_UTC].sort((a, b) => a - b);
+  const h = now.getUTCHours();
+  const current = [...windows].reverse().find((w) => w <= h);
+  const day = current === undefined ? new Date(now.getTime() - DAY_MS) : now;
+  const hour = current ?? windows[windows.length - 1];
+  return `${isoDate(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate())}@${String(hour).padStart(2, "0")}`;
+}
+
+/** Dilim kilidi: kaydı ekleyebilen çalıştırma kazanır. Hane silinmişse kayıt eklenmez (false). */
+export async function claimDispatch(db: Db, householdId: string, slot: string, now: Date): Promise<boolean> {
+  const res = (await db.execute(sql`
+    insert into ${dispatchClaim} ("household_id", "slot", "claimed_at")
+    select ${household.id}, ${slot}, ${now.toISOString()}::timestamptz from ${household} where ${household.id} = ${householdId}
+    on conflict do nothing
+    returning "household_id"`)) as unknown as { rows: unknown[] };
+  return res.rows.length > 0;
+}
+
+async function releaseDispatch(db: Db, householdId: string, slot: string) {
+  await db.delete(dispatchClaim).where(and(eq(dispatchClaim.householdId, householdId), eq(dispatchClaim.slot, slot)));
+}
+
+/* ------------------------------------------------------------------ */
+/* Dağıtım                                                             */
+/* ------------------------------------------------------------------ */
 
 function alertMessage(a: AlertRow): string | null {
   return typeof a.payload?.message === "string" ? a.payload.message : null;
 }
 
-async function alertActions(db: Db, a: AlertRow, userId: string, now: Date) {
+function alertActions(a: AlertRow, userId: string, now: Date, tokens: ActionTokenRow[]) {
   const base = { householdId: a.householdId, userId, alertId: a.id };
+  const link = (t: Omit<ActionTokenInput, "householdId" | "userId" | "alertId">) => {
+    const { row, url } = newActionToken({ ...base, ...t }, now);
+    tokens.push(row);
+    return url;
+  };
   const out: { label: string; href: string }[] = [];
   if (a.subjectType === "lot" && (a.rule.startsWith("EXPIR") || a.rule === "NO_DATE")) {
-    if (a.rule !== "NO_DATE") out.push({ label: "Tüketildi", href: await createActionToken(db, { ...base, action: "consume", subjectId: a.subjectId }, now) });
-    out.push({ label: "Yenisini listeye ekle", href: await createActionToken(db, { ...base, action: "add_to_list", subjectId: a.subjectId }, now) });
+    if (a.rule !== "NO_DATE") out.push({ label: "Tüketildi", href: link({ action: "consume", subjectId: a.subjectId }) });
+    out.push({ label: "Yenisini listeye ekle", href: link({ action: "add_to_list", subjectId: a.subjectId }) });
   } else if (a.subjectType === "target") {
-    out.push({ label: "Listeye ekle", href: await createActionToken(db, { ...base, action: "add_to_list", subjectId: a.subjectId }, now) });
+    out.push({ label: "Listeye ekle", href: link({ action: "add_to_list", subjectId: a.subjectId }) });
   }
-  out.push({ label: "7 gün ertele", href: await createActionToken(db, { ...base, action: "snooze7" }, now) });
+  out.push({ label: "7 gün ertele", href: link({ action: "snooze7" }) });
   return out;
 }
 
 export interface DispatchResult {
+  /** Bu dilimde başka bir çalıştırma dağıttı (ya da hane yok): hiçbir şey yapılmadı */
+  skipped: boolean;
   instantEmails: number;
   digestEmails: number;
   alertsSent: number;
+  /** Gönderilemeyen e-postalar (sonraki dilimde yeniden denenir; özet hariç) */
+  failedEmails: number;
 }
 
-export async function dispatchHousehold(db: Db, householdId: string, now = new Date()): Promise<DispatchResult> {
-  const [hh] = await db.select().from(household).where(eq(household.id, householdId));
-  if (!hh) return { instantEmails: 0, digestEmails: 0, alertsSent: 0 };
-  const tz = hh.timezone;
-  const members = await db
-    .select({ m: membership, u: user })
-    .from(membership)
-    .innerJoin(user, eq(user.id, membership.userId))
-    .where(eq(membership.householdId, householdId));
-  const alerts = (
-    await db
-      .select()
-      .from(alert)
-      .where(and(eq(alert.householdId, householdId), inArray(alert.state, ["open", "notified", "snoozed"])))
-  ).filter((a) => a.state !== "snoozed" || (a.snoozeUntil != null && a.snoozeUntil <= now));
-  const ids = alerts.map((a) => a.id);
-  const deliveries = ids.length ? await db.select().from(alertDelivery).where(inArray(alertDelivery.alertId, ids)) : [];
-  // Günlük sınır için: bugün (yerel) gönderilen anlık e-postaların kuralları.
-  const dayStart = new Date(now.getTime() - 36 * 3_600_000);
-  const recent = await db
-    .select({ d: alertDelivery, rule: alert.rule })
-    .from(alertDelivery)
-    .innerJoin(alert, eq(alert.id, alertDelivery.alertId))
-    .where(and(eq(alert.householdId, householdId), eq(alertDelivery.channel, "instant"), gte(alertDelivery.sentAt, dayStart)));
+export interface DispatchOptions {
+  /** Dilim (varsayılan: dispatchSlot(now)) */
+  slot?: string;
+  /** Günlük işin bir kez okuduğu genel katalog (yalnızca haftalık özet gerekirse çağrılır) */
+  globalCatalog?: () => Promise<CatalogItem[]>;
+}
 
-  const settingsUrl = `${env.appUrl}/ayarlar/bildirimler`;
-  const result: DispatchResult = { instantEmails: 0, digestEmails: 0, alertsSent: 0 };
-  const notifiedIds = new Set<string>();
+const OPEN_STATES = ["open", "notified", "snoozed"] as const;
 
-  for (const { m, u } of members) {
-    const settings = resolveNotify(m.notify);
-    if (settings.unsubscribed) continue;
-    const mine = deliveries.filter((d) => d.userId === u.id);
+export async function dispatchHousehold(db: Db, householdId: string, now = new Date(), opts: DispatchOptions = {}): Promise<DispatchResult> {
+  const result: DispatchResult = { skipped: false, instantEmails: 0, digestEmails: 0, alertsSent: 0, failedEmails: 0 };
+  const slot = opts.slot ?? dispatchSlot(now);
+  if (!(await claimDispatch(db, householdId, slot, now))) return { ...result, skipped: true };
 
-    // --- Anlık ---
-    const toSend: AlertRow[] = [];
-    for (const a of alerts) {
-      if (a.channel !== "instant") continue;
-      const prev = mine.find((d) => d.alertId === a.id && d.channel === "instant");
-      const delivered = !!prev && prev.sentAt >= a.firstSeenAt;
-      const lastSame = recent
-        .filter((r) => r.d.userId === u.id && r.rule === a.rule)
-        .reduce<Date | null>((acc, r) => (!acc || r.d.sentAt > acc ? r.d.sentAt : acc), null);
-      const decision: InstantDecision = instantDecision(
-        { rule: a.rule, channel: a.channel, state: a.state === "snoozed" ? "open" : a.state, sendAfter: a.sendAfter },
-        settings,
-        now,
-        tz,
-        { delivered, lastInstantSameRuleAt: lastSame },
-      );
-      if (decision.action === "send") toSend.push(a);
+  // En az bir gönderim kaydı yazıldıysa kilit bırakılmaz (aynı dilimde yeniden deneme yapılmaz).
+  let recorded = false;
+  try {
+    // Günlük sınır için: son 36 saatte gönderilen anlık e-postaların kuralları.
+    const dayStart = new Date(now.getTime() - 36 * 3_600_000);
+    const [[hh], members, alertRows, deliveries, recent] = await Promise.all([
+      db.select().from(household).where(eq(household.id, householdId)),
+      db
+        .select({ m: membership, u: user, suppressed: emailSuppression.reason })
+        .from(membership)
+        .innerJoin(user, eq(user.id, membership.userId))
+        .leftJoin(emailSuppression, eq(emailSuppression.email, sql`lower(${user.email})`))
+        .where(eq(membership.householdId, householdId)),
+      db
+        .select()
+        .from(alert)
+        .where(and(eq(alert.householdId, householdId), inArray(alert.state, [...OPEN_STATES]))),
+      db
+        .select({ d: alertDelivery })
+        .from(alertDelivery)
+        .innerJoin(alert, eq(alert.id, alertDelivery.alertId))
+        .where(and(eq(alert.householdId, householdId), inArray(alert.state, [...OPEN_STATES]))),
+      db
+        .select({ d: alertDelivery, rule: alert.rule })
+        .from(alertDelivery)
+        .innerJoin(alert, eq(alert.id, alertDelivery.alertId))
+        .where(and(eq(alert.householdId, householdId), eq(alertDelivery.channel, "instant"), gte(alertDelivery.sentAt, dayStart))),
+    ]);
+    if (!hh) return result;
+    const tz = hh.timezone;
+    const alerts = alertRows.filter((a) => a.state !== "snoozed" || (a.snoozeUntil != null && a.snoozeUntil <= now));
+
+    const settingsUrl = `${env.appUrl}/ayarlar/bildirimler`;
+    const notifiedIds = new Set<string>();
+
+    // Bir üyedeki beklenmeyen hata diğer üyeleri durdurmaz; ilk hata sonunda yeniden fırlatılır.
+    let memberError: unknown = null;
+    for (const { m, u, suppressed } of members) {
+      const settings = resolveNotify(m.notify);
+      // Abonelikten çıkmış ya da adresi engellenmiş (geri dönme/şikâyet) üyeye bildirim gönderilmez.
+      if (settings.unsubscribed || suppressed) continue;
+      try {
+        const mine = deliveries.filter((x) => x.d.userId === u.id).map((x) => x.d);
+
+        // --- Anlık ---
+        const toSend: AlertRow[] = [];
+        for (const a of alerts) {
+          if (a.channel !== "instant") continue;
+          const prev = mine.find((d) => d.alertId === a.id && d.channel === "instant");
+          const delivered = !!prev && prev.sentAt >= a.firstSeenAt;
+          const lastSame = recent
+            .filter((r) => r.d.userId === u.id && r.rule === a.rule)
+            .reduce<Date | null>((acc, r) => (!acc || r.d.sentAt > acc ? r.d.sentAt : acc), null);
+          const decision: InstantDecision = instantDecision(
+            { rule: a.rule, channel: a.channel, state: a.state === "snoozed" ? "open" : a.state, sendAfter: a.sendAfter },
+            settings,
+            now,
+            tz,
+            { delivered, lastInstantSameRuleAt: lastSame },
+          );
+          if (decision.action === "send") toSend.push(a);
+        }
+        if (toSend.length) {
+          // Kritik eksikler tek blokta toplanır ("günde en fazla bir"); diğer uyarılar kendi düğmeleriyle.
+          const critical = toSend.filter((a) => a.rule === "MISSING_CRITICAL");
+          const others = toSend.filter((a) => a.rule !== "MISSING_CRITICAL").slice(0, 15);
+          const tokens: ActionTokenRow[] = [];
+          const items: EmailAlertItem[] = others.map((a) => ({
+            title: a.title,
+            message: alertMessage(a),
+            severity: a.severity,
+            actions: alertActions(a, u.id, now, tokens),
+          }));
+          if (critical.length) {
+            const lines = critical.slice(0, 12).map((a) => {
+              const p = a.payload as { name?: string; gap?: number; unit?: string; planName?: string };
+              return `• ${p.name ?? a.title} — eksik ${formatNumber(p.gap ?? 0, 2)} ${p.unit ?? ""}${p.planName ? ` (${p.planName})` : ""}`;
+            });
+            if (critical.length > 12) lines.push(`ve ${critical.length - 12} kalem daha`);
+            items.unshift({
+              title: critical.length === 1 ? critical[0].title : `Kritik eksikler (${critical.length})`,
+              message: lines.join("\n"),
+              severity: "high",
+              actions: [{ label: "Eksikleri gör ve listeye ekle", href: `${env.appUrl}/plan?goster=kritik` }],
+            });
+          }
+          const sent = [...critical, ...others];
+          const unsub = newActionToken({ householdId, userId: u.id, alertId: null, action: "unsubscribe" }, now);
+          tokens.push(unsub.row);
+          const subject = items.length === 1 ? `[Kiler] ${items[0].title}` : `[Kiler] ${items.length} uyarı: ${items[0].title}`;
+
+          // Önce kayıt (belirteçler + gönderim), sonra e-posta.
+          const previous = new Map(mine.filter((d) => d.channel === "instant").map((d) => [d.alertId, d.sentAt]));
+          await db.transaction(async (tx) => {
+            await tx.insert(emailActionToken).values(tokens);
+            await recordDeliveries(tx, sent, u.id, "instant", now);
+          });
+          recorded = true;
+          const res = await sendEmail({
+            db,
+            to: u.email,
+            subject,
+            kind: "alert",
+            react: InstantAlertEmail({ householdName: hh.name, items, appUrl: `${env.appUrl}/pano`, settingsUrl, unsubscribeUrl: unsub.url }),
+            headers: unsubscribeHeaders(unsub.url),
+            idempotencyKey: `kiler/alert/${householdId}/${u.id}/${slot}`,
+          });
+          if (res.ok) {
+            result.instantEmails++;
+            result.alertsSent += sent.length;
+            for (const a of sent) notifiedIds.add(a.id);
+          } else if (!res.suppressed) {
+            // Gönderilmedi: kaydı geri al; sonraki dilimde yeniden denenir.
+            result.failedEmails++;
+            await revertDeliveries(db, sent, u.id, "instant", previous);
+            await db.delete(emailActionToken).where(inArray(emailActionToken.tokenHash, tokens.map((t) => t.tokenHash)));
+          }
+        }
+
+        // --- Haftalık özet ---
+        if (isDigestDue(now, settings, m.lastDigestAt, tz)) {
+          const digest = await buildDigest(db, hh, u, alerts, now, settingsUrl, opts.globalCatalog);
+          // Özet dilimi e-postadan önce işaretlenir: gönderimden sonra çökme özeti yeniden göndermez.
+          // (Önceki davranış korunur: gönderilemeyen özet bir sonraki haftaya kalır.)
+          await db.transaction(async (tx) => {
+            await tx
+              .update(membership)
+              .set({ lastDigestAt: now })
+              .where(and(eq(membership.householdId, householdId), eq(membership.userId, u.id)));
+            if (digest) await tx.insert(emailActionToken).values(digest.unsubscribe.row);
+          });
+          recorded = true;
+          if (digest) {
+            const res = await sendEmail({
+              db,
+              to: u.email,
+              subject: digest.subject,
+              kind: "digest",
+              react: digest.react,
+              headers: unsubscribeHeaders(digest.unsubscribe.url),
+              idempotencyKey: `kiler/digest/${householdId}/${u.id}/${slot}`,
+            });
+            if (res.ok) {
+              result.digestEmails++;
+              await recordDeliveries(db, digest.included, u.id, "digest", now);
+              for (const a of digest.included) notifiedIds.add(a.id);
+            } else if (!res.suppressed) {
+              result.failedEmails++;
+            }
+          }
+        }
+      } catch (err) {
+        memberError ??= err;
+      }
     }
-    if (toSend.length) {
-      // Kritik eksikler tek blokta toplanır ("günde en fazla bir"); diğer uyarılar kendi düğmeleriyle.
-      const critical = toSend.filter((a) => a.rule === "MISSING_CRITICAL");
-      const others = toSend.filter((a) => a.rule !== "MISSING_CRITICAL").slice(0, 15);
-      const items: EmailAlertItem[] = [];
-      for (const a of others) {
-        items.push({ title: a.title, message: alertMessage(a), severity: a.severity, actions: await alertActions(db, a, u.id, now) });
-      }
-      if (critical.length) {
-        const lines = critical.slice(0, 12).map((a) => {
-          const p = a.payload as { name?: string; gap?: number; unit?: string; planName?: string };
-          return `• ${p.name ?? a.title} — eksik ${formatNumber(p.gap ?? 0, 2)} ${p.unit ?? ""}${p.planName ? ` (${p.planName})` : ""}`;
-        });
-        if (critical.length > 12) lines.push(`ve ${critical.length - 12} kalem daha`);
-        items.unshift({
-          title: critical.length === 1 ? critical[0].title : `Kritik eksikler (${critical.length})`,
-          message: lines.join("\n"),
-          severity: "high",
-          actions: [{ label: "Eksikleri gör ve listeye ekle", href: `${env.appUrl}/plan?goster=kritik` }],
-        });
-      }
-      const sent = [...critical, ...others];
-      const unsubscribeUrl = await createActionToken(db, { householdId, userId: u.id, alertId: null, action: "unsubscribe" }, now);
-      const subject = items.length === 1 ? `[Kiler] ${items[0].title}` : `[Kiler] ${items.length} uyarı: ${items[0].title}`;
-      const res = await sendEmail({
-        db,
-        to: u.email,
-        subject,
-        kind: "alert",
-        react: InstantAlertEmail({ householdName: hh.name, items, appUrl: `${env.appUrl}/pano`, settingsUrl, unsubscribeUrl }),
-        headers: { "List-Unsubscribe": `<${unsubscribeUrl}>` },
-      });
-      if (res.ok) {
-        result.instantEmails++;
-        result.alertsSent += sent.length;
-        await recordDeliveries(db, sent, u.id, "instant", now);
-        for (const a of sent) notifiedIds.add(a.id);
-      }
-    }
 
-    // --- Haftalık özet ---
-    if (isDigestDue(now, settings, m.lastDigestAt, tz)) {
-      const sent = await sendDigest(db, hh, u, alerts, now, settingsUrl);
-      if (sent) {
-        result.digestEmails++;
-        await recordDeliveries(db, sent, u.id, "digest", now);
-        for (const a of sent) notifiedIds.add(a.id);
-      }
+    if (notifiedIds.size) {
       await db
-        .update(membership)
-        .set({ lastDigestAt: now })
-        .where(and(eq(membership.householdId, householdId), eq(membership.userId, u.id)));
+        .update(alert)
+        .set({ state: "notified", lastNotifiedAt: now })
+        .where(and(inArray(alert.id, [...notifiedIds]), inArray(alert.state, ["open", "snoozed"])));
     }
-  }
-
-  if (notifiedIds.size) {
+    if (memberError) throw memberError;
     await db
-      .update(alert)
-      .set({ state: "notified", lastNotifiedAt: now })
-      .where(and(inArray(alert.id, [...notifiedIds]), inArray(alert.state, ["open", "snoozed"])));
+      .update(dispatchClaim)
+      .set({ finishedAt: new Date() })
+      .where(and(eq(dispatchClaim.householdId, householdId), eq(dispatchClaim.slot, slot)));
+    return result;
+  } catch (err) {
+    // Hiçbir şey kaydedilmediyse kilidi bırak: aynı dilimde yeniden deneme (ör. GitHub Actions) çalışabilsin.
+    if (!recorded) await releaseDispatch(db, householdId, slot).catch(() => {});
+    throw err;
   }
-  return result;
 }
 
 async function recordDeliveries(db: Db, alerts: AlertRow[], userId: string, channel: "instant" | "digest", now: Date) {
@@ -195,6 +362,19 @@ async function recordDeliveries(db: Db, alerts: AlertRow[], userId: string, chan
     .insert(alertDelivery)
     .values(alerts.map((a) => ({ alertId: a.id, userId, channel, sentAt: now })))
     .onConflictDoUpdate({ target: [alertDelivery.alertId, alertDelivery.userId, alertDelivery.channel], set: { sentAt: now } });
+}
+
+/** Başarısız gönderimden sonra: yeni kayıtlar silinir, önceden var olanların zamanı geri yüklenir. */
+async function revertDeliveries(db: Db, alerts: AlertRow[], userId: string, channel: "instant" | "digest", previous: Map<string, Date>) {
+  if (!alerts.length) return;
+  const ids = alerts.map((a) => a.id);
+  const restore = ids.filter((id) => previous.has(id)).map((id) => ({ alertId: id, userId, channel, sentAt: previous.get(id)! }));
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(alertDelivery)
+      .where(and(inArray(alertDelivery.alertId, ids), eq(alertDelivery.userId, userId), eq(alertDelivery.channel, channel)));
+    if (restore.length) await tx.insert(alertDelivery).values(restore);
+  });
 }
 
 const SECTION_RULES: { title: string; rules: string[] }[] = [
@@ -206,16 +386,19 @@ const SECTION_RULES: { title: string; rules: string[] }[] = [
   { title: "Diğer", rules: ["CHILD_REACH", "AGE_MILESTONE", "ORDER_DUE", "NO_DATE", "BELOW_TARGET"] },
 ];
 
-async function sendDigest(
+/** Haftalık özet içeriği; gösterilecek bir şey yoksa null. Veritabanına yazmaz. */
+async function buildDigest(
   db: Db,
   hh: typeof household.$inferSelect,
   u: typeof user.$inferSelect,
   alerts: AlertRow[],
   now: Date,
   settingsUrl: string,
-): Promise<AlertRow[] | null> {
+  globalCatalog?: () => Promise<CatalogItem[]>,
+) {
   const today = todayInTz(hh.timezone, now);
-  const model = await loadHouseholdModel(db, hh.id);
+  const globalItems = globalCatalog ? await globalCatalog() : undefined;
+  const [model, lots] = await Promise.all([loadHouseholdModel(db, hh.id, { globalItems }), listLots(db, hh.id, today)]);
   const plan = primaryPlan(model);
   let score: number | null = null;
   let criticalScore: number | null = null;
@@ -239,21 +422,18 @@ async function sendDigest(
     const rows = alerts.filter((a) => s.rules.includes(a.rule));
     const shown = rows.slice(0, s.title === "Diğer" ? 5 : 8);
     included.push(...shown);
-    const items: EmailAlertItem[] = [];
-    for (const a of shown) items.push({ title: a.title, message: alertMessage(a), severity: a.severity, actions: [] });
+    const items: EmailAlertItem[] = shown.map((a) => ({ title: a.title, message: alertMessage(a), severity: a.severity, actions: [] }));
     sections.push({ title: s.title, items, more: rows.length - shown.length || undefined });
   }
-  const lots = await listLots(db, hh.id, today);
   const first = consumeFirst(lots, 5).map(
     (r) => `${r.title} — ${formatNumber(r.lot.quantity, 2)} ${r.lot.unit}${r.location ? ` — ${r.location.name}` : ""}${r.effectiveExpiry ? ` — ${r.effectiveExpiry}` : ""}`,
   );
   if (score === null && !included.length && !first.length) return null;
-  const unsubscribeUrl = await createActionToken(db, { householdId: hh.id, userId: u.id, alertId: null, action: "unsubscribe" }, now);
-  const res = await sendEmail({
-    db,
-    to: u.email,
+  const unsubscribe = newActionToken({ householdId: hh.id, userId: u.id, alertId: null, action: "unsubscribe" }, now);
+  return {
     subject: `[Kiler] Haftalık özet${score != null ? ` — hazırlık %${Math.round(score * 100)}` : ""}`,
-    kind: "digest",
+    included,
+    unsubscribe,
     react: DigestEmail({
       householdName: hh.name,
       score,
@@ -264,9 +444,7 @@ async function sendDigest(
       consumeFirst: first,
       appUrl: `${env.appUrl}/pano`,
       settingsUrl,
-      unsubscribeUrl,
+      unsubscribeUrl: unsubscribe.url,
     }),
-    headers: { "List-Unsubscribe": `<${unsubscribeUrl}>` },
-  });
-  return res.ok ? included : null;
+  };
 }

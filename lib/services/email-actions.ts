@@ -1,12 +1,16 @@
 /**
  * E-postadaki tek kullanımlık düğmeler (SPEC §7.4, AC-ALR-04). Girişsiz çalışır; yalnızca tehlikesiz işlemler
  * (tüketildi, 7 gün ertele, listeye ekle, abonelikten çık). Rota yalnızca HTML üretir; kurallar buradadır.
+ *
+ * Abonelikten çıkma bağlantısı istisnadır: 180 gün geçerlidir ve tekrar kullanılabilir (işlem zaten idempotent);
+ * posta istemcilerinin tek tıkla çıkış isteği (RFC 8058) yeniden denense de "kullanıldı" hatası almaz.
  */
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { alert, catalogItem, emailActionToken, lot, membership } from "@/lib/db/schema";
 import { addToList } from "@/lib/services/list";
 import { consumeLot } from "@/lib/services/lots";
+import { safeErrorMessage } from "@/lib/observability";
 import { hashToken } from "@/lib/services/notify";
 
 export type EmailAction = (typeof emailActionToken.$inferSelect)["action"];
@@ -25,7 +29,7 @@ export const EMAIL_ACTION_TEXT: Record<EmailAction, { question: string; done: st
 export const EMAIL_ACTION_ERROR = {
   unknown: "Bu bağlantı tanınmadı.",
   used: "Bu bağlantı daha önce kullanıldı. Düğmeler tek kullanımlıktır.",
-  expired: "Bu bağlantının süresi doldu (7 gün).",
+  expired: "Bu bağlantının süresi doldu.",
   incomplete: "Bağlantı eksik.",
   notMember: "Bu haneye artık üye değilsiniz.",
   viewer: "İzleyiciler değişiklik yapamaz.",
@@ -38,6 +42,8 @@ const SNOOZE_MS = 7 * 86_400_000;
 /** Stokta sayılan lot durumları: yalnızca bunlar "tüketildi" yapılabilir. */
 const IN_STOCK = ["active", "opened", "in_bag"] as const;
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+/** Tekrar kullanılabilen (idempotent) işlemler */
+const reusable = (action: EmailAction) => action === "unsubscribe";
 
 export type EmailActionOutcome =
   | { ok: true; action: EmailAction }
@@ -57,7 +63,7 @@ export async function previewEmailAction(
 ): Promise<{ ok: true; action: EmailAction; subjectTitle: string | null } | { ok: false; reason: string }> {
   const t = await loadToken(db, token);
   if (!t) return { ok: false, reason: EMAIL_ACTION_ERROR.unknown };
-  if (t.usedAt) return { ok: false, reason: EMAIL_ACTION_ERROR.used };
+  if (t.usedAt && !reusable(t.action)) return { ok: false, reason: EMAIL_ACTION_ERROR.used };
   if (t.expiresAt < now) return { ok: false, reason: EMAIL_ACTION_ERROR.expired };
   let subjectTitle: string | null = null;
   if (t.alertId) {
@@ -74,17 +80,27 @@ class Refusal extends Error {}
  * yalnızca biri çalışır; beklenmeyen bir hata olursa işaret geri alınır ve bağlantı yeniden denenebilir.
  * Kalıcı nedenle reddedilen bağlantı (üyelik bitti, ürün yok…) kullanılmış sayılır.
  */
-export async function runEmailAction(db: Db, token: string, now = new Date()): Promise<EmailActionOutcome> {
+export async function runEmailAction(
+  db: Db,
+  token: string,
+  now = new Date(),
+  opts: { /** Yalnızca bu işlemlere izin ver (ör. tek tıkla çıkış isteği yalnızca "unsubscribe") */ onlyActions?: EmailAction[] } = {},
+): Promise<EmailActionOutcome> {
   const t = await loadToken(db, token);
   if (!t) return { ok: false, reason: EMAIL_ACTION_ERROR.unknown, status: 410 };
+  if (opts.onlyActions && !opts.onlyActions.includes(t.action)) return { ok: false, reason: EMAIL_ACTION_ERROR.unknown, status: 410 };
   if (t.expiresAt < now) return { ok: false, reason: EMAIL_ACTION_ERROR.expired, status: 410 };
 
   try {
     return await db.transaction(async (tx) => {
       const claimed = await tx
         .update(emailActionToken)
-        .set({ usedAt: now })
-        .where(and(eq(emailActionToken.tokenHash, t.tokenHash), isNull(emailActionToken.usedAt)))
+        .set({ usedAt: t.usedAt ?? now })
+        .where(
+          reusable(t.action)
+            ? eq(emailActionToken.tokenHash, t.tokenHash)
+            : and(eq(emailActionToken.tokenHash, t.tokenHash), isNull(emailActionToken.usedAt)),
+        )
         .returning({ tokenHash: emailActionToken.tokenHash });
       if (!claimed.length) return { ok: false, reason: EMAIL_ACTION_ERROR.used, status: 410 } as const;
       try {
@@ -97,7 +113,7 @@ export async function runEmailAction(db: Db, token: string, now = new Date()): P
       return { ok: true, action: t.action } as const;
     });
   } catch (err) {
-    console.error("[email-action]", err);
+    console.error("[email-action]", safeErrorMessage(err));
     return { ok: false, reason: "İşlem yapılamadı. Biraz sonra yeniden deneyin ya da uygulamadan yapın.", status: 500 };
   }
 }
