@@ -24,6 +24,7 @@ import { endOutage, getActiveOutage, resumeOutage, setOutageTypes, startOutage, 
 import { OUTAGE_TYPE_LABEL, OUTAGE_TYPES, type OutageKit, type OutageType, toEngineOutages } from "@/lib/outage/types";
 import { useCachedFamilyCard, useDeviceToday, useOutageKit } from "./emergency-store";
 import { AutonomySummary, ChecklistView, EatFirstView, RationView } from "./sections";
+import { OutageRecipes } from "./outage-recipes";
 import { useConsume } from "./use-consume";
 
 export type OutageRole = "owner" | "editor" | "viewer";
@@ -260,6 +261,8 @@ export function OutageApp({
           }}
         />
       ) : null}
+
+      {data ? <OutageRecipes data={data} today={today} /> : null}
 
       <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="powerbank">
         <h2 id="powerbank" className="flex items-center gap-2 font-semibold">

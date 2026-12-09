@@ -40,6 +40,8 @@ import {
 import { checkKindLabel } from "@/lib/i18n/tr";
 import { safeErrorMessage } from "@/lib/observability";
 import { activePlans, type HouseholdModel, loadHouseholdModel } from "./model";
+import { findProvince } from "@/data/provinces.tr";
+import { getHouseholdForecast } from "./weather";
 import { computePlanStock, getPlanStock, loadStockLots, loadTargetRows, type PlanStock, recomputeTargets } from "./targets";
 
 const ACTIVE = ["active", "opened", "in_bag"] as const;
@@ -52,6 +54,8 @@ export async function buildAlertState(
 ): Promise<AlertState> {
   const hh = model.household;
   const householdId = hh.id;
+  // Hava tahmini önbellekten (günlük işte çekilir); okunamazsa hava kuralları atlanır.
+  const forecastPromise = getHouseholdForecast(db, hh, today).catch(() => null);
   const [locs, lotRows, checkRows, orderRows] = await Promise.all([
     db.select().from(location).where(eq(location.householdId, householdId)),
     db
@@ -136,8 +140,10 @@ export async function buildAlertState(
     orderNo: order.orderNo,
   }));
 
+  const forecast = await forecastPromise;
   return {
     household: { seasonWinterStart: hh.seasonWinterStart, seasonSummerStart: hh.seasonSummerStart, timezone: hh.timezone },
+    weather: forecast ? { days: forecast.days, place: findProvince(hh.city)?.name ?? null } : null,
     people: model.people.map((p) => ({
       id: p.id,
       nickname: p.nickname,

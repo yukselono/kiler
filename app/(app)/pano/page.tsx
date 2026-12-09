@@ -7,9 +7,11 @@ import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
+import { alertWeather } from "@/components/dashboard/alert-link";
 import { AutonomyCard } from "@/components/dashboard/autonomy-card";
 import { EmergencyCard } from "@/components/dashboard/emergency-card";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
+import { RecipeSuggestions } from "@/components/dashboard/recipe-suggestions";
 import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { CheckDoneButton } from "@/components/inventory/lot-actions";
 import { AddGapsButton } from "@/components/plan/plan-bulk";
@@ -26,6 +28,7 @@ import { ensureEvaluatedToday } from "@/lib/services/alerts";
 import { getAutonomy } from "@/lib/services/autonomy";
 import { getDashboard } from "@/lib/services/dashboard";
 import { getFamilyCard } from "@/lib/services/family-card";
+import { suggestRecipes } from "@/lib/services/recipes";
 import { applyRotationAutopilot } from "@/lib/services/rotation-autopilot";
 
 export const metadata: Metadata = { title: "Pano" };
@@ -45,7 +48,7 @@ function alertLink(a: AlertRow): { href: string | null; label: string | null } {
     case "person":
       return { href: "/plan", label: "Hedefleri gör" };
     case "household":
-      return { href: "/ayarlar/konumlar", label: "Konumlar" };
+      return p.weather === "storm" ? { href: "/kesinti", label: "Kesinti modu" } : { href: "/ayarlar/konumlar", label: "Konumlar" };
     default:
       return { href: null, label: null };
   }
@@ -79,7 +82,11 @@ export default async function DashboardPage() {
       })
     : null;
   const d = await getDashboard(db, ctx.householdId, today);
-  const [autonomy, familyCard] = await Promise.all([getAutonomy(db, d.model, today), getFamilyCard(db, ctx.householdId)]);
+  const [autonomy, familyCard, recipes] = await Promise.all([
+    getAutonomy(db, d.model, today),
+    getFamilyCard(db, ctx.householdId),
+    suggestRecipes(db, ctx.householdId, today, { limit: 2 }),
+  ]);
   const seasonAlert = d.alerts.find((a) => a.rule === "SEASON_WINTER" || a.rule === "SEASON_SUMMER");
   const seasonPayload = seasonAlert?.payload as (SeasonPayload & { message?: string }) | undefined;
   // Stok uyarıları "Kritik eksikler" kartında ve plan sayfasında zaten görünüyor; listede yalnızca sayısı.
@@ -95,6 +102,7 @@ export default async function DashboardPage() {
       severity: a.severity,
       href: link.href,
       hrefLabel: link.label,
+      weather: alertWeather(a),
     };
   });
   const ps = d.primaryStock;
@@ -212,6 +220,8 @@ export default async function DashboardPage() {
           </Link>
         ) : null}
       </Card>
+
+      <RecipeSuggestions recipes={recipes} />
 
       <Card title="Kontroller" icon={<Wrench className="size-5" />} id="kontroller">
         {d.checks.length === 0 ? (

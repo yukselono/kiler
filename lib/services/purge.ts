@@ -4,7 +4,7 @@
  *
  * Yeni bir tablo eklemek için `purgeTargets` listesine bir giriş ekleyin (bkz. GENİŞLETME NOKTASI).
  */
-import { and, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, type SQL, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
 import {
@@ -14,9 +14,11 @@ import {
   dispatchClaim,
   emailActionToken,
   emailLog,
+  pushSubscription,
   rateLimit,
   session,
   verification,
+  weatherCache,
 } from "@/lib/db/schema";
 
 const DAY_MS = 86_400_000;
@@ -32,6 +34,11 @@ export const RETENTION = {
   dispatchClaimDays: 30,
   /** İstek sınırı pencereleri en çok 1 gündür; 2 günden eski sayaçlar artık hiçbir pencereyi etkilemez */
   rateLimitDays: 2,
+  /** Hava tahmini önbelleği (Open-Meteo) */
+  weatherCacheDays: 14,
+  /** Sürekli başarısız olan (ör. tarayıcı verisi silinmiş) anlık bildirim abonelikleri */
+  stalePushFailures: 10,
+  stalePushDays: 30,
 } as const;
 
 export interface PurgeTarget {
@@ -70,6 +77,19 @@ export function purgeTargets(now: Date): PurgeTarget[] {
     // Better Auth IP sayaçları (last_request: epoch ms) ve uygulama sayaçları (barkod vb.)
     { name: "rateLimits", table: rateLimit, where: lt(rateLimit.lastRequest, ago(RETENTION.rateLimitDays).getTime()) },
     { name: "appRateLimits", table: appRateLimit, where: lt(appRateLimit.windowStart, ago(RETENTION.rateLimitDays)) },
+    {
+      name: "weatherCache",
+      table: weatherCache,
+      where: lt(weatherCache.fetchedOn, ago(RETENTION.weatherCacheDays).toISOString().slice(0, 10)),
+    },
+    {
+      name: "stalePushSubscriptions",
+      table: pushSubscription,
+      where: and(
+        gte(pushSubscription.failureCount, RETENTION.stalePushFailures),
+        sql`coalesce(${pushSubscription.lastSuccessAt}, ${pushSubscription.createdAt}) < ${ago(RETENTION.stalePushDays).toISOString()}::timestamptz`,
+      )!,
+    },
     // GENİŞLETME NOKTASI: yeni bir geçici tablo eklendiğinde buraya ekleyin.
   ];
 }

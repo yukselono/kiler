@@ -129,6 +129,14 @@ export function NotifyForm({
             göredir.
           </p>
         </div>
+
+        <SectionTitle>Anlık bildirim</SectionTitle>
+        <SwitchRow
+          label="Kritik uyarıları anlık bildirimle de gönder"
+          description="Bu hanenin anlık uyarıları, bildirim açtığınız cihazlara da gelir (e-posta ayarlarından bağımsız; sessiz saatler geçerli). Cihazı aşağıdan ekleyin."
+          checked={form.push}
+          onCheckedChange={(push) => set({ push })}
+        />
       </fieldset>
 
       <StickyActions>

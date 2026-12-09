@@ -20,6 +20,7 @@ export const APP_ROUTES = [
   "/kesinti",
   "/tuket",
   "/aile-karti",
+  "/tarifler",
 ] as const;
 
 /**

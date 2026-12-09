@@ -10,6 +10,10 @@
  *
  * Acil durum sayfaları (`/kesinti`, `/aile-karti`, `/tuket`) da aynı şekilde: veriyi cihazdaki depodan okurlar,
  * ayrı bir önbellekte ("kiler-acil") uzun süre tutulurlar ve panoda ön yüklenirler (components/dashboard/emergency-warmup.tsx).
+ *
+ * Web Push (lib/push, lib/services/push.ts): `push` olayında şifresi tarayıcıca çözülmüş JSON yük
+ * ({ title, body, tag, url }) bildirim olarak gösterilir; aynı etiketli bildirim öncekinin yerine geçer.
+ * `notificationclick` açık bir uygulama penceresini öne getirip adrese götürür, yoksa yeni pencere açar.
  */
 import { defaultCache } from "@serwist/turbopack/worker";
 import {
@@ -107,3 +111,58 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+/* ------------------------------------------------------------------ */
+/* Web Push                                                            */
+/* ------------------------------------------------------------------ */
+
+interface PushPayload {
+  title?: unknown;
+  body?: unknown;
+  tag?: unknown;
+  url?: unknown;
+}
+
+/** Yalnızca uygulama içi yollar (açık yönlendirme olmasın). */
+function safePath(url: unknown): string {
+  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") ? url : "/uyarilar";
+}
+
+self.addEventListener("push", (event) => {
+  let data: PushPayload = {};
+  try {
+    data = (event.data?.json() as PushPayload | null) ?? {};
+  } catch {
+    data = { body: event.data?.text() };
+  }
+  const title = typeof data.title === "string" && data.title ? data.title : "Kiler";
+  const options: NotificationOptions & { renotify?: boolean } = {
+    body: typeof data.body === "string" ? data.body : "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    tag: typeof data.tag === "string" && data.tag ? data.tag : "kiler",
+    // Aynı etiketle gelen yeni uyarı yine titreşim/ses ile bildirilsin
+    renotify: true,
+    lang: "tr",
+    data: { url: safePath(data.url) },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(safePath((event.notification.data as { url?: unknown } | null)?.url), self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const existing = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (existing) {
+        const focused = await existing.focus();
+        // Gezinme başarısız olursa (ör. denetlenmeyen pencere) en azından uygulama öne gelir.
+        await focused.navigate(target).catch(() => null);
+        return;
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});

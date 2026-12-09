@@ -8,6 +8,7 @@
  */
 import { and, asc, count, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
+import { findProvince } from "@/data/provinces.tr";
 import { daysInMonth } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { check, device, household, invite, location, lot, membership, person, pet } from "@/lib/db/schema";
@@ -72,11 +73,15 @@ export type HouseholdSettingsInput = z.input<typeof householdSettingsSchema>;
 export type HouseholdSettings = z.output<typeof householdSettingsSchema>;
 
 export async function updateHouseholdSettings(db: Db, householdId: string, data: HouseholdSettings) {
+  // Hava tahmini için yaklaşık konum: ilin merkezi (il bulunamazsa konum silinir).
+  const province = findProvince(data.city);
   await db
     .update(household)
     .set({
       name: data.name,
       city: data.city,
+      lat: province?.lat ?? null,
+      lon: province?.lon ?? null,
       ...data.home,
       seasonWinterStart: formatMonthDay(data.winterStart),
       seasonSummerStart: formatMonthDay(data.summerStart),
@@ -108,6 +113,7 @@ export const notifySettingsSchema = z.object({
   quietStart: hour,
   quietEnd: hour,
   unsubscribed: z.boolean(),
+  push: z.boolean().default(true),
 }) satisfies z.ZodType<NotifySettings>;
 
 export async function updateMemberNotify(db: Db, householdId: string, userId: string, settings: NotifySettings) {

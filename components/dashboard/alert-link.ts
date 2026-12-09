@@ -18,10 +18,17 @@ export function alertLink(a: Pick<AlertRow, "subjectType" | "subjectId" | "paylo
     case "person":
       return { href: "/plan", label: "Hedefleri gör" };
     case "household":
-      return { href: "/ayarlar/konumlar", label: "Konumlar" };
+      // Fırtına uyarısı: kesintiye hazırlık
+      return p.weather === "storm" ? { href: "/kesinti", label: "Kesinti modu" } : { href: "/ayarlar/konumlar", label: "Konumlar" };
     default:
       return { href: null, label: null };
   }
+}
+
+/** Hava uyarısının türü (FROST/HEAT/STORM_FORECAST yükündeki `weather`), değilse null. */
+export function alertWeather(a: Pick<AlertRow, "payload">): "frost" | "heat" | "storm" | null {
+  const w = (a.payload ?? {}).weather;
+  return w === "frost" || w === "heat" || w === "storm" ? w : null;
 }
 
 /** Uyarı mesajı (kurallar yükte `message` saklar). */

@@ -15,6 +15,13 @@
       "when": 1796834272559,
       "tag": "0001_wave1",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796836759564,
+      "tag": "0002_wave2",
+      "breakpoints": true
     }
   ]
 }

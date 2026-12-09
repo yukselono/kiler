@@ -12,8 +12,13 @@ export interface NotifySettings {
   quietStart: number;
   /** Sessiz saat bitişi (yerel saat, 0–23) */
   quietEnd: number;
-  /** Tüm e-postalardan çıkıldı */
+  /** Tüm e-postalardan çıkıldı (yalnızca e-posta; anlık bildirimleri `push` belirler) */
   unsubscribed: boolean;
+  /**
+   * Anlık uyarılar, abone olunan cihazlara Web Push bildirimi olarak da gönderilsin mi (e-postaya ek olarak).
+   * Cihaz aboneliği ayrıca gerekir (Ayarlar → Bildirimler → "Bu cihaza anlık bildirim gönder").
+   */
+  push: boolean;
 }
 
 export const DEFAULT_NOTIFY: NotifySettings = {
@@ -24,6 +29,7 @@ export const DEFAULT_NOTIFY: NotifySettings = {
   quietStart: 22,
   quietEnd: 8,
   unsubscribed: false,
+  push: true,
 };
 
 export function resolveNotify(partial?: Partial<NotifySettings> | null): NotifySettings {

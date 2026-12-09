@@ -1,6 +1,10 @@
 /**
- * Günlük iş (SPEC §7.3): her hane için hedefleri güncelle → kuralları değerlendir → e-postaları dağıt; ardından
- * günde bir kez temizlik. Vercel Cron günde üç kez çağırır (vercel.json).
+ * Günlük iş (SPEC §7.3): hava tahmini önbelleğini tazele → her hane için hedefleri güncelle → kuralları değerlendir
+ * → e-postaları ve anlık bildirimleri dağıt; ardından günde bir kez temizlik. Vercel Cron günde üç kez çağırır
+ * (vercel.json).
+ *
+ * - Hava tahmini (Open-Meteo): her farklı yaklaşık koordinat için günde bir istek; en fazla `WEATHER_BUDGET_MS`
+ *   sürer, çekilemeyenler sonraki çalıştırmada denenir. Hata değerlendirmeyi durdurmaz (hava kuralları atlanır).
  *
  * - Değerlendirme günde bir kez: hanenin yerel bugünü `last_evaluated_on` ise atlanır (pano da aynı işi yapar).
  *   Böylece 07:00 ve 15:00 çalıştırmaları yalnızca dağıtır.
@@ -22,6 +26,7 @@ import { evaluateHousehold } from "./alerts";
 import { loadGlobalCatalog } from "./model";
 import { dispatchHousehold, dispatchSlot } from "./notify";
 import { purgeExpired, type PurgeResult } from "./purge";
+import { refreshWeatherCache, type WeatherRefreshOptions, type WeatherRefreshResult } from "./weather";
 
 export const CRON_CONCURRENCY = 3;
 /** Rotanın üst sınırı (app/api/cron/daily: maxDuration = 300). */
@@ -32,6 +37,8 @@ export const CRON_BUDGET_MS = 240_000;
 const PURGE_EVERY_MS = 20 * 3_600_000;
 /** Temizliğe başlamak için kalması gereken en az süre. */
 const PURGE_MIN_REMAINING_MS = 30_000;
+/** Hava tahmini tazeleme için en fazla süre (değerlendirmeden önce). */
+export const WEATHER_BUDGET_MS = 30_000;
 /** Yönetici uyarısı en fazla bu sıklıkla. */
 export const ADMIN_ALERT_EVERY_MS = 6 * 3_600_000;
 
@@ -60,11 +67,16 @@ export interface DailyRunSummary {
   digestEmails: number;
   emails: number;
   failedEmails: number;
+  /** Anlık bildirim (Web Push) alan üye sayısı */
+  pushes: number;
+  failedPushes: number;
+  /** Hava tahmini tazeleme (null: atlandı ya da başarısız) */
+  weather: WeatherRefreshResult | null;
   errors: DailyRunError[];
   purge: PurgeResult | null;
   adminAlert: "sent" | "throttled" | "failed" | null;
   /** Aşama süreleri (ms). eval ve dispatch, eşzamanlı işlenen hanelerin sürelerinin toplamıdır. */
-  ms: { load: number; eval: number; dispatch: number; purge: number; total: number };
+  ms: { load: number; weather: number; eval: number; dispatch: number; purge: number; total: number };
 }
 
 export interface RunDailyOptions {
@@ -74,6 +86,8 @@ export interface RunDailyOptions {
   slot?: string;
   /** Temizlik yapılsın mı (varsayılan: evet, günde bir) */
   purge?: boolean;
+  /** Hava tahmini tazeleme (false: atla; nesne: testler için fetch vb.) */
+  weather?: false | WeatherRefreshOptions;
 }
 
 /** Günlüğe ve yanıta yazılan hata metni: kısaltılmış; sorgu parametreleri ve e-posta adresleri atılır. */
@@ -120,15 +134,33 @@ export async function runDaily(db: Db, now = new Date(), opts: RunDailyOptions =
     digestEmails: 0,
     emails: 0,
     failedEmails: 0,
+    pushes: 0,
+    failedPushes: 0,
+    weather: null,
     errors: [],
     purge: null,
     adminAlert: null,
-    ms: { load: 0, eval: 0, dispatch: 0, purge: 0, total: 0 },
+    ms: { load: 0, weather: 0, eval: 0, dispatch: 0, purge: 0, total: 0 },
   };
 
+  // Hava tahmini: değerlendirmeden önce, süre sınırlı. Hata tüm işi durdurmaz.
+  if (opts.weather !== false) {
+    const t = performance.now();
+    try {
+      summary.weather = await refreshWeatherCache(db, now, {
+        ...(opts.weather ?? {}),
+        deadline: Math.min(t + WEATHER_BUDGET_MS, deadline),
+      });
+    } catch (err) {
+      console.error(`[cron] hava tahmini tazelenemedi: ${safeError(err)}`);
+    }
+    summary.ms.weather = Math.round(performance.now() - t);
+  }
+
+  const tLoad = performance.now();
   const hhs = await householdsInRunOrder(db);
   summary.households = hhs.length;
-  summary.ms.load = Math.round(performance.now() - t0);
+  summary.ms.load = Math.round(performance.now() - tLoad);
 
   // Genel katalog: yalnızca değerlendirme ya da özet gerekirse, çalıştırma başına bir kez.
   let catalogPromise: Promise<CatalogItem[]> | null = null;
@@ -174,6 +206,8 @@ export async function runDaily(db: Db, now = new Date(), opts: RunDailyOptions =
         summary.instantEmails += d.instantEmails;
         summary.digestEmails += d.digestEmails;
         summary.failedEmails += d.failedEmails;
+        summary.pushes += d.pushes;
+        summary.failedPushes += d.failedPushes;
       }
     } catch (err) {
       console.error(`[cron] hane ${hh.id} dağıtılamadı: ${safeError(err)}`);
@@ -230,7 +264,9 @@ export function formatCronLog(s: DailyRunSummary): string {
   return (
     `[cron] slot=${s.slot} households=${s.households} evaluated=${s.evaluated} skipped=${s.skipped} deferred=${s.deferred} ` +
     `dispatched=${s.dispatched} alreadyDispatched=${s.alreadyDispatched} emails=${s.emails} failedEmails=${s.failedEmails} ` +
-    `errors=${s.errors.length}${purged !== null ? ` purged=${purged}` : ""} ` +
+    `pushes=${s.pushes} failedPushes=${s.failedPushes}` +
+    (s.weather ? ` weather=${s.weather.fetched}/${s.weather.coords - s.weather.cached} weatherFailed=${s.weather.failed} weatherMs=${s.ms.weather}` : "") +
+    ` errors=${s.errors.length}${purged !== null ? ` purged=${purged}` : ""} ` +
     `ms: load=${s.ms.load} eval=${s.ms.eval} dispatch=${s.ms.dispatch} purge=${s.ms.purge} total=${s.ms.total}`
   );
 }

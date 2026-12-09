@@ -146,6 +146,8 @@ export const household = pgTable("household", {
   rotationAutopilot: boolean("rotation_autopilot").notNull().default(false),
   /** Otomatik pilotun en son uyguladığı ay ('YYYY-MM'); aynı ay iki kez eklenmez */
   rotationAppliedMonth: text("rotation_applied_month"),
+  /** Bütçeli doldurma planı için aylık bütçe (₺); null: belirlenmedi (bkz. lib/plan/budget.ts) */
+  monthlyBudget: numeric("monthly_budget", { precision: 12, scale: 2, mode: "number" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -372,6 +374,11 @@ export const catalogPref = pgTable(
     checkIntervalDays: integer("check_interval_days"),
     storageHint: jsonb("storage_hint").$type<StorageHint>(),
     note: text("note"),
+    /**
+     * Hanenin girdiği tahmini fiyat (₺): bir satın alma birimi için (paket bilgisi varsa bir paket, yoksa kalemin
+     * biriminden bir tane). Bütçe planı yalnızca son sipariş fiyatı yoksa kullanır.
+     */
+    priceEstimate: numeric("price_estimate", { precision: 12, scale: 2, mode: "number" }),
     updatedAt: updatedAt(),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.catalogItemId] })],
@@ -622,7 +629,8 @@ export const alertDelivery = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    channel: text("channel", { enum: ["instant", "digest"] }).notNull(),
+    /** push: Web Push bildirimi (anlık uyarılar; e-postadan ayrı izlenir) */
+    channel: text("channel", { enum: ["instant", "digest", "push"] }).notNull(),
     sentAt: ts("sent_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.alertId, t.userId, t.channel] })],
@@ -803,6 +811,63 @@ export const familyCard = pgTable("family_card", {
 });
 
 /* ------------------------------------------------------------------ */
+/* Web Push abonelikleri, hava durumu önbelleği                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Bir cihazın (tarayıcının) Web Push aboneliği (RFC 8030/8291). Uç nokta, tarayıcının push hizmetine (Google FCM,
+ * Apple, Mozilla, Microsoft) aittir; yük uçtan uca şifrelenir (p256dh + auth). `householdId` boşsa kullanıcının
+ * tüm haneleri için geçerlidir. Uç nokta 404/410 dönerse abonelik silinir.
+ */
+export const pushSubscription = pgTable(
+  "push_subscription",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    householdId: uuid("household_id").references(() => household.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    /** Tarayıcının ECDH genel anahtarı (base64url, 65 bayt) */
+    p256dh: text("p256dh").notNull(),
+    /** Kimlik doğrulama sırrı (base64url, 16 bayt) */
+    auth: text("auth").notNull(),
+    /** Kısa cihaz etiketi ("Chrome · Android"); tam User-Agent saklanmaz */
+    userAgentLabel: text("user_agent_label"),
+    createdAt: createdAt(),
+    lastSuccessAt: ts("last_success_at"),
+    failureCount: integer("failure_count").notNull().default(0),
+  },
+  (t) => [index("push_subscription_user_idx").on(t.userId)],
+);
+
+/** Günlük hava tahmini (Open-Meteo): 0,1° yuvarlanmış koordinat + gün başına bir kayıt. Kişisel veri içermez. */
+export interface WeatherDay {
+  /** YYYY-MM-DD (koordinatın yerel günü) */
+  date: string;
+  tMin: number | null;
+  tMax: number | null;
+  /** km/sa */
+  windMax: number | null;
+  /** mm */
+  precip: number | null;
+}
+
+export const weatherCache = pgTable(
+  "weather_cache",
+  {
+    lat: doublePrecision("lat").notNull(),
+    lon: doublePrecision("lon").notNull(),
+    /** Tahminin alındığı gün (Europe/Istanbul) */
+    fetchedOn: date("fetched_on", { mode: "string" }).notNull(),
+    fetchedAt: ts("fetched_at").notNull().defaultNow(),
+    timezone: text("timezone"),
+    days: jsonb("days").$type<WeatherDay[]>().notNull().default([]),
+  },
+  (t) => [primaryKey({ columns: [t.lat, t.lon, t.fetchedOn] }), index("weather_cache_fetched_idx").on(t.fetchedOn)],
+);
+
+/* ------------------------------------------------------------------ */
 /* İlişkiler (db.query için)                                           */
 /* ------------------------------------------------------------------ */
 
@@ -918,3 +983,5 @@ export type EmailSuppression = typeof emailSuppression.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
 export type CalendarFeed = typeof calendarFeed.$inferSelect;
 export type FamilyCard = typeof familyCard.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscription.$inferSelect;
+export type WeatherCacheRow = typeof weatherCache.$inferSelect;

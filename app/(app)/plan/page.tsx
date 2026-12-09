@@ -1,4 +1,4 @@
-import { CalendarRange, Info, ScanLine, Upload } from "lucide-react";
+import { CalendarRange, Info, ScanLine, Upload, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
@@ -208,6 +208,13 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         <p className="text-center text-sm text-muted-foreground">
           {done}/{rows.length} kalem tamam
         </p>
+        {done < rows.length ? (
+          <Button asChild variant="outline" className="h-12 w-full">
+            <Link href={`/plan/butce?plan=${current.id}`}>
+              <Wallet aria-hidden /> Bütçeyle tamamla
+            </Link>
+          </Button>
+        ) : null}
         <dl className="grid grid-cols-2 gap-3 text-sm">
           {engine.summary ? (
             <>

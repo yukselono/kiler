@@ -25,6 +25,14 @@ function richState(): AlertState {
     orderLines: [
       { id: "ol", orderId: "o", title: "Kafa lambası", eta: "2026-10-15", receivedOn: null, orderStatus: "shipped", site: "Bauhaus", orderNo: "B-1" },
     ],
+    // Hava uyarıları: don + fırtına (bugün), aşırı sıcak (yarın; gerçekçi değil ama tüm kurallar için)
+    weather: {
+      place: "Ankara",
+      days: [
+        { date: "2026-10-15", tMin: -2, tMax: 8, windMax: 72, precip: 4 },
+        { date: "2026-10-16", tMin: 12, tMax: 34, windMax: 10, precip: 0 },
+      ],
+    },
   });
 }
 

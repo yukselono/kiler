@@ -50,6 +50,7 @@ Telefonda denemek için bilgisayarla aynı ağdayken `http://<bilgisayarın-yere
 | `pnpm cron:daily` | Günlük işi sunucusuz çalıştırır (hedefler → uyarılar → e-postalar) |
 | `pnpm params:dump` | Motor katsayılarını yazdırır |
 | `pnpm brand` | Logo, PWA simgeleri ve favicon'u `lib/brand.ts`'ten yeniden üretir |
+| `pnpm vapid` | Anlık bildirim (Web Push) için VAPID anahtar çifti üretir ve yazdırır (bkz. Anlık bildirim) |
 
 ## Yapı
 
@@ -186,8 +187,9 @@ Vitest → derleme → Playwright (Chromium, mobil görünüm). CI, Postgres'i s
 
 Günlük iş günde bir kez, küçük partiler hâlinde (idempotent) siler: süresi 7 günden önce dolmuş e-posta düğmesi
 belirteçleri, süresi geçmiş giriş doğrulamaları ve oturumlar, 180 günden eski `email_log` kayıtları, 180 gündür
-görülmeyen çözülmüş/onaylanmış uyarılar (gönderim kayıtlarıyla), 30 günden eski "bulunamadı" barkod önbelleği ve 30
-günden eski dağıtım kilitleri. Yeni tablo: `lib/services/purge.ts` → `purgeTargets`.
+görülmeyen çözülmüş/onaylanmış uyarılar (gönderim kayıtlarıyla), 30 günden eski "bulunamadı" barkod önbelleği, 30
+günden eski dağıtım kilitleri, 14 günden eski hava tahmini önbelleği ve 30 gündür hiç ulaşılamayan (10+ hata) anlık
+bildirim abonelikleri. Yeni tablo: `lib/services/purge.ts` → `purgeTargets`.
 
 ### E-posta teslimi
 
@@ -235,3 +237,49 @@ günden eski dağıtım kilitleri. Yeni tablo: `lib/services/purge.ts` → `purg
 Yeni ortam değişkeni yoktur. Bu özellikler yeni tablolar (`calendar_feed`, `family_card`) ve `household`
 tablosuna iki sütun ekler; dağıtımdan önce `pnpm db:migrate` çalıştırın. Çevrimdışı açılışı denemek için
 `pnpm build && pnpm start` ile panoyu bir kez çevrimiçi açın, sonra ağı kapatıp `/kesinti`'ye gidin.
+
+## Anlık bildirim, hava durumu, tarifler ve bütçe
+
+### Anlık bildirim (Web Push)
+
+- Standart Web Push (RFC 8030 / 8291 / 8292), ek bağımlılık olmadan `node:crypto` ile (`lib/push/`): VAPID ES256
+  imzası ve `aes128gcm` şifreleme. Bildirimin içeriği cihaza özel anahtarla şifrelenir; tarayıcının bildirim
+  hizmeti (Google FCM, Apple, Mozilla, Microsoft) içeriği göremez.
+- **Kurulum:** `pnpm vapid` bir anahtar çifti yazdırır. `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` ve `VAPID_SUBJECT`
+  (`mailto:` ya da `https:` adresi) değerlerini Vercel'de (Production + Preview) ve yerelde `.env.local`'da tanımlayın,
+  yeniden dağıtın. Özel anahtarı paylaşmayın. Anahtarlar yoksa özellik kapalıdır; Ayarlar → Bildirimler bunu söyler,
+  e-posta bildirimleri etkilenmez. Anahtar çiftini değiştirirseniz kayıtlı cihazlar çalışmaz; kullanıcılar anlık
+  bildirimi yeniden açmalıdır.
+- Kullanıcı Ayarlar → Bildirimler'de "Bu cihaza anlık bildirim gönder"i açar (izin istenir, abonelik
+  `push_subscription` tablosuna yazılır) ve deneme bildirimi gönderebilir. iPhone/iPad'de yalnızca ana ekrana
+  eklenmiş uygulamada çalışır (iOS 16.4+). Service worker yalnızca üretim derlemesinde olduğundan yerelde
+  `pnpm build && pnpm start` ile deneyin.
+- Günlük iş, anlık kanaldaki uyarıları e-postaya ek olarak bildirim olarak da gönderir: aynı tekrar ve sessiz saat
+  kuralları, üye başına "Kritik uyarıları anlık bildirimle de gönder" ayarı, alıcı başına tek bildirim (aynı etiketle
+  öncekinin yerine geçer), TTL 24 saat, yük en çok 3000 bayt. 404/410 dönen abonelik silinir, diğer hatalar sayacı
+  artırır ve gönderim bir sonraki dilimde yeniden denenir.
+
+### Hava durumu uyarıları (Open-Meteo)
+
+- Ayarlar → Hane'de il seçilir (81 il, `data/provinces.tr.ts`); hanenin `lat/lon` alanına il merkezinin koordinatı
+  yazılır. Coğrafi kodlama hizmeti kullanılmaz; eski serbest metin kayıtlarında il adı tanınırsa o kullanılır.
+- Günlük iş, değerlendirmeden önce her farklı 0,1°'ye yuvarlanmış koordinat için günde bir kez
+  `api.open-meteo.com` tahminini (7 gün; en düşük/en yüksek sıcaklık, rüzgâr, yağış) çeker ve `weather_cache`
+  tablosuna yazar (anahtar gerekmez; en fazla 30 sn, hatalar sonraki çalıştırmada yeniden denenir).
+- Kurallar (bugün ve sonraki 2 gün): `FROST_FORECAST` (en düşük ≤ 0 °C), `HEAT_FORECAST` (en yüksek ≥ 33 °C),
+  `STORM_FORECAST` (rüzgâr ≥ 60 km/sa ya da yağış ≥ 50 mm). Don ve sıcak uyarısı riskli konumda ürün varsa (ya da
+  ≤ −5 °C / ≥ 38 °C ise) anlık, değilse yalnızca haftalık özettedir; fırtına her zaman anlıktır.
+
+### Tarifler ve bütçe
+
+- **Bu hafta ne pişirsek? (`/tarifler`)**: `data/recipes.tr.ts`'teki 26 basit kiler tarifi eldeki stoğa göre
+  sıralanır (stoktaki malzeme + 60 gün içinde tarihi dolanları kullananlar önce). Panoda ilk iki tarif, kesinti
+  modunda çevrimdışı veriden ocaksız ve az sulu öneriler görünür.
+- **Bütçeyle tamamlama (`/plan/butce`)**: aylık hazırlık bütçesiyle eksiklerin ay ay alım planı (önce Kritik, sonra
+  bir günlük karşılama maliyeti düşük olan) ve ay sonu hazırlık skoru. Fiyat: son siparişteki tutar, yoksa kullanıcının
+  tahmini; katalogda varsayılan fiyat yoktur, fiyatı bilinmeyenler ayrı listelenir. "Bu ayı listeye ekle" alışveriş
+  listesine ekler (tekrar basmak çoğaltmaz).
+
+Bu özellikler yeni tablolar (`push_subscription`, `weather_cache`), `household.monthly_budget`,
+`catalog_pref.price_estimate` sütunları ve `alert_delivery.channel` için `push` değeri ekler; dağıtımdan önce
+`pnpm db:migrate` çalıştırın.
