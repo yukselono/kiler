@@ -17,6 +17,7 @@ import { dispatchHousehold } from "@/lib/services/notify";
 import {
   alertPushMessage,
   MAX_SUBSCRIPTIONS_PER_USER,
+  pushSubscriptionsForExport,
   removePushSubscription,
   savePushSubscription,
   userAgentLabel,
@@ -242,6 +243,16 @@ describe("abonelikler", () => {
     expect(await db.select().from(schema.pushSubscription).where(eq(schema.pushSubscription.userId, u.id))).toHaveLength(MAX_SUBSCRIPTIONS_PER_USER);
     await expect(savePushSubscription(db, u.id, null, { ...makeDevice(), endpoint: "https://evil.example.com/push" }, null)).rejects.toThrow();
     await expect(savePushSubscription(db, u.id, null, { ...makeDevice(), keys: { p256dh: "AAAA", auth: "BBBB" } }, null)).rejects.toThrow();
+  });
+
+  it("kişisel veri dışa aktarımı: cihaz etiketi ve hizmet; uç nokta ve anahtarlar yok", async () => {
+    const u = await makeUser(db);
+    const device = makeDevice(7);
+    await savePushSubscription(db, u.id, null, device, "Firefox · Android");
+    const out = await pushSubscriptionsForExport(db, u.id);
+    expect(out).toEqual([{ device: "Firefox · Android", pushService: "fcm.googleapis.com", createdAt: expect.any(String), lastSuccessAt: null, failureCount: 0 }]);
+    expect(JSON.stringify(out)).not.toContain(device.keys.auth);
+    expect(JSON.stringify(out)).not.toContain(device.endpoint);
   });
 
   it("izin verilen uç noktalar", () => {

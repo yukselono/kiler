@@ -5,7 +5,7 @@
  * - Gönderimde 404/410 → abonelik silinir; diğer hatalarda `failure_count` artar, başarıda sıfırlanır.
  * - Günlüğe uç nokta, anahtar ya da kişisel veri yazılmaz.
  */
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AlertRow } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/client";
@@ -205,4 +205,16 @@ export function testPushMessage(): PushMessage {
     tag: "kiler-deneme",
     url: "/ayarlar/bildirimler",
   };
+}
+
+/** Kişisel veri dışa aktarımı: kullanıcının anlık bildirim cihazları (uç nokta adresi ve anahtarlar olmadan). */
+export async function pushSubscriptionsForExport(db: Db, userId: string) {
+  const rows = await db.select().from(pushSubscription).where(eq(pushSubscription.userId, userId)).orderBy(desc(pushSubscription.createdAt));
+  return rows.map((r) => ({
+    device: r.userAgentLabel,
+    pushService: new URL(r.endpoint).hostname,
+    createdAt: r.createdAt.toISOString(),
+    lastSuccessAt: r.lastSuccessAt?.toISOString() ?? null,
+    failureCount: r.failureCount,
+  }));
 }

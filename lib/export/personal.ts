@@ -6,7 +6,8 @@
  * - üyelikler ve roller, kişisel bildirim ayarları,
  * - her hane için: ayarlar, kişiler (doğum tarihi ve sağlık alanları dahil), evcil hayvanlar, konumlar, cihazlar,
  *   sağlık bilgisi rızası,
- * - kullanıcının verdiği rızalar ve kullanıcıya giden e-postaların gönderim kaydı (içerik olmadan).
+ * - kullanıcının verdiği rızalar ve kullanıcıya giden e-postaların gönderim kaydı (içerik olmadan),
+ * - anlık bildirim alan cihazlar (cihaz etiketi ve bildirim hizmeti).
  *
  * Stok, plan ve sipariş verisi Excel dışa aktarımındadır (/api/export).
  *
@@ -21,6 +22,7 @@ import type { Db } from "@/lib/db/client";
 import { device, emailLog, household, location, membership, person, pet, session, user } from "@/lib/db/schema";
 import { resolveNotify, type NotifySettings } from "@/lib/notify";
 import { loadFamilyCardForExport } from "@/lib/services/family-card";
+import { pushSubscriptionsForExport } from "@/lib/services/push";
 import { userAgentLabel } from "@/lib/services/sessions";
 
 export const PERSONAL_EXPORT_FORMAT = "kiler-kisisel-veriler";
@@ -46,7 +48,10 @@ export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [
   // Aile acil durum kartı: toplanma alanı, kişiler, önemli numaralar (kişisel veri içerir)
   { key: "familyCard", collect: (db, { householdId }) => loadFamilyCardForExport(db, householdId) },
 ];
-export const ACCOUNT_SECTIONS: AccountSection[] = [];
+export const ACCOUNT_SECTIONS: AccountSection[] = [
+  // Anlık bildirim (Web Push) alan cihazlar: cihaz etiketi ve bildirim hizmeti (uç nokta ve anahtarlar olmadan)
+  { key: "pushSubscriptions", collect: (db, { userId }) => pushSubscriptionsForExport(db, userId) },
+];
 
 type Iso = string;
 const iso = (d: Date | null | undefined): Iso | null => (d ? d.toISOString() : null);
