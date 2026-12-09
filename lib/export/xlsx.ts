@@ -6,7 +6,8 @@
  *
  * CSV: UTF-8 + BOM, ayırıcı `;` (Türkçe Excel'in liste ayırıcısı; ondalık virgülle çakışmaz),
  * CRLF satır sonu, yalnızca başlık + veri satırları (başlık satırları yok), "Tamam" TRUE/FALSE
- * (Google Sheets'in onay kutusu CSV çıktısıyla aynı). Bu modül veritabanına erişmez.
+ * (Google Sheets'in onay kutusu CSV çıktısıyla aynı). `=`, `+`, `-`, `@`, sekme ya da satır başıyla başlayan
+ * metin hücrelerinin başına `'` eklenir (formül enjeksiyonu). Bu modül veritabanına erişmez.
  */
 import ExcelJS from "exceljs";
 import { diffDays, formatDateTr, formatLotDate, parseIso } from "@/lib/dates";
@@ -159,13 +160,26 @@ export async function buildExportWorkbook(data: ExportData): Promise<Buffer> {
   return Buffer.from(out as ArrayBuffer);
 }
 
-function csvCell(v: ListCell): string {
-  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-  return String(v);
+/** Hesap tablosunun formül olarak yorumlayabileceği başlangıç karakterleri (CSV formül enjeksiyonu, OWASP). */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * Metin hücresini CSV için zararsızlaştırır: `=`, `+`, `-`, `@`, sekme ya da satır başıyla başlıyorsa başına `'`
+ * eklenir; Excel / Sheets / LibreOffice hücreyi formül değil metin olarak açar. Sayılar (ör. negatif "Kalan gün")
+ * olduğu gibi kalır.
+ */
+export function neutralizeCsvFormula(text: string): string {
+  return FORMULA_START.test(text) ? `'${text}` : text;
 }
 
-/** `.csv`: yalnızca Liste sayfası; UTF-8 BOM, `;` ayırıcı, CRLF. */
+export function csvCell(v: ListCell): string {
+  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+  if (typeof v === "number") return String(v);
+  return neutralizeCsvFormula(v);
+}
+
+/** `.csv`: yalnızca Liste sayfası; UTF-8 BOM, `;` ayırıcı, CRLF. Metin hücreleri formül enjeksiyonuna karşı korunur. */
 export function buildExportCsv(data: ExportData): string {
-  const rows = [listHeaders(data.planDays), ...buildListRows(data).map((r) => r.map(csvCell))];
+  const rows = [listHeaders(data.planDays).map(neutralizeCsvFormula), ...buildListRows(data).map((r) => r.map(csvCell))];
   return `\uFEFF${toCsv(rows, ";")}\r\n`;
 }
