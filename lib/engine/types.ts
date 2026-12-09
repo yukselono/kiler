@@ -39,6 +39,8 @@ export interface HouseholdInput {
   seasonWinterStart: string;
   /** 'MM-DD', varsayılan '05-15' */
   seasonSummerStart: string;
+  /** Kamp ocağının valf tipi (lib/engine/valve.ts); yoksa katalogdaki kamp ocağının tipi */
+  stoveValveType?: string | null;
 }
 
 export interface PersonInput {
@@ -104,6 +106,10 @@ export interface CatalogItemInput {
   dateTypeDefault?: "STT" | "TETT" | "SKT" | "none";
   sensitivities?: string[];
   maxStorageC?: number | null;
+  /** Gaz kartuşu / ocak valf tipi (lib/engine/valve.ts) */
+  valveType?: string | null;
+  /** Hanenin öncelik tercihi (catalog_pref.priority); varsa kuralın önerdiği önceliğe üstün gelir */
+  preferredPriority?: Priority | null;
   note?: string | null;
 }
 
@@ -215,6 +221,8 @@ export interface LotInput {
   product?: { packSize?: number | null; packUnit?: string | null; kcalPerPack?: number | null } | null;
   locationId?: string | null;
   needsCheck?: boolean;
+  /** Ürünün valf tipi (gaz kartuşu); yoksa katalog kaleminin tipi varsayılır */
+  valveType?: string | null;
 }
 
 export type LotStockState =
@@ -222,7 +230,8 @@ export type LotStockState =
   | "expiring" // plan bitmeden dolacak ("yakında dolacak")
   | "expired" // tarihi geçmiş
   | "excluded" // tüketildi/atıldı vb. ya da bu plana sayılmaz
-  | "unconvertible"; // birim hedefe çevrilemedi
+  | "unconvertible" // birim hedefe çevrilemedi
+  | "mismatch"; // gaz kartuşu ocağın valf tipine uymuyor (sayılmaz)
 
 export interface LotContribution {
   lotId: string;
@@ -245,6 +254,10 @@ export interface StockLine {
   expired: number;
   /** Tarihi geçmiş TETT'li miktar: "kontrol edip tüket" (sayılıp sayılmaması `params.stock.expiredTett`) */
   expiredTett: number;
+  /** Ocağın valf tipine uymayan kartuş miktarı (sayılmaz; yalnızca kartuş kalemlerinde) */
+  mismatched?: number;
+  /** Uyumsuz kartuşlar için Türkçe açıklama ("3 adet kartuş ocağın valf tipine uymuyor…") */
+  stockNote?: string;
   gap: number;
   /** min(1, current/target) */
   ratio: number;

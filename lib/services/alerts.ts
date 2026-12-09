@@ -101,6 +101,7 @@ export async function buildAlertState(
       current: line.current,
       unit: line.target.unit,
       ratio: line.ratio,
+      stockNote: line.stockNote ?? null,
     })),
   );
 

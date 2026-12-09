@@ -119,6 +119,8 @@ export interface AlertStockLine {
   unit: string;
   /** min(1, current / quantity) */
   ratio: number;
+  /** Stokta olup sayılmayan miktar hakkında açıklama (ör. ocağın valf tipine uymayan kartuşlar; SPEC §6.4) */
+  stockNote?: string | null;
 }
 
 export interface AlertCheck {

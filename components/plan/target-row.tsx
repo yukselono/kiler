@@ -13,6 +13,7 @@ import type { PackInfo, Priority, TraceStep } from "@/lib/engine/types";
 import { formatNumber, priorityLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
 import { cn } from "@/lib/utils";
+import { PrefButton, type PrefDrawerData } from "./pref-drawer";
 
 export interface TargetRowData {
   planId: string;
@@ -36,6 +37,10 @@ export interface TargetRowData {
   onList: boolean;
   /** Alışveriş listesine eklenebilir mi (görevler ve "doktora sor" kalemleri hariç) */
   listable: boolean;
+  /** Stokta olup sayılmayan miktarın açıklaması (ör. ocağa uymayan kartuşlar) */
+  stockNote?: string | null;
+  /** Kalem tercihleri çekmecesi verisi (yalnızca düzenleyiciye) */
+  prefs?: PrefDrawerData | null;
 }
 
 const priorityStyle: Record<Priority, string> = {
@@ -127,6 +132,11 @@ export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean
         {t.expiredTett > 0 ? (
           <p className="text-xs text-destructive">{q(t.expiredTett, t.unit)} TETT geçmiş: kalite düşmüş olabilir, kontrol edip tüketin ya da yenileyin.</p>
         ) : null}
+        {t.stockNote ? (
+          <p className="text-xs text-warning-foreground dark:text-warning" data-testid="target-stock-note">
+            {t.stockNote}
+          </p>
+        ) : null}
 
         <div className="flex flex-wrap gap-1">
           <Button variant="ghost" className="h-10 px-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -148,6 +158,7 @@ export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean
                   <ListPlus /> Listeye ekle
                 </Button>
               ) : null}
+              {t.prefs ? <PrefButton data={t.prefs} /> : null}
             </>
           ) : null}
         </div>

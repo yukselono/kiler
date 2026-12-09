@@ -8,6 +8,12 @@
 #   kcal_per_pack (gıda kalemleri için tipik paket kalorisi), default_quantity (sabit kurallar için),
 #   storage_hint, valve_type, note
 #
+# valve_type (kamp ocağı ve kartuşlar; lib/engine/valve.ts):
+#   msf1a   — bütan kartuş (MSF-1a), portatif kamp ocağı, 220–227 g
+#   delmeli — delmeli kartuş, 190 g (C206 tipi)
+#   vidali  — vidalı valf (EN 417 / Lindal), 230 g, 450 g
+#   bayonet — bayonet / valfli (CV 300 / CV 470)
+#
 # Kategoriler: Su, Gıda, Bebek, Hijyen, Sağlık, Pişirme, Isınma, Enerji, İletişim, Para & belge, Güvenlik, Yapılacak
 
 # ---------------------------------------------------------------- Su
@@ -95,6 +101,7 @@
   sensitivities: [heat_sensitive, cold_performance, hazard_child, odor_source]
   max_storage_c: 50
   rule_key: water.boil_gas
+  valve_type: msf1a
   note: "Depolanan su tavanını aşan günlerde suyu kaynatmak için."
 
 # ---------------------------------------------------------------- Gıda
@@ -258,6 +265,52 @@
   sensitivities: [humidity_sensitive]
   rule_key: food.salt
   pack: { size: 750, unit: g }
+
+# Evcil hayvan maması (SPEC §5.1): hedef = günlük mama (g, kişiler ayarından) × gün, türe göre.
+- slug: kedi-mamasi-kuru
+  name: Kuru kedi maması
+  category: Gıda
+  unit: kg
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [heat_sensitive, humidity_sensitive]
+  max_storage_c: 30
+  rule_key: pets.food_cat
+  scope: both
+  pack: { size: 1.5, unit: kg }
+  storage_hint: { text: "Ağzı kapalı kapta; serin, kuru yerde" }
+  note: "Alıştığı mamadan alın; mama değişimi kesintide mide sorunu yapabilir. Acil çantaya 3 günlük konulur."
+
+- slug: kopek-mamasi-kuru
+  name: Kuru köpek maması
+  category: Gıda
+  unit: kg
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [heat_sensitive, humidity_sensitive, heavy]
+  max_storage_c: 30
+  rule_key: pets.food_dog
+  scope: both
+  pack: { size: 3, unit: kg }
+  storage_hint: { text: "Ağzı kapalı kapta; serin, kuru yerde" }
+  note: "Alıştığı mamadan alın; mama değişimi kesintide mide sorunu yapabilir. Acil çantaya 3 günlük konulur."
+
+- slug: evcil-hayvan-mamasi
+  name: Evcil hayvan maması (kuş, kemirgen vb.)
+  category: Gıda
+  unit: kg
+  default_priority: onemli
+  preferred_source: Migros
+  date_type_default: TETT
+  sensitivities: [heat_sensitive, humidity_sensitive]
+  max_storage_c: 30
+  rule_key: pets.food_other
+  scope: both
+  pack: { size: 1, unit: kg }
+  storage_hint: { text: "Ağzı kapalı kapta; serin, kuru yerde" }
+  note: "Kedi ve köpek dışındaki türler için; yem ya da mama, alıştığı ürün."
 
 # ---------------------------------------------------------------- Bebek
 - slug: bebek-mamasi
@@ -550,7 +603,8 @@
   date_type_default: none
   check: { kind: kit_review, interval_days: 365 }
   rule_key: cooking.stove
-  note: "Kartuş ve ocak valf tipi eşleşmeli. Yalnızca havalandırılan alanda kullanın."
+  valve_type: msf1a
+  note: "Kartuş ve ocak valf tipi eşleşmeli (portatif ocak: bütan MSF-1a kartuş). Yalnızca havalandırılan alanda kullanın."
 
 - slug: kamp-ocagi-kartus
   name: Gaz kartuşu (kamp ocağı)
@@ -563,8 +617,9 @@
   max_storage_c: 50
   check: { kind: kit_review, interval_days: 365 }
   rule_key: cooking.gas
+  valve_type: msf1a
   pack: { size: 227, unit: g }
-  note: "Kartuş boyutu ürüne göre (227 g, 450 g…). Yazın sıcak balkonda, kışın soğukta bırakmayın."
+  note: "Kartuş boyutu ve valf tipi ürüne göre (bütan MSF-1a 227 g, delmeli 190 g, vidalı EN 417 230/450 g, bayonet CV). Yalnızca ocağınıza uyan tip sayılır. Yazın sıcak balkonda, kışın soğukta bırakmayın."
 
 - slug: cakmak
   name: Çakmak

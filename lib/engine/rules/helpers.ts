@@ -5,6 +5,7 @@ import type { EngineContext } from "../context";
 import { fmt } from "../format";
 import { fixFloat } from "../round";
 import type { CatalogItemInput, PackInfo, Priority, TraceStep } from "../types";
+import { valveLabel } from "../valve";
 
 export interface TargetDraft {
   quantity: number;
@@ -62,4 +63,15 @@ export function personsText(n: number): string {
 /** Katalogdaki varsayılan miktar (yoksa 1) */
 export function defaultQuantity(item: CatalogItemInput): number {
   return item.defaultQuantity != null && item.defaultQuantity > 0 ? item.defaultQuantity : 1;
+}
+
+/**
+ * Kartuş hedeflerinin notu: ocağın valf tipi ve yalnızca uyan kartuşların sayıldığı.
+ * Valf tipi bilinmiyorsa (katalogda ve hanede yok) not yok.
+ */
+export function cartridgeValveNote(ctx: EngineContext): string | undefined {
+  const v = ctx.stoveValve;
+  if (!v.type) return undefined;
+  const source = v.source === "household" ? "" : " (katalog varsayılanı; Ayarlar → Hane bilgileri'nden değiştirebilirsiniz)";
+  return `Ocak valf tipi: ${valveLabel(v.type)}${source}. Stokta yalnızca bu tipe uyan kartuşlar sayılır.`;
 }

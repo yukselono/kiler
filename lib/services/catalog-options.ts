@@ -17,6 +17,8 @@ export async function catalogOptions(db: Db, householdId: string) {
     packUnit: e.item.packUnit,
     priority: e.priority,
     store: e.store,
+    valveType: e.item.valveType,
+    kcalPerPack: e.item.kcalPerPack,
   }));
 }
 
@@ -29,6 +31,9 @@ export async function productOptions(db: Db, householdId: string) {
       name: product.name,
       packSize: product.packSize,
       packUnit: product.packUnit,
+      kcalPerPack: product.kcalPerPack,
+      valveType: product.valveType,
+      householdId: product.householdId,
     })
     .from(product)
     .where(or(isNull(product.householdId), eq(product.householdId, householdId)))

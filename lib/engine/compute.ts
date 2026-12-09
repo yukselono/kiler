@@ -1,14 +1,15 @@
 /**
  * computeTargets: hane + plan → hedef listesi (SPEC §5.3, §6). Saf ve deterministik: aynı girdi aynı çıktıyı verir.
  */
-import { CATEGORIES, outageLabel, priorityOrder } from "@/lib/i18n/tr";
+import { CATEGORIES, outageLabel, priorityLabel, priorityOrder } from "@/lib/i18n/tr";
 import { buildContext, type EngineContext } from "./context";
 import { fmt } from "./format";
 import { packFor } from "./pack";
 import { buildRotation } from "./rotation";
 import { fixFloat } from "./round";
 import { isTodoRule, RULES } from "./rules";
-import type { CatalogItemInput, EngineInput, EngineResult, Target } from "./types";
+import { PET_FOOD_RULE_KEY, petFoodKind } from "./rules/pets";
+import type { CatalogItemInput, EngineInput, EngineResult, PackInfo, PreferredPack, Target } from "./types";
 
 const collator = new Intl.Collator("tr-TR");
 
@@ -78,12 +79,35 @@ function planNotes(ctx: EngineContext): string[] {
   if (ctx.devicesAreDefault && ctx.devices.length > 0) {
     notes.push(`Pilli cihaz eklenmemiş; pil hedefi varsayılan cihazlarla (${ctx.devices.map((d) => d.name).join(", ")}) hesaplandı.`);
   }
-  const petsWithFood = ctx.pets.filter((p) => p.foodGPerDay > 0);
-  if (petsWithFood.length > 0) {
-    const parts = petsWithFood.map((p) => `${p.name?.trim() || p.species}: ${fmt(p.foodGPerDay)} g × ${ctx.days} gün = ${fmt(p.foodGPerDay * ctx.days)} g`);
+  // Mama kalemi katalogda yoksa (ör. tohum güncellenmemiş) eski not: miktar yine gösterilir.
+  const petsWithoutItem = ctx.pets.filter((p) => p.foodGPerDay > 0 && !ctx.availableRuleKeys.has(PET_FOOD_RULE_KEY[petFoodKind(p.species)]));
+  if (petsWithoutItem.length > 0) {
+    const parts = petsWithoutItem.map((p) => `${p.name?.trim() || p.species}: ${fmt(p.foodGPerDay)} g × ${ctx.days} gün = ${fmt(p.foodGPerDay * ctx.days)} g`);
     notes.push(`Evcil hayvan maması (katalogda ayrı kalem yok): ${parts.join("; ")}. Suyu içme suyu hedefine eklendi.`);
   }
   return notes;
+}
+
+/**
+ * "Neden?" metnine paket bilgisi (SPEC §5.3, §6.2):
+ * - kalori hedefleri: paket kalorisi etiketten mi (tercih edilen ürünün kcal'si) yoksa kategori tahmini mi;
+ * - diğerleri: paket tercih edilen üründen geldiyse hangi ürün ve kaç paket.
+ * Katalog paketiyle yapılan yuvarlamada (ürün seçilmemiş) ölçü birimli hedeflere ek metin yok.
+ */
+export function packReason(unit: string, pack: PackInfo | undefined, preferred: PreferredPack | undefined): string | null {
+  if (unit === "kcal") {
+    if (!pack) return null;
+    const count = `≈ ${fmt(pack.count)} paket`;
+    if (preferred?.kcalPerPack && preferred.kcalPerPack > 0) {
+      return `Paket kalorisi etiketten: ${pack.productName ? `${pack.productName}, ` : ""}${fmt(pack.size)} kcal/paket → ${count}.`;
+    }
+    const basis = pack.productName ? ` (${pack.productName} paket boyutu × kategorinin kalori yoğunluğu)` : "";
+    return `Paket kalorisi kategori tahmini: ${fmt(pack.size)} kcal/paket${basis} → ${count}. Ürünün etiketteki kalorisini girerseniz daha doğru hesaplanır.`;
+  }
+  if (pack?.productName && preferred) {
+    return `Paket yuvarlama tercih edilen üründen: ${pack.productName} (${fmt(pack.size)} ${pack.unit}) → ${fmt(pack.count)} paket.`;
+  }
+  return null;
 }
 
 export function computeTargets(input: EngineInput): EngineResult {
@@ -99,16 +123,23 @@ export function computeTargets(input: EngineInput): EngineResult {
     if (!isTodoRule(item.ruleKey) && !(draft.quantity > 0)) continue;
     const unit = draft.unit ?? item.unit;
     const quantity = fixFloat(draft.quantity);
+    const computedPriority = draft.priority ?? item.defaultPriority;
     const target: Target = {
       slug: item.slug,
       quantity,
       unit,
-      priority: draft.priority ?? item.defaultPriority,
+      // Hanenin öncelik tercihi kuralın önceliğine üstün gelir (SPEC §5.3)
+      priority: item.preferredPriority ?? computedPriority,
       reason: draft.reason,
       trace: draft.trace,
     };
+    if (item.preferredPriority && item.preferredPriority !== computedPriority) {
+      target.reason = `${target.reason} Öncelik hane tercihiyle ${priorityLabel[item.preferredPriority]} (önerilen: ${priorityLabel[computedPriority]}).`;
+    }
     const pack = draft.pack ?? packFor(quantity, unit, item, ctx.preferredPacks[item.slug], nominalVoltage);
     if (pack) target.pack = pack;
+    const packText = packReason(unit, pack, ctx.preferredPacks[item.slug]);
+    if (packText) target.reason = `${target.reason} ${packText}`;
     if (draft.note) target.note = draft.note;
     targets.push(target);
   }

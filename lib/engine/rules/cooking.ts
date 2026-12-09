@@ -1,7 +1,8 @@
 /** Pişirme kuralları (SPEC §6.4). */
 import { fmt } from "../format";
 import { ceilInt, fixFloat } from "../round";
-import { pv, type Rule, step } from "./helpers";
+import { valveLabel } from "../valve";
+import { cartridgeValveNote, pv, type Rule, step } from "./helpers";
 import { cartridgePack, cartridgeSize } from "./water";
 
 /** Kamp ocağı: planda kamp ocağı varsa 1; asıl ocak bu kesintilerde çalışmıyorsa Kritik. */
@@ -18,6 +19,7 @@ export const campStove: Rule = (ctx) => {
       ? `Bu senaryoda ${primary} çalışmaz: kamp ocağı tek pişirme yolu (${fmt(quantity)} adet).`
       : `Yedek pişirme için ${fmt(quantity)} adet. Kartuş ve ocak valf tipi eşleşmeli.`,
     trace: [step(ctx, "Kamp ocağı", quantity, "adet", "cooking.stoves")],
+    ...(ctx.stoveValve.type ? { note: `Valf tipi: ${valveLabel(ctx.stoveValve.type)}. Aldığınız kartuşlar bu tipe uymalı.` } : {}),
   };
 };
 
@@ -47,6 +49,7 @@ export const cookingGas: Rule = (ctx, item) => {
       step(ctx, "Hedef", quantity, "adet"),
     ],
     pack: cartridgePack(size, quantity),
+    ...(cartridgeValveNote(ctx) ? { note: cartridgeValveNote(ctx) } : {}),
   };
 };
 

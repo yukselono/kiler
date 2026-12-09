@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { ScoreRing } from "@/components/app/score";
 import { AddGapsButton, AddTargetButton } from "@/components/plan/plan-bulk";
 import { DurationChips, NewPlanButton, PlanEditButton, type PlanSummary, PlanTabs } from "@/components/plan/plan-controls";
+import type { PrefDrawerData } from "@/components/plan/pref-drawer";
 import { TargetRow, type TargetRowData } from "@/components/plan/target-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,8 @@ import { CATEGORIES, DISCLAIMER, durationLabel, formatNumber, outageLabel, prior
 import { gapToListInput } from "@/lib/list-input";
 import type { ListAddInput } from "@/lib/services/list";
 import { listItems } from "@/lib/services/list";
-import { buildEngineInput, loadHouseholdModel, primaryPlan } from "@/lib/services/model";
+import { productOptions } from "@/lib/services/catalog-options";
+import { buildEngineInput, type CatalogEntry, loadHouseholdModel, primaryPlan } from "@/lib/services/model";
 import { getPlanStock } from "@/lib/services/targets";
 import { cn } from "@/lib/utils";
 
@@ -68,9 +70,37 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   }
 
   const show = one(sp.goster) === "eksik" ? "eksik" : one(sp.goster) === "kritik" ? "kritik" : "hepsi";
-  const [stock, list] = await Promise.all([getPlanStock(db, model, current, today), listItems(db, ctx.householdId)]);
+  const [stock, list, products] = await Promise.all([
+    getPlanStock(db, model, current, today),
+    listItems(db, ctx.householdId),
+    writable ? productOptions(db, ctx.householdId) : Promise.resolve([]),
+  ]);
   const engine = computeTargets(buildEngineInput(model, current, today));
   const onList = new Set(list.map((l) => l.catalogItemId));
+  const productsByItem = new Map<string, typeof products>();
+  for (const p of products) if (p.catalogItemId) productsByItem.set(p.catalogItemId, [...(productsByItem.get(p.catalogItemId) ?? []), p]);
+  const prefsFor = (entry: CatalogEntry): PrefDrawerData => ({
+    catalogItemId: entry.item.id,
+    itemName: entry.item.name,
+    unit: entry.item.unit,
+    preferredProductId: entry.pref?.preferredProductId ?? null,
+    preferredSource: entry.pref?.preferredSource ?? null,
+    priority: entry.pref?.priority ?? null,
+    checkIntervalDays: entry.pref?.checkIntervalDays ?? null,
+    defaults: {
+      source: entry.item.preferredSource,
+      priority: entry.item.defaultPriority,
+      checkIntervalDays: entry.item.checkIntervalDays,
+      pack: entry.item.packSize && entry.item.packUnit ? `${formatNumber(entry.item.packSize, 2)} ${entry.item.packUnit}` : null,
+    },
+    products: (productsByItem.get(entry.item.id) ?? []).map((p) => ({
+      id: p.id,
+      label: [p.brand, p.name].filter(Boolean).join(" "),
+      packSize: p.packSize,
+      packUnit: p.packUnit,
+      kcalPerPack: p.kcalPerPack,
+    })),
+  });
 
   const rows = stock.lines
     .map((l) => {
@@ -97,6 +127,8 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         note: l.target.note ?? null,
         onList: onList.has(l.catalogItemId),
         listable: entry.item.category !== TASK_CATEGORY && l.target.priority !== "doktora",
+        stockNote: l.stockNote ?? null,
+        prefs: writable && entry.item.category !== TASK_CATEGORY ? prefsFor(entry) : null,
         category: entry.item.category,
       };
       return row;

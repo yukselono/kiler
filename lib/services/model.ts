@@ -114,6 +114,7 @@ export function toHouseholdInput(hh: Household): HouseholdInput {
     hasCar: hh.hasCar,
     seasonWinterStart: hh.seasonWinterStart,
     seasonSummerStart: hh.seasonSummerStart,
+    stoveValveType: hh.stoveValveType,
   };
 }
 
@@ -186,6 +187,8 @@ export function toCatalogItemInput(entry: CatalogEntry): CatalogItemInput {
     dateTypeDefault: item.dateTypeDefault,
     sensitivities: item.sensitivities,
     maxStorageC: item.maxStorageC,
+    valveType: item.valveType,
+    preferredPriority: entry.pref?.priority ?? null,
     note: entry.pref?.note ?? item.note,
   };
 }

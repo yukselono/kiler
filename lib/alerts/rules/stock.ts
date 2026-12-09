@@ -35,6 +35,8 @@ function stockPayload(line: AlertStockLine, ratio: number, thresholdPercent: num
 }
 
 const n = (v: number) => formatNumber(v, 2);
+/** Sayılmayan stok açıklaması (valf tipi uyumsuz kartuşlar) mesajın sonuna eklenir. */
+const note = (line: AlertStockLine) => (line.stockNote ? ` ${line.stockNote}` : "");
 
 export function stockRules(ctx: RuleContext): AlertCandidate[] {
   const below = ctx.alerts.belowTargetRatio;
@@ -58,7 +60,7 @@ export function stockRules(ctx: RuleContext): AlertCandidate[] {
         severity: "high",
         channel: "instant",
         title: `Kritik eksik: ${line.name}`,
-        message: `Hedef ${n(p.target)} ${p.unit}, mevcut ${n(p.current)} ${p.unit}, eksik ${n(p.gap)} ${p.unit} (${line.planName}).`,
+        message: `Hedef ${n(p.target)} ${p.unit}, mevcut ${n(p.current)} ${p.unit}, eksik ${n(p.gap)} ${p.unit} (${line.planName}).${note(line)}`,
         payload: p,
       });
     } else if ((line.priority === "onemli" || line.priority === "iyi") && ratio < below) {
@@ -71,7 +73,7 @@ export function stockRules(ctx: RuleContext): AlertCandidate[] {
         severity: "low",
         channel: "digest",
         title: `Hedefin altında: ${line.name}`,
-        message: `Karşılanma %${p.percent}: ${n(p.current)} / ${n(p.target)} ${p.unit} (${line.planName}).`,
+        message: `Karşılanma %${p.percent}: ${n(p.current)} / ${n(p.target)} ${p.unit} (${line.planName}).${note(line)}`,
         payload: p,
       });
     }
