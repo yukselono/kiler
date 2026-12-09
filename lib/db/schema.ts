@@ -642,13 +642,55 @@ export const emailLog = pgTable(
     kind: text("kind").notNull(),
     html: text("html"),
     text: text("text"),
-    status: text("status", { enum: ["sent", "dev", "failed"] }).notNull(),
+    /**
+     * sent | dev | failed; suppressed: engellenen adrese gönderilmedi; bounced / complained: Resend webhook'u
+     * gönderilmiş e-postanın kalıcı geri döndüğünü ya da istenmeyen olarak işaretlendiğini bildirdi.
+     */
+    status: text("status", { enum: ["sent", "dev", "failed", "suppressed", "bounced", "complained"] }).notNull(),
     providerId: text("provider_id"),
     error: text("error"),
     createdAt: createdAt(),
   },
-  (t) => [index("email_log_created_idx").on(t.createdAt)],
+  (t) => [index("email_log_created_idx").on(t.createdAt), index("email_log_provider_idx").on(t.providerId)],
 );
+
+/**
+ * E-posta gönderilmeyecek adresler (Resend webhook'u: kalıcı geri dönme ya da şikâyet). Adres küçük harfle saklanır.
+ * `bounce`: hiçbir e-posta gönderilmez; `complaint`: yalnızca kullanıcının kendi istediği giriş kodu gönderilir.
+ */
+export const emailSuppression = pgTable("email_suppression", {
+  email: text("email").primaryKey(),
+  reason: text("reason", { enum: ["bounce", "complaint"] }).notNull(),
+  /** Sağlayıcının verdiği kısa neden (ör. bounce alt türü); kişisel veri içermez */
+  detail: text("detail"),
+  providerId: text("provider_id"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Günlük işin hane bazında dağıtım kilidi: `(hane, dilim)` için tek kayıt. Dilim = UTC tarih + çalıştırma penceresi
+ * (ör. "2026-12-09@05"). Aynı dilimde üst üste binen çalıştırmalardan (Vercel'in iki kez tetiklemesi, GitHub
+ * Actions) yalnızca kaydı ekleyebilen dağıtır.
+ */
+export const dispatchClaim = pgTable(
+  "dispatch_claim",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    slot: text("slot").notNull(),
+    claimedAt: ts("claimed_at").notNull().defaultNow(),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.slot] }), index("dispatch_claim_claimed_idx").on(t.claimedAt)],
+);
+
+/** Günlük işin genel işaretleri (ör. son temizlik, son yönetici uyarısı): anahtar → son zaman. Seyreltme için. */
+export const cronState = pgTable("cron_state", {
+  key: text("key").primaryKey(),
+  at: ts("at").notNull(),
+});
 
 export const auditLog = pgTable(
   "audit_log",
@@ -809,4 +851,5 @@ export type Order = typeof orders.$inferSelect;
 export type OrderLine = typeof orderLine.$inferSelect;
 export type ListItem = typeof listItem.$inferSelect;
 export type AlertRow = typeof alert.$inferSelect;
+export type EmailSuppression = typeof emailSuppression.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

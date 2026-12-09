@@ -1,0 +1,207 @@
+/**
+ * dispatchHousehold: dilim kilidi, "en fazla bir kez" gönderim kaydı (çökme sınırsız tekrar gönderime yol açmaz),
+ * başarısız gönderimin geri alınması, toplu belirteç ekleme, List-Unsubscribe başlıkları, engellenen adresler.
+ */
+import type { PGlite } from "@electric-sql/pglite";
+import { and, eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Db } from "@/lib/db/client";
+import * as schema from "@/lib/db/schema";
+import type { SendEmailInput, SendEmailResult } from "@/lib/email/send";
+import { evaluateHousehold } from "@/lib/services/alerts";
+import { dispatchHousehold, dispatchSlot, TOKEN_TTL_MS, UNSUBSCRIBE_TTL_MS, unsubscribeHeaders } from "@/lib/services/notify";
+import { createImportTestDb } from "../import/db";
+import { addMember, makeUser } from "../settings/db";
+import { DAY, deliveriesFor, HOUR, makeAlertingHousehold, NOW, withEnv } from "./helpers";
+
+const mail = vi.hoisted(() => ({
+  sent: [] as SendEmailInput[],
+  behave: "ok" as "ok" | "fail" | "crash" | "suppressed",
+  crashFor: null as string | null,
+}));
+
+vi.mock("@/lib/email/send", () => ({
+  sendEmail: async (input: SendEmailInput): Promise<SendEmailResult> => {
+    mail.sent.push(input);
+    if (mail.behave === "crash" || mail.crashFor === input.to) throw new Error("süreç gönderimden hemen sonra öldü");
+    if (mail.behave === "fail") return { ok: false, error: "rate_limit_exceeded" };
+    if (mail.behave === "suppressed") return { ok: false, suppressed: true, error: "suppressed" };
+    return { ok: true, id: `re_${mail.sent.length}` };
+  },
+}));
+
+let db: Db;
+let client: PGlite;
+
+beforeAll(async () => {
+  ({ db, client } = await createImportTestDb());
+});
+afterAll(async () => {
+  await client.close();
+});
+beforeEach(() => {
+  mail.sent = [];
+  mail.behave = "ok";
+  mail.crashFor = null;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+async function setup() {
+  const ctx = await makeAlertingHousehold(db);
+  await evaluateHousehold(db, ctx.householdId, { now: NOW });
+  return ctx;
+}
+
+const instantMails = () => mail.sent.filter((m) => m.kind === "alert");
+
+describe("dispatchSlot", () => {
+  it("en son çalıştırma saatine (UTC 05, 07, 15) yuvarlar; 05'ten önce önceki günün 15'i", () => {
+    expect(dispatchSlot(new Date("2026-12-09T05:00:00Z"))).toBe("2026-12-09@05");
+    expect(dispatchSlot(new Date("2026-12-09T05:41:00Z"))).toBe("2026-12-09@05");
+    expect(dispatchSlot(new Date("2026-12-09T07:00:01Z"))).toBe("2026-12-09@07");
+    expect(dispatchSlot(new Date("2026-12-09T14:59:59Z"))).toBe("2026-12-09@07");
+    expect(dispatchSlot(new Date("2026-12-09T23:10:00Z"))).toBe("2026-12-09@15");
+    expect(dispatchSlot(new Date("2026-12-09T02:00:00Z"))).toBe("2026-12-08@15");
+    expect(dispatchSlot(new Date("2027-01-01T03:00:00Z"))).toBe("2026-12-31@15");
+  });
+});
+
+describe("dispatchHousehold: tekil dağıtım", () => {
+  it("aynı dilimde ikinci çağrı hiçbir şey yapmaz; sonraki dilimde gönderilmiş uyarı yeniden gitmez", async () => {
+    const ctx = await setup();
+    const first = await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(first).toMatchObject({ skipped: false, instantEmails: 1, digestEmails: 1 });
+
+    const second = await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + 10 * 60_000));
+    expect(second.skipped).toBe(true);
+
+    const nextSlot = await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + 6 * HOUR));
+    expect(nextSlot).toMatchObject({ skipped: false, instantEmails: 0, digestEmails: 0 });
+    expect(instantMails()).toHaveLength(1);
+    expect(mail.sent.filter((m) => m.kind === "digest")).toHaveLength(1);
+
+    const [claim] = await db
+      .select()
+      .from(schema.dispatchClaim)
+      .where(and(eq(schema.dispatchClaim.householdId, ctx.householdId), eq(schema.dispatchClaim.slot, dispatchSlot(NOW))));
+    expect(claim.finishedAt).not.toBeNull();
+  });
+
+  it("eşzamanlı iki dağıtımdan yalnızca biri gönderir", async () => {
+    const ctx = await setup();
+    const [a, b] = await Promise.all([dispatchHousehold(db, ctx.householdId, NOW), dispatchHousehold(db, ctx.householdId, NOW)]);
+    expect([a.skipped, b.skipped].sort()).toEqual([false, true]);
+    expect(instantMails()).toHaveLength(1);
+  });
+
+  it("gönderimden sonra çökme: kayıt önceden yazıldığı için sonraki dilimler yeniden göndermez", async () => {
+    const ctx = await setup();
+    mail.behave = "crash";
+    await expect(dispatchHousehold(db, ctx.householdId, NOW)).rejects.toThrow("süreç");
+    expect(instantMails()).toHaveLength(1);
+    expect((await deliveriesFor(db, ctx.userId)).some((d) => d.channel === "instant")).toBe(true);
+
+    mail.behave = "ok";
+    // Aynı dilim kilitli kalır (bir şey kaydedildi); sonraki dilimler ve günler yeniden göndermez.
+    expect((await dispatchHousehold(db, ctx.householdId, NOW)).skipped).toBe(true);
+    for (const h of [6, 22, 30, 46]) await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + h * HOUR));
+    expect(instantMails()).toHaveLength(1);
+  });
+
+  it("gönderilemeyen e-posta: kayıt ve belirteçler geri alınır, sonraki dilimde bir kez yeniden denenir", async () => {
+    const ctx = await setup();
+    mail.behave = "fail";
+    const r = await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(r).toMatchObject({ instantEmails: 0, failedEmails: 2 });
+    expect((await deliveriesFor(db, ctx.userId)).filter((d) => d.channel === "instant")).toHaveLength(0);
+    const tokens = await db.select().from(schema.emailActionToken).where(eq(schema.emailActionToken.householdId, ctx.householdId));
+    expect(tokens.filter((t) => t.action !== "unsubscribe" || t.alertId !== null)).toHaveLength(0);
+
+    mail.behave = "ok";
+    mail.sent = [];
+    const retry = await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + 6 * HOUR));
+    expect(retry.instantEmails).toBe(1);
+    // Özet, önceki davranış gibi bir sonraki haftaya kalır (dilim işaretlendi).
+    expect(retry.digestEmails).toBe(0);
+    await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + 30 * HOUR));
+    expect(instantMails()).toHaveLength(1);
+  });
+
+  it("bir üyedeki beklenmeyen hata diğer üyelerin e-postasını engellemez", async () => {
+    const ctx = await setup();
+    const other = await makeUser(db);
+    await addMember(db, ctx.householdId, other.id, "editor");
+    const [owner] = await db.select().from(schema.user).where(eq(schema.user.id, ctx.userId));
+    mail.crashFor = owner.email;
+    await expect(dispatchHousehold(db, ctx.householdId, NOW)).rejects.toThrow("süreç");
+    expect(instantMails().map((m) => m.to).sort()).toEqual([owner.email, other.email].sort());
+    expect((await deliveriesFor(db, other.id)).some((d) => d.channel === "instant")).toBe(true);
+  });
+
+  it("kayıttan önce hata (ör. üretimde imza anahtarı yok): kilit bırakılır, aynı dilimde yeniden denenebilir", async () => {
+    const ctx = await setup();
+    const restore = withEnv({ VERCEL_ENV: "production", EMAIL_ACTION_SECRET: undefined, BETTER_AUTH_SECRET: undefined });
+    try {
+      await expect(dispatchHousehold(db, ctx.householdId, NOW)).rejects.toThrow("EMAIL_ACTION_SECRET");
+    } finally {
+      restore();
+    }
+    expect(mail.sent).toHaveLength(0);
+    const again = await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(again).toMatchObject({ skipped: false, instantEmails: 1 });
+  });
+});
+
+describe("dispatchHousehold: e-posta içeriği", () => {
+  it("belirteçler tek seferde eklenir; abonelikten çıkma 180 gün, diğerleri 7 gün geçerli", async () => {
+    const ctx = await setup();
+    await dispatchHousehold(db, ctx.householdId, NOW);
+    const tokens = await db.select().from(schema.emailActionToken).where(eq(schema.emailActionToken.householdId, ctx.householdId));
+    const unsub = tokens.filter((t) => t.action === "unsubscribe");
+    const others = tokens.filter((t) => t.action !== "unsubscribe");
+    expect(unsub).toHaveLength(2); // anlık + özet
+    expect(others.length).toBeGreaterThanOrEqual(3); // tüketildi + listeye ekle + ertele
+    for (const t of unsub) expect(t.expiresAt.getTime()).toBe(NOW.getTime() + UNSUBSCRIBE_TTL_MS);
+    for (const t of others) expect(t.expiresAt.getTime()).toBe(NOW.getTime() + TOKEN_TTL_MS);
+    expect(UNSUBSCRIBE_TTL_MS).toBe(180 * DAY);
+    expect(TOKEN_TTL_MS).toBe(7 * DAY);
+  });
+
+  it("List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) başlıkları ve Idempotency-Key", async () => {
+    const ctx = await setup();
+    await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(mail.sent).toHaveLength(2);
+    for (const m of mail.sent) {
+      expect(m.headers?.["List-Unsubscribe"]).toMatch(/^<http:\/\/localhost:3000\/api\/email-action\/[A-Za-z0-9_-]{32}>$/);
+      expect(m.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+      expect(m.idempotencyKey).toBe(`kiler/${m.kind}/${ctx.householdId}/${ctx.userId}/${dispatchSlot(NOW)}`);
+    }
+    expect(unsubscribeHeaders("https://x.test/a")).toEqual({
+      "List-Unsubscribe": "<https://x.test/a>",
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
+  });
+
+  it("adresi engellenmiş üyeye bildirim gönderilmez", async () => {
+    const ctx = await setup();
+    const [u] = await db.select().from(schema.user).where(eq(schema.user.id, ctx.userId));
+    await db.insert(schema.emailSuppression).values({ email: u.email.toLowerCase(), reason: "complaint" });
+    const r = await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(r).toMatchObject({ skipped: false, instantEmails: 0, digestEmails: 0 });
+    expect(mail.sent).toHaveLength(0);
+  });
+
+  it("gönderim sırasında engellenen adres: kayıt korunur, yeniden denenmez", async () => {
+    const ctx = await setup();
+    mail.behave = "suppressed";
+    const r = await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(r).toMatchObject({ instantEmails: 0, failedEmails: 0 });
+    mail.behave = "ok";
+    mail.sent = [];
+    await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + 6 * HOUR));
+    expect(instantMails()).toHaveLength(0);
+  });
+});

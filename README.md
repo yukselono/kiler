@@ -160,3 +160,55 @@ Vitest → derleme → Playwright (Chromium, mobil görünüm). CI, Postgres'i s
   25 MB, 100:1 sıkıştırma oranı) ve en çok 5.000 dolu satır okunur.
 - **Davetler:** davet yalnızca davetin gönderildiği e-posta adresiyle giriş yapmış hesapla kabul edilir. Davet
   e-postasının konusu sabittir; hane ve kişi adları yalnızca gövdede görünür.
+
+## İşletim
+
+### Günlük iş (`/api/cron/daily`)
+
+- Vercel Cron UTC 05:00, 07:00 ve 15:00'te çağırır (`maxDuration` 300 sn). Her hane **günde bir kez**
+  değerlendirilir: hanenin yerel bugünü `last_evaluated_on` ise (cron ya da pano zaten değerlendirdiyse) atlanır;
+  07:00 ve 15:00 çalıştırmaları çoğunlukla yalnızca dağıtır.
+- Haneler 3'erli eşzamanlılıkla işlenir; 240 sn'den sonra yeni haneye başlanmaz (`deferred`). En uzun süredir
+  dağıtılmamış haneler önce gelir, yarım kalan çalıştırma hep aynı haneleri aç bırakmaz.
+- **Tekrar gönderim koruması:** dağıtım `(hane, dilim)` kilidiyle tekildir (`dispatch_claim`; dilim = UTC tarih +
+  çalıştırma saati, ör. `2026-12-09@05`). Vercel'in iki kez tetiklemesi, GitHub Actions ya da elle çağrı aynı
+  dilimde ikinci kez e-posta göndermez. Gönderim kaydı e-postadan önce yazılır; gönderim başarısız olursa geri alınır,
+  süreç gönderimden sonra çökerse e-posta yeniden gönderilmez (en fazla bir kez). Resend'e ayrıca
+  `Idempotency-Key` gönderilir. Saatleri değiştirirseniz `vercel.json` ile `DISPATCH_WINDOWS_UTC`'yi
+  (`lib/services/notify.ts`) birlikte güncelleyin.
+- Yanıt ve günlük satırı kişisel veri içermez:
+  `[cron] slot=… households=… evaluated=… skipped=… deferred=… dispatched=… emails=… … ms: load=… eval=… dispatch=… purge=… total=…`.
+  JSON yanıtı aynı sayıları ve `ms` sürelerini içerir; hata ya da erteleme varsa durum 207'dir.
+- `ADMIN_EMAIL` tanımlıysa hata, erteleme ya da gönderilemeyen e-posta olduğunda kısa bir uyarı gider (en fazla 6
+  saatte bir).
+
+### Temizlik
+
+Günlük iş günde bir kez, küçük partiler hâlinde (idempotent) siler: süresi 7 günden önce dolmuş e-posta düğmesi
+belirteçleri, süresi geçmiş giriş doğrulamaları ve oturumlar, 180 günden eski `email_log` kayıtları, 180 gündür
+görülmeyen çözülmüş/onaylanmış uyarılar (gönderim kayıtlarıyla), 30 günden eski "bulunamadı" barkod önbelleği ve 30
+günden eski dağıtım kilitleri. Yeni tablo: `lib/services/purge.ts` → `purgeTargets`.
+
+### E-posta teslimi
+
+- Tüm bildirimlerde `List-Unsubscribe` ve `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) başlıkları
+  vardır: posta istemcisinin "abonelikten çık" düğmesi onay sayfası olmadan çalışır. Abonelikten çıkma bağlantısı
+  180 gün geçerlidir ve tekrar kullanılabilir (diğer düğmeler tek kullanımlık, 7 gün).
+- `EMAIL_REPLY_TO` tanımlıysa tüm e-postalara Reply-To eklenir (gönderen alan adında MX kaydı yoksa gereklidir).
+- **Resend webhook kurulumu (elle):** Resend → Webhooks → *Add endpoint*: `https://<alan-adı>/api/webhooks/resend`,
+  olaylar `email.bounced`, `email.complained` (isteğe bağlı `email.suppressed`). İmza anahtarını (`whsec_…`)
+  Vercel'de `RESEND_WEBHOOK_SECRET` olarak tanımlayıp yeniden dağıtın. Kalıcı geri dönen adreslere hiç, şikâyet eden
+  adreslere yalnızca kullanıcının istediği giriş kodu gönderilir (`email_suppression`; kayıtta durum `suppressed`).
+
+### Ortam, gözlem ve veritabanı
+
+- Sunucu açılışında (`instrumentation.ts`) ortam doğrulanır; eksik/hatalı değişkenlerin yalnızca adları tek satırda
+  yazılır (bkz. `.env.example`). `next build` sırasında doğrulama yapılmaz. Üretim dağıtımında geliştirici posta
+  kutusu kapalıdır, anahtarsız e-posta başarısız sayılır ve e-posta düğmeleri imza anahtarı olmadan oluşturulmaz.
+- Sunucu hataları tek satırlık JSON olarak yazılır (`event: "request_error"`: rota, yöntem, digest, hata adı/mesajı;
+  sorgu dizgisi ve yoldaki belirteçler gizlenir).
+- `GET /api/health` → `{ ok, db: "up" | "down", ms }` (veritabanına `SELECT 1`, 3 sn sınır; kapalıysa 503,
+  önbelleğe alınmaz). Neon uykudaysa her çağrı veritabanını uyandırır: izleme aralığını kısa tutmayın.
+- Postgres havuzu: bağlantı 10 sn, boşta 10 sn, sorgu 30 sn (`DATABASE_STATEMENT_TIMEOUT_MS`). Neon'un havuzlu
+  (`-pooler`) adresi başlangıç parametresi kabul etmediğinden orada sorgu sınırını bir kez rol düzeyinde ayarlayın:
+  `ALTER ROLE <rol> SET statement_timeout = '30s';`

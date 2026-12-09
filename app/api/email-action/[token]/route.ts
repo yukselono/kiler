@@ -6,6 +6,10 @@ import { EMAIL_ACTION_TEXT, previewEmailAction, runEmailAction } from "@/lib/ser
 /**
  * E-postadaki tek kullanımlık düğmeler (SPEC §7.4). GET yalnızca onay sayfası gösterir (bağlantı önizleyicileri ve
  * güvenlik tarayıcıları işlemi tetiklemesin); işlem POST ile yapılır. Kurallar: lib/services/email-actions.ts
+ *
+ * Tek tıkla abonelikten çıkış (RFC 8058): posta istemcisi `List-Unsubscribe` adresine
+ * `List-Unsubscribe=One-Click` gövdesiyle POST eder; onay sayfası olmadan çıkış yapılır. Bu istek yalnızca
+ * abonelikten çıkma bağlantılarında çalışır (başka bir düğmeyi tetikleyemez).
  */
 
 function page(title: string, body: string, status = 200) {
@@ -46,9 +50,22 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/email-action/[t
   );
 }
 
-export async function POST(_req: Request, ctx: RouteContext<"/api/email-action/[token]">) {
+/** RFC 8058 gövdesi: `List-Unsubscribe=One-Click` (application/x-www-form-urlencoded ya da multipart/form-data). */
+async function isOneClick(req: Request): Promise<boolean> {
+  const type = req.headers.get("content-type") ?? "";
+  if (!/application\/x-www-form-urlencoded|multipart\/form-data/i.test(type)) return false;
+  try {
+    const form = await req.formData();
+    return form.get("List-Unsubscribe") === "One-Click";
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(req: Request, ctx: RouteContext<"/api/email-action/[token]">) {
   const { token } = await ctx.params;
-  const r = await runEmailAction(db, token);
+  const oneClick = await isOneClick(req);
+  const r = await runEmailAction(db, token, new Date(), oneClick ? { onlyActions: ["unsubscribe"] } : {});
   if (!r.ok) return refused(r.reason, r.status);
   return page("Tamam", `<h1>Tamam</h1><p>${esc(EMAIL_ACTION_TEXT[r.action].done)}</p>${openApp()}`);
 }

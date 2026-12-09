@@ -113,15 +113,29 @@ export interface PlanStock {
 
 /** Bir planın hedefleri + hanenin lotları → stok satırları ve hazırlık skoru. */
 export async function getPlanStock(db: Db, model: HouseholdModel, p: Plan, today: string): Promise<PlanStock> {
-  const targetRows = await db.select().from(target).where(eq(target.planId, p.id));
+  const [targetRows, lots] = await Promise.all([
+    db.select().from(target).where(eq(target.planId, p.id)),
+    loadStockLots(db, model),
+  ]);
+  return computePlanStock(model, p, today, targetRows, lots);
+}
+
+/** Birden çok planın saklanan hedefleri tek sorguda (günlük iş: plan başına ayrı okuma yerine). */
+export async function loadTargetRows(db: Db, planIds: string[]): Promise<TargetRow[]> {
+  if (!planIds.length) return [];
+  return db.select().from(target).where(inArray(target.planId, planIds));
+}
+
+/** `getPlanStock`'un veritabanısız hâli: hedef satırları ve lotlar önceden okunmuşsa (günlük iş). */
+export function computePlanStock(model: HouseholdModel, p: Plan, today: string, targetRows: TargetRow[], lots: LotInput[]): PlanStock {
   const targets = targetRows
+    .filter((row) => row.planId === p.id)
     .map((row) => {
       const entry = model.byId.get(row.catalogItemId);
       return entry ? { row, entry, t: effectiveTarget(row, entry.item.slug) } : null;
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  const lots = await loadStockLots(db, model);
   const lines = computeStock({
     targets: targets.map((x) => x.t),
     lots,

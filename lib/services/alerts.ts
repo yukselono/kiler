@@ -15,6 +15,7 @@ import {
   type AlertStockLine,
   evaluate,
   type MilestonePayload,
+  type ReconcileMatch,
   reconcile,
   type TargetDiff,
   toAlertFields,
@@ -24,6 +25,7 @@ import type { Db } from "@/lib/db/client";
 import {
   type AlertRow,
   alert,
+  type CatalogItem,
   catalogItem,
   check,
   household,
@@ -33,11 +35,12 @@ import {
   orders,
   product,
   scoreSnapshot,
-  target,
+  type TargetRow,
 } from "@/lib/db/schema";
 import { checkKindLabel } from "@/lib/i18n/tr";
+import { safeErrorMessage } from "@/lib/observability";
 import { activePlans, type HouseholdModel, loadHouseholdModel } from "./model";
-import { getPlanStock, type PlanStock, recomputeTargets } from "./targets";
+import { computePlanStock, getPlanStock, loadStockLots, loadTargetRows, type PlanStock, recomputeTargets } from "./targets";
 
 const ACTIVE = ["active", "opened", "in_bag"] as const;
 
@@ -174,29 +177,36 @@ export interface EvaluateResult {
 /**
  * Haneyi değerlendirir ve uyarı tablosunu günceller.
  * `recompute` (varsayılan açık): önce hedefleri yeniden hesaplar; yaş kilometre taşında hedef farkları yüke yazılır.
+ * `globalCatalog`: günlük işin bir kez okuduğu genel katalog (verilmezse hane modeliyle birlikte okunur).
  */
 export async function evaluateHousehold(
   db: Db,
   householdId: string,
-  opts: { today?: string; now?: Date; recompute?: boolean } = {},
+  opts: { today?: string; now?: Date; recompute?: boolean; globalCatalog?: CatalogItem[] } = {},
 ): Promise<EvaluateResult> {
   const now = opts.now ?? new Date();
-  let model = await loadHouseholdModel(db, householdId);
+  // Hedefler modelin parçası değildir (ayrı okunur): yeniden hesaplamadan sonra modeli yeniden yüklemek gerekmez.
+  const model = await loadHouseholdModel(db, householdId, { globalItems: opts.globalCatalog });
   const tz = model.household.timezone;
   const today = opts.today ?? todayInTz(tz, now);
+  const plans = activePlans(model);
+  const planIds = plans.map((p) => p.id);
 
   // 1) Hedefleri yeniden hesapla (elle değerler korunur) ve farkları topla.
   let diffs: TargetDiff[] = [];
+  let targetRows: TargetRow[];
   if (opts.recompute !== false) {
-    const before = await targetSnapshot(db, model);
+    const before = await loadTargetRows(db, planIds);
     await recomputeTargets(db, householdId, { today, model });
-    model = await loadHouseholdModel(db, householdId);
-    const after = await targetSnapshot(db, model);
-    diffs = diffTargets(model, before, after);
+    targetRows = await loadTargetRows(db, planIds);
+    diffs = diffTargets(model, targetMap(before), targetMap(targetRows));
+  } else {
+    targetRows = await loadTargetRows(db, planIds);
   }
 
-  // 2) Stok ve skor; günlük skor anlık görüntüsü.
-  const stocks = await Promise.all(activePlans(model).map((p) => getPlanStock(db, model, p, today)));
+  // 2) Stok ve skor (lotlar planlar için bir kez okunur); günlük skor anlık görüntüsü.
+  const stockLots = plans.length ? await loadStockLots(db, model) : [];
+  const stocks = plans.map((p) => computePlanStock(model, p, today, targetRows, stockLots));
   if (stocks.length) {
     await db
       .insert(scoreSnapshot)
@@ -217,11 +227,13 @@ export async function evaluateHousehold(
   const r = reconcile<AlertRow>(existing, candidates, now);
 
   await db.transaction(async (tx) => {
-    for (const c of r.create) {
-      await tx
-        .insert(alert)
-        .values({ ...toAlertFields(c, now, tz), householdId, state: "open", firstSeenAt: now, lastSeenAt: now })
-        .onConflictDoNothing();
+    if (r.create.length) {
+      for (const chunk of chunks(r.create, 200)) {
+        await tx
+          .insert(alert)
+          .values(chunk.map((c) => ({ ...toAlertFields(c, now, tz), householdId, state: "open" as const, firstSeenAt: now, lastSeenAt: now })))
+          .onConflictDoNothing();
+      }
     }
     for (const { alert: a, candidate: c } of [...r.reopen, ...r.unsnooze]) {
       const f = toAlertFields(c, now, tz);
@@ -231,13 +243,7 @@ export async function evaluateHousehold(
         .set({ ...f, state: "open", resolvedAt: null, snoozeUntil: null, firstSeenAt: now, lastSeenAt: now })
         .where(eq(alert.id, a.id));
     }
-    for (const { alert: a, candidate: c } of r.touch) {
-      const f = toAlertFields(c, now, tz);
-      await tx
-        .update(alert)
-        .set({ title: f.title, payload: f.payload, severity: f.severity, channel: f.channel, lastSeenAt: now })
-        .where(eq(alert.id, a.id));
-    }
+    await touchAlerts(tx, r.touch, now, tz);
     if (r.resolve.length) {
       await tx
         .update(alert)
@@ -257,6 +263,53 @@ export async function evaluateHousehold(
   };
 }
 
+/**
+ * Süren uyarılar (touch): içeriği değişenler tek bir `UPDATE … FROM (VALUES …)` ile, değişmeyenlerin yalnızca
+ * `last_seen_at`'i tek bir `UPDATE … WHERE id IN (…)` ile güncellenir (uyarı başına ayrı sorgu yok).
+ */
+async function touchAlerts(tx: Db, touch: ReconcileMatch<AlertRow>[], now: Date, tz: string) {
+  if (!touch.length) return;
+  const changed: { id: string; f: ReturnType<typeof toAlertFields> }[] = [];
+  const unchanged: string[] = [];
+  for (const { alert: a, candidate: c } of touch) {
+    const f = toAlertFields(c, now, tz);
+    const same =
+      a.title === f.title && a.severity === f.severity && a.channel === f.channel && stableJson(a.payload) === stableJson(f.payload);
+    if (same) unchanged.push(a.id);
+    else changed.push({ id: a.id, f });
+  }
+  const seenAt = now.toISOString();
+  for (const chunk of chunks(changed, 500)) {
+    const values = sql.join(
+      chunk.map(({ id, f }) => sql`(${id}::uuid, ${f.title}::text, ${JSON.stringify(f.payload)}::jsonb, ${f.severity}::text, ${f.channel}::text)`),
+      sql`, `,
+    );
+    await tx.execute(sql`
+      update ${alert} as a
+      set title = v.title, payload = v.payload, severity = v.severity, channel = v.channel, last_seen_at = ${seenAt}::timestamptz
+      from (values ${values}) as v(id, title, payload, severity, channel)
+      where a.id = v.id`);
+  }
+  for (const chunk of chunks(unchanged, 1000)) {
+    await tx.update(alert).set({ lastSeenAt: now }).where(inArray(alert.id, chunk));
+  }
+}
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/** Anahtar sırasından bağımsız JSON (jsonb anahtarları yeniden sıralar). */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
 /** Pano açılışında: bugün henüz değerlendirilmediyse değerlendir (e-posta göndermez). */
 export async function ensureEvaluatedToday(db: Db, householdId: string, lastEvaluatedOn: string | null, today: string) {
   if (lastEvaluatedOn === today) return false;
@@ -264,7 +317,7 @@ export async function ensureEvaluatedToday(db: Db, householdId: string, lastEval
     await evaluateHousehold(db, householdId, { today });
     return true;
   } catch (err) {
-    console.error("[uyarılar] değerlendirme başarısız:", err);
+    console.error("[uyarılar] değerlendirme başarısız:", safeErrorMessage(err));
     return false;
   }
 }
@@ -279,10 +332,7 @@ export async function openAlerts(db: Db, householdId: string, now = new Date()) 
 
 /* ------------------------------------------------------------------ */
 
-async function targetSnapshot(db: Db, model: HouseholdModel) {
-  const planIds = activePlans(model).map((p) => p.id);
-  if (!planIds.length) return new Map<string, { quantity: number; unit: string }>();
-  const rows = await db.select().from(target).where(inArray(target.planId, planIds));
+function targetMap(rows: TargetRow[]) {
   return new Map(rows.map((r) => [`${r.planId}|${r.catalogItemId}`, { quantity: r.quantity, unit: r.unit }]));
 }
 

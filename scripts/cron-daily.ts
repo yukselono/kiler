@@ -13,10 +13,10 @@ async function main() {
   // Ortam yüklendikten sonra içe aktar (veritabanı istemcisi DATABASE_URL'i ilk kullanımda okur).
   const { db, getPool } = await import("../lib/db/client");
   const { runDaily } = await import("../lib/services/cron");
-  const started = Date.now();
   try {
+    // Özet, aşama sürelerini (`ms`) içerir; aynı dilimde ikinci çalıştırma dağıtmaz (dilim kilidi).
     const summary = await runDaily(db, new Date());
-    console.log(JSON.stringify({ ...summary, ms: Date.now() - started }, null, 2));
+    console.log(JSON.stringify(summary, null, 2));
     if (summary.errors.length) process.exitCode = 1;
   } finally {
     await getPool().end();
