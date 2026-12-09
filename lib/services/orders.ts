@@ -121,3 +121,59 @@ export async function markLineReceived(db: Db, householdId: string, lineId: stri
   return row;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Düzenleme (SPEC §5.7)                                               */
+/* ------------------------------------------------------------------ */
+
+export class OrderError extends Error {}
+
+export const orderLinePatchSchema = z
+  .object({
+    title: z.string().trim().min(1, "Ürün adı gerekli.").max(200),
+    quantity: z.number({ error: "Adet sayı olmalı." }).positive("Adet sıfırdan büyük olmalı.").max(100_000),
+    amount: z.number({ error: "Tutar sayı olmalı." }).min(0, "Tutar eksi olamaz.").max(10_000_000).nullable(),
+    eta: optionalIsoDate,
+    catalogItemId: z.uuid({ error: "Kalem bulunamadı." }).nullable(),
+  })
+  .partial();
+export type OrderLinePatch = z.input<typeof orderLinePatchSchema>;
+
+export const orderPatchSchema = z
+  .object({
+    site: z.string().trim().max(80),
+    orderNo: z.string().trim().max(80).nullable(),
+    orderedOn: optionalIsoDate,
+    note: z.string().trim().max(500).nullable(),
+  })
+  .partial();
+export type OrderPatch = z.input<typeof orderPatchSchema>;
+
+async function assertVisibleItem(db: Db, householdId: string, catalogItemId: string) {
+  const [item] = await db.select({ id: catalogItem.id, householdId: catalogItem.householdId }).from(catalogItem).where(eq(catalogItem.id, catalogItemId));
+  if (!item || (item.householdId && item.householdId !== householdId)) throw new OrderError("Kalem bulunamadı.");
+}
+
+/** Sipariş satırını günceller (ad, adet, tutar, teslim tarihi, katalog kalemi bağlantısı). */
+export async function updateOrderLine(db: Db, householdId: string, lineId: string, raw: OrderLinePatch) {
+  const row = await ownedOrderLine(db, householdId, lineId);
+  if (!row) throw new OrderError("Sipariş satırı bulunamadı.");
+  const p = orderLinePatchSchema.parse(raw);
+  if (p.catalogItemId) await assertVisibleItem(db, householdId, p.catalogItemId);
+  const set = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined));
+  if (!Object.keys(set).length) return row.line;
+  const [line] = await db.update(orderLine).set(set).where(eq(orderLine.id, lineId)).returning();
+  return line;
+}
+
+/** Sipariş bilgilerini günceller (site, sipariş no, tarih, not). */
+export async function updateOrder(db: Db, householdId: string, orderId: string, raw: OrderPatch) {
+  const p = orderPatchSchema.parse(raw);
+  const set = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined));
+  const where = and(eq(orders.id, orderId), eq(orders.householdId, householdId));
+  const [o] = Object.keys(set).length
+    ? await db.update(orders).set(set).where(where).returning()
+    : await db.select().from(orders).where(where);
+  if (!o) throw new OrderError("Sipariş bulunamadı.");
+  return o;
+}

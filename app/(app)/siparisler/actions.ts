@@ -7,8 +7,26 @@ import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
-import { orderLine, orders } from "@/lib/db/schema";
-import { createOrder, markLineReceived, type OrderInput, ownedOrderLine } from "@/lib/services/orders";
+import { orders } from "@/lib/db/schema";
+import {
+  createOrder,
+  markLineReceived,
+  OrderError,
+  type OrderInput,
+  type OrderLinePatch,
+  type OrderPatch,
+  updateOrder,
+  updateOrderLine,
+} from "@/lib/services/orders";
+
+async function orderErrors<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    if (e instanceof OrderError) throw new UserError(e.message);
+    throw e;
+  }
+}
 
 async function ownedOrder(householdId: string, orderId: string) {
   const [o] = await db
@@ -48,21 +66,21 @@ export async function markLineReceivedAction(lineId: string, received: boolean):
   });
 }
 
-export async function updateOrderLineAction(lineId: string, patch: { eta?: string | null; amount?: number | null }): Promise<ActionResult<undefined>> {
+/** Sipariş satırını düzenler: ad, adet, tutar, teslim tarihi, katalog kalemi bağlantısı (düzenleyici). */
+export async function updateOrderLineAction(lineId: string, patch: OrderLinePatch): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    const row = await ownedOrderLine(db, ctx.householdId, lineId);
-    if (!row) throw new UserError("Sipariş satırı bulunamadı.");
-    const p = z
-      .object({
-        eta: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .nullish(),
-        amount: z.number().min(0).max(10_000_000).nullish(),
-      })
-      .parse(patch);
-    await db.update(orderLine).set(p).where(eq(orderLine.id, lineId));
+    await orderErrors(updateOrderLine(db, ctx.householdId, lineId, patch));
+    refresh();
+    return undefined;
+  });
+}
+
+/** Sipariş bilgilerini düzenler: site, sipariş no, sipariş tarihi, not (düzenleyici). */
+export async function updateOrderAction(orderId: string, patch: OrderPatch): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    await orderErrors(updateOrder(db, ctx.householdId, orderId, patch));
     refresh();
     return undefined;
   });

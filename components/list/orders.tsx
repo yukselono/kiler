@@ -1,7 +1,6 @@
 "use client";
 
-import { PackageCheck, PackagePlus, Plus, Trash2, Undo2, X } from "lucide-react";
-import Link from "next/link";
+import { PackageCheck, PackagePlus, Pencil, Plus, Trash2, Undo2, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createOrderAction, deleteOrderAction, markLineReceivedAction, setOrderStatusAction } from "@/app/(app)/siparisler/actions";
@@ -13,6 +12,8 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, D
 import { diffDays, formatDateTr } from "@/lib/dates";
 import { formatMoney, formatNumber, orderStatusLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
+import { CatalogPicker } from "./catalog-picker";
+import { LineEditDrawer, type OrderCatalogItem, OrderEditDrawer, type OrderLineView, ReceiveDrawer } from "./order-drawers";
 
 type Status = keyof typeof orderStatusLabel;
 type ActionRes = { ok: true } | { ok: false; error: string };
@@ -24,17 +25,10 @@ export interface OrderView {
   orderedOn: string | null;
   status: Status;
   note: string | null;
-  lines: {
-    id: string;
-    title: string;
-    quantity: number;
-    amount: number | null;
-    eta: string | null;
-    receivedOn: string | null;
-    catalogItemId: string | null;
-    itemName: string | null;
-  }[];
+  lines: OrderLineView[];
 }
+
+type Run = (fn: () => Promise<ActionRes>, ok?: string) => void;
 
 function EtaBadge({ eta, today, received }: { eta: string | null; today: string; received: string | null }) {
   if (received) return <Badge variant="secondary">Geldi · {formatDateTr(received)}</Badge>;
@@ -49,7 +43,20 @@ function EtaBadge({ eta, today, received }: { eta: string | null; today: string;
   );
 }
 
-export function OrderList({ orders, writable, today }: { orders: OrderView[]; writable: boolean; today: string }) {
+export function OrderList({
+  orders,
+  writable,
+  today,
+  catalog = [],
+  locations = [],
+}: {
+  orders: OrderView[];
+  writable: boolean;
+  today: string;
+  /** Satırı kaleme bağlamak ve teslim alınca lot oluşturmak için */
+  catalog?: OrderCatalogItem[];
+  locations?: { id: string; name: string }[];
+}) {
   const [pending, startTransition] = useTransition();
   function run(fn: () => Promise<ActionRes>, ok?: string) {
     startTransition(async () => {
@@ -93,41 +100,22 @@ export function OrderList({ orders, writable, today }: { orders: OrderView[]; wr
         </div>
         <ul className="space-y-2">
           {o.lines.map((l) => (
-            <li key={l.id} className="space-y-2 rounded-xl border p-3">
-              <div className="flex justify-between gap-2 text-sm">
-                <span className="min-w-0">
-                  <span className="block font-medium">{l.title}</span>
-                  <span className="block text-muted-foreground">
-                    {formatNumber(l.quantity, 2)} adet{l.amount != null ? ` · ${formatMoney(l.amount)}` : ""}
-                    {l.itemName && !l.title.startsWith(l.itemName) ? ` · ${l.itemName}` : ""}
-                  </span>
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <EtaBadge eta={l.eta} today={today} received={l.receivedOn} />
-                {writable && o.status !== "cancelled" ? (
-                  l.receivedOn ? (
-                    <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, false))}>
-                      <Undo2 /> Geri al
-                    </Button>
-                  ) : l.catalogItemId ? (
-                    <Button asChild className="h-10 px-3">
-                      <Link href={`/envanter/yeni?kalem=${l.catalogItemId}&miktar=${l.quantity}&siparis=${l.id}`} data-testid="receive-line">
-                        <PackagePlus /> Teslim alındı → tarih gir
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button className="h-10 px-3" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, true), "Teslim alındı.")}>
-                      <PackageCheck /> Teslim alındı
-                    </Button>
-                  )
-                ) : null}
-              </div>
-            </li>
+            <LineRow
+              key={l.id}
+              line={l}
+              order={o}
+              writable={writable}
+              today={today}
+              catalog={catalog}
+              locations={locations}
+              run={run}
+              pending={pending}
+            />
           ))}
         </ul>
         {writable ? (
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-1">
+            <OrderEditButton order={o} />
             <Button
               variant="ghost"
               className="h-10 px-2 text-destructive"
@@ -144,7 +132,7 @@ export function OrderList({ orders, writable, today }: { orders: OrderView[]; wr
 
   return (
     <div className="space-y-5">
-      {writable ? <NewOrderButton today={today} run={run} pending={pending} /> : null}
+      {writable ? <NewOrderButton today={today} run={run} pending={pending} catalog={catalog} /> : null}
       {active.length === 0 ? (
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Bekleyen sipariş yok.</p>
       ) : (
@@ -160,10 +148,90 @@ export function OrderList({ orders, writable, today }: { orders: OrderView[]; wr
   );
 }
 
-function NewOrderButton({ today, run, pending }: { today: string; run: (fn: () => Promise<ActionRes>, ok?: string) => void; pending: boolean }) {
+function LineRow({
+  line: l,
+  order: o,
+  writable,
+  today,
+  catalog,
+  locations,
+  run,
+  pending,
+}: {
+  line: OrderLineView;
+  order: OrderView;
+  writable: boolean;
+  today: string;
+  catalog: OrderCatalogItem[];
+  locations: { id: string; name: string }[];
+  run: Run;
+  pending: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [receiving, setReceiving] = useState(false);
+  const item = l.catalogItemId ? (catalog.find((c) => c.id === l.catalogItemId) ?? null) : null;
+  return (
+    <li className="space-y-2 rounded-xl border p-3" data-testid="order-line">
+      <div className="flex justify-between gap-2 text-sm">
+        <span className="min-w-0">
+          <span className="block font-medium">{l.title}</span>
+          <span className="block text-muted-foreground">
+            {formatNumber(l.quantity, 2)} adet{l.amount != null ? ` · ${formatMoney(l.amount)}` : ""}
+            {l.itemName && !l.title.startsWith(l.itemName) ? ` · ${l.itemName}` : ""}
+            {!l.catalogItemId ? " · kaleme bağlı değil" : ""}
+          </span>
+        </span>
+        {writable ? (
+          <Button variant="ghost" size="icon-lg" className="size-11 shrink-0" aria-label={`${l.title}: satırı düzenle`} onClick={() => setEditing(true)}>
+            <Pencil />
+          </Button>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <EtaBadge eta={l.eta} today={today} received={l.receivedOn} />
+        {writable && o.status !== "cancelled" ? (
+          l.receivedOn ? (
+            <Button variant="ghost" className="h-10 px-2" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, false))}>
+              <Undo2 /> Geri al
+            </Button>
+          ) : item ? (
+            <Button className="h-10 px-3" onClick={() => setReceiving(true)} data-testid="receive-line">
+              <PackagePlus /> Teslim alındı → tarih gir
+            </Button>
+          ) : (
+            <Button className="h-10 px-3" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, true), "Teslim alındı.")}>
+              <PackageCheck /> Teslim alındı
+            </Button>
+          )
+        ) : null}
+      </div>
+      {editing ? <LineEditDrawer line={l} items={catalog} open={editing} onOpenChange={setEditing} /> : null}
+      {receiving && item ? (
+        <ReceiveDrawer line={l} item={item} locations={locations} today={today} open={receiving} onOpenChange={setReceiving} />
+      ) : null}
+    </li>
+  );
+}
+
+function OrderEditButton({ order }: { order: OrderView }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" className="h-10 px-2" onClick={() => setOpen(true)}>
+        <Pencil /> Düzenle
+      </Button>
+      {open ? <OrderEditDrawer order={order} open={open} onOpenChange={setOpen} /> : null}
+    </>
+  );
+}
+
+type DraftLine = { title: string; quantity: string; amount: string; catalogItemId: string | null };
+const EMPTY_LINE: DraftLine = { title: "", quantity: "1", amount: "", catalogItemId: null };
+
+function NewOrderButton({ today, run, pending, catalog }: { today: string; run: Run; pending: boolean; catalog: OrderCatalogItem[] }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ site: "", orderNo: "", orderedOn: today, eta: "" });
-  const [lines, setLines] = useState([{ title: "", quantity: "1", amount: "" }]);
+  const [lines, setLines] = useState<DraftLine[]>([EMPTY_LINE]);
   return (
     <>
       <Button variant="outline" className="h-11" onClick={() => setOpen(true)}>
@@ -191,29 +259,48 @@ function NewOrderButton({ today, run, pending }: { today: string; run: (fn: () =
               </Field>
             </div>
             {lines.map((l, i) => (
-              <div key={i} className="grid grid-cols-[1fr_4rem_6rem_auto] items-end gap-2">
-                <Field label={i === 0 ? "Ürün" : ""} htmlFor={`nl-t-${i}`}>
-                  <TextInput id={`nl-t-${i}`} value={l.title} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                </Field>
-                <Field label={i === 0 ? "Adet" : ""} htmlFor={`nl-q-${i}`}>
-                  <TextInput id={`nl-q-${i}`} inputMode="decimal" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} />
-                </Field>
-                <Field label={i === 0 ? "Tutar ₺" : ""} htmlFor={`nl-a-${i}`}>
-                  <TextInput id={`nl-a-${i}`} inputMode="decimal" value={l.amount} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-                </Field>
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  className="size-12"
-                  aria-label="Satırı sil"
-                  disabled={lines.length === 1}
-                  onClick={() => setLines(lines.filter((_, j) => j !== i))}
-                >
-                  <X />
-                </Button>
+              <div key={i} className="space-y-2 rounded-xl border p-2">
+                <div className="grid grid-cols-[1fr_4rem_6rem_auto] items-end gap-2">
+                  <Field label={i === 0 ? "Ürün" : ""} htmlFor={`nl-t-${i}`}>
+                    <TextInput id={`nl-t-${i}`} value={l.title} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+                  </Field>
+                  <Field label={i === 0 ? "Adet" : ""} htmlFor={`nl-q-${i}`}>
+                    <TextInput id={`nl-q-${i}`} inputMode="decimal" value={l.quantity} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} />
+                  </Field>
+                  <Field label={i === 0 ? "Tutar ₺" : ""} htmlFor={`nl-a-${i}`}>
+                    <TextInput id={`nl-a-${i}`} inputMode="decimal" value={l.amount} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                  </Field>
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    className="size-12"
+                    aria-label="Satırı sil"
+                    disabled={lines.length === 1}
+                    onClick={() => setLines(lines.filter((_, j) => j !== i))}
+                  >
+                    <X />
+                  </Button>
+                </div>
+                {catalog.length ? (
+                  <CatalogPicker
+                    items={catalog}
+                    value={l.catalogItemId}
+                    initialQuery={l.title}
+                    onChange={(catalogItemId) =>
+                      setLines(
+                        lines.map((x, j) => {
+                          if (j !== i) return x;
+                          const picked = catalogItemId ? catalog.find((c) => c.id === catalogItemId) : null;
+                          // Ad boşsa kalemin adı yazılır
+                          return { ...x, catalogItemId, title: x.title.trim() || !picked ? x.title : picked.name };
+                        }),
+                      )
+                    }
+                  />
+                ) : null}
               </div>
             ))}
-            <Button variant="ghost" className="h-10" onClick={() => setLines([...lines, { title: "", quantity: "1", amount: "" }])}>
+            <Button variant="ghost" className="h-10" onClick={() => setLines([...lines, EMPTY_LINE])}>
               <Plus /> Satır ekle
             </Button>
           </div>
@@ -224,7 +311,13 @@ function NewOrderButton({ today, run, pending }: { today: string; run: (fn: () =
               onClick={() => {
                 const parsed = lines
                   .filter((l) => l.title.trim())
-                  .map((l) => ({ title: l.title, quantity: parseDecimal(l.quantity) ?? 1, amount: parseDecimal(l.amount), eta: form.eta || null }));
+                  .map((l) => ({
+                    title: l.title,
+                    quantity: parseDecimal(l.quantity) ?? 1,
+                    amount: parseDecimal(l.amount),
+                    eta: form.eta || null,
+                    catalogItemId: l.catalogItemId,
+                  }));
                 if (!parsed.length) return toast.error("En az bir ürün yazın.");
                 run(
                   () =>
@@ -236,7 +329,7 @@ function NewOrderButton({ today, run, pending }: { today: string; run: (fn: () =
                     }).then((r) => {
                       if (r.ok) {
                         setOpen(false);
-                        setLines([{ title: "", quantity: "1", amount: "" }]);
+                        setLines([EMPTY_LINE]);
                       }
                       return r;
                     }),

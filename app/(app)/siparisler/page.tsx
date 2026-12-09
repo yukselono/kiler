@@ -4,13 +4,20 @@ import { OrderList, type OrderView } from "@/components/list/orders";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
+import { catalogOptions } from "@/lib/services/catalog-options";
+import { listLocations } from "@/lib/services/inventory";
 import { listOrders } from "@/lib/services/orders";
 
 export const metadata: Metadata = { title: "Siparişler" };
 
 export default async function OrdersPage() {
   const ctx = await requireMember("/siparisler");
-  const rows = await listOrders(db, ctx.householdId);
+  const writable = canWrite(ctx.role);
+  const [rows, catalog, locations] = await Promise.all([
+    listOrders(db, ctx.householdId),
+    writable ? catalogOptions(db, ctx.householdId) : Promise.resolve([]),
+    writable ? listLocations(db, ctx.householdId) : Promise.resolve([]),
+  ]);
   const orders: OrderView[] = rows.map(({ order: o, lines }) => ({
     id: o.id,
     site: o.site,
@@ -32,7 +39,24 @@ export default async function OrdersPage() {
   return (
     <div>
       <PageHeader title="Siparişler" description="Teslim günü gelince tarihleri girip stoğa ekleyin." />
-      <OrderList orders={orders} writable={canWrite(ctx.role)} today={todayInTz(ctx.household.timezone)} />
+      <OrderList
+        orders={orders}
+        writable={writable}
+        today={todayInTz(ctx.household.timezone)}
+        catalog={catalog
+          // Görevler stoğa girmez
+          .filter((c) => c.category !== "Yapılacak")
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            category: c.category,
+            unit: c.unit,
+            dateTypeDefault: c.dateTypeDefault,
+            packSize: c.packSize,
+            packUnit: c.packUnit,
+          }))}
+        locations={locations.map((l) => ({ id: l.id, name: l.name }))}
+      />
     </div>
   );
 }
