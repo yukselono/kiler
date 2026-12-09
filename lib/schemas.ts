@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { isValidIso } from "@/lib/dates";
+import { safeName } from "@/lib/security/names";
 
 export const isoDate = z.string().refine((s) => isValidIso(s), "Geçerli bir tarih girin (YYYY-AA-GG).");
 export const optionalIsoDate = z
@@ -71,7 +72,7 @@ export type PlanForm = z.input<typeof planSchema>;
 
 export const locationSchema = z.object({
   id: z.string().uuid().optional(),
-  name: trimmed(60).min(1, "Konum adı gerekli."),
+  name: safeName(60, { requiredMessage: "Konum adı gerekli.", label: "Konum adı" }),
   heated: z.boolean().default(true),
   winterMinC: z.number().min(-50).max(40).nullish(),
   summerMaxC: z.number().min(-10).max(80).nullish(),
@@ -84,7 +85,7 @@ export const locationSchema = z.object({
 export type LocationForm = z.input<typeof locationSchema>;
 
 export const onboardingSchema = z.object({
-  name: trimmed(60).min(1, "Hane adı gerekli."),
+  name: safeName(60, { requiredMessage: "Hane adı gerekli.", label: "Hane adı" }),
   city: trimmed(60).nullish(),
   people: z.array(personSchema).min(1, "En az bir kişi ekleyin.").max(20),
   pets: z.array(petSchema).max(20).default([]),

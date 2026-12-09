@@ -5,17 +5,23 @@ import type { Db } from "@/lib/db/client";
 import { invite, membership } from "@/lib/db/schema";
 import {
   acceptInvite,
+  assertCanCreateHousehold,
   changeMemberRole,
+  countOwnedHouseholds,
   createInvite,
   getInvitePreview,
   hashInviteToken,
   INVITE_DAILY_LIMIT,
+  INVITE_DAILY_LIMIT_PER_USER,
+  INVITE_EMAIL_SUBJECT,
   INVITE_TTL_DAYS,
   inviteInputSchema,
   inviteUrl,
   isSoleOwner,
   listMembers,
   listPendingInvites,
+  maskEmail,
+  MAX_OWNED_HOUSEHOLDS,
   removeMember,
   revokeInvite,
   SharingError,
@@ -92,7 +98,7 @@ describe("davet oluşturma", () => {
     expect(pending.map((p) => p.id)).toEqual([second.invite.id]);
     expect(pending[0].invitedByName).toBe("Ayşe Yılmaz");
 
-    const user = await makeUser(db);
+    const user = await makeUser(db, { email: "zeynep@example.com" });
     expect(await codeOf(acceptInvite(db, { token: first.token, userId: user.id, now: at(1) }))).toBe("expired");
     expect(await codeOf(acceptInvite(db, { token: second.token, userId: user.id, now: at(1) }))).toBe("ok");
     expect(await roleOf(hh.id, user.id)).toBe("viewer");
@@ -119,6 +125,35 @@ describe("davet oluşturma", () => {
     expect(
       await codeOf(createInvite(db, { householdId: hh.id, email: "fazla@example.com", role: "viewer", invitedBy: owner.id, now: at(1.01) })),
     ).toBe("ok");
+  });
+
+  it("davet eden kişi başına günlük sınır tüm hanelerinde birlikte sayılır", async () => {
+    const owner = await makeUser(db, { name: "Çok davetçi" });
+    const a = await makeHousehold(db, owner, { name: "Ev A" });
+    const b = await makeHousehold(db, owner, { name: "Ev B" });
+    const half = INVITE_DAILY_LIMIT_PER_USER / 2;
+    for (let i = 0; i < half; i++) {
+      await createInvite(db, { householdId: a.id, email: `a${i}@example.com`, role: "viewer", invitedBy: owner.id, now: T0 });
+      await createInvite(db, { householdId: b.id, email: `b${i}@example.com`, role: "viewer", invitedBy: owner.id, now: T0 });
+    }
+    // Hane başına sınır dolmadı ama kişi başına doldu
+    expect(
+      await codeOf(createInvite(db, { householdId: a.id, email: "fazla@example.com", role: "viewer", invitedBy: owner.id, now: at(0.5) })),
+    ).toBe("rate_limited_user");
+    // Aynı hanelerin başka sahibi davet gönderebilir
+    const coOwner = await makeUser(db);
+    await addMember(db, a.id, coOwner.id, "owner");
+    expect(
+      await codeOf(createInvite(db, { householdId: a.id, email: "fazla@example.com", role: "viewer", invitedBy: coOwner.id, now: at(0.5) })),
+    ).toBe("ok");
+    // 24 saat sonra yeniden açılır
+    expect(
+      await codeOf(createInvite(db, { householdId: b.id, email: "yarin@example.com", role: "viewer", invitedBy: owner.id, now: at(1.01) })),
+    ).toBe("ok");
+  });
+
+  it("davet e-postasının konusu sabittir (kullanıcı metni içermez)", () => {
+    expect(INVITE_EMAIL_SUBJECT).toBe("Kiler'de bir haneye davet edildiniz");
   });
 
   it("e-posta ve rol doğrulaması", () => {
@@ -155,7 +190,7 @@ describe("davet kabulü", () => {
   it("tek kullanımlık: başka kullanıcı → 'used'; aynı kullanıcı ikinci kez → zararsız", async () => {
     const { owner, hh } = await setup();
     const { token } = await createInvite(db, { householdId: hh.id, email: "can@example.com", role: "viewer", invitedBy: owner.id, now: T0 });
-    const can = await makeUser(db);
+    const can = await makeUser(db, { email: "can@example.com" });
     const other = await makeUser(db);
     await acceptInvite(db, { token, userId: can.id, now: at(1) });
 
@@ -174,7 +209,7 @@ describe("davet kabulü", () => {
   it("7 günden sonra süresi dolar", async () => {
     const { owner, hh } = await setup();
     const { token } = await createInvite(db, { householdId: hh.id, email: "eda@example.com", role: "editor", invitedBy: owner.id, now: T0 });
-    const eda = await makeUser(db);
+    const eda = await makeUser(db, { email: "eda@example.com" });
     expect((await getInvitePreview(db, token, { now: at(7) })).status).toBe("expired");
     expect(await codeOf(acceptInvite(db, { token, userId: eda.id, now: at(7) }))).toBe("expired");
     expect(await codeOf(acceptInvite(db, { token, userId: eda.id, now: at(6.99) }))).toBe("ok");
@@ -208,9 +243,49 @@ describe("davet kabulü", () => {
   it("zaten üye olan kullanıcının rolü değişmez (sahip düşürülmez)", async () => {
     const { owner, hh } = await setup();
     const { token } = await createInvite(db, { householdId: hh.id, email: "baska@example.com", role: "viewer", invitedBy: owner.id, now: T0 });
-    const res = await acceptInvite(db, { token, userId: owner.id, now: at(1) });
+    // Davet gönderildikten sonra bu adresin sahibi başka yoldan sahip olarak eklendi.
+    const baska = await makeUser(db, { email: "baska@example.com" });
+    await addMember(db, hh.id, baska.id, "owner");
+    const res = await acceptInvite(db, { token, userId: baska.id, now: at(1) });
     expect(res).toEqual({ householdId: hh.id, role: "owner", alreadyMember: true });
-    expect(await roleOf(hh.id, owner.id)).toBe("owner");
+    expect(await roleOf(hh.id, baska.id)).toBe("owner");
+  });
+
+  it("yalnızca davet edilen adresle kabul edilir (büyük/küçük harf önemsiz); başka hesap daveti tüketemez", async () => {
+    const { owner, hh } = await setup();
+    const { token, invite: row } = await createInvite(db, { householdId: hh.id, email: "Selin@Example.com", role: "editor", invitedBy: owner.id, now: T0 });
+
+    // Bağlantı iletilmiş: başka hesap (ve hane sahibinin kendisi) kabul edemez, davet bekler durumda kalır.
+    const stranger = await makeUser(db, { email: "yabanci@example.com" });
+    expect(await codeOf(acceptInvite(db, { token, userId: stranger.id, now: at(1) }))).toBe("email_mismatch");
+    expect(await codeOf(acceptInvite(db, { token, userId: owner.id, now: at(1) }))).toBe("email_mismatch");
+    expect(await roleOf(hh.id, stranger.id)).toBeNull();
+    expect((await listPendingInvites(db, hh.id, at(1))).map((p) => p.id)).toEqual([row.id]);
+
+    const selin = await makeUser(db, { email: "SELIN@example.COM" });
+    expect(await acceptInvite(db, { token, userId: selin.id, now: at(1) })).toEqual({ householdId: hh.id, role: "editor", alreadyMember: false });
+    expect(await roleOf(hh.id, selin.id)).toBe("editor");
+  });
+
+  it("e-posta maskeleme", () => {
+    expect(maskEmail("mehmet@example.com")).toBe("me•••@example.com");
+    expect(maskEmail("ab@example.com")).toBe("a•••@example.com");
+    expect(maskEmail("a@example.com")).toBe("a•••@example.com");
+    expect(maskEmail("gecersiz")).toBe("•••");
+  });
+});
+
+describe("hane sayısı sınırı", () => {
+  it(`kullanıcı en fazla ${MAX_OWNED_HOUSEHOLDS} haneye sahip olabilir; üyesi olduğu haneler sayılmaz`, async () => {
+    const u = await makeUser(db);
+    const other = await setup();
+    await addMember(db, other.hh.id, u.id, "editor");
+    for (let i = 0; i < MAX_OWNED_HOUSEHOLDS; i++) {
+      await assertCanCreateHousehold(db, u.id);
+      await makeHousehold(db, u, { name: `Ev ${i}` });
+    }
+    expect(await countOwnedHouseholds(db, u.id)).toBe(MAX_OWNED_HOUSEHOLDS);
+    expect(await codeOf(assertCanCreateHousehold(db, u.id))).toBe("household_limit");
   });
 });
 

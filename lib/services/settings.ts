@@ -14,6 +14,7 @@ import { check, device, household, invite, location, lot, membership, person, pe
 import type { Params, ParamsOverride } from "@/lib/engine/params";
 import type { NotifySettings } from "@/lib/notify";
 import { homeSchema } from "@/lib/schemas";
+import { safeName } from "@/lib/security/names";
 
 /* ------------------------------------------------------------------ */
 /* Mevsim tarihleri ('MM-DD')                                          */
@@ -52,7 +53,7 @@ export const monthDaySchema = z
 export const householdSettingsSchema = z
   .object({
     householdId: z.string().uuid(),
-    name: z.string().trim().min(1, "Hane adı gerekli.").max(60, "Hane adı en fazla 60 karakter."),
+    name: safeName(60, { requiredMessage: "Hane adı gerekli.", label: "Hane adı" }),
     city: z
       .string()
       .trim()

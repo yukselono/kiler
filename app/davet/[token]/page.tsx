@@ -12,7 +12,13 @@ import { getMemberships, requireUser } from "@/lib/dal";
 import { DEFAULT_TZ } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { roleLabel } from "@/lib/i18n/tr";
-import { getInvitePreview, INVITE_TTL_DAYS, type InvitePreview, looksLikeInviteToken } from "@/lib/services/invites";
+import {
+  getInvitePreview,
+  INVITE_TTL_DAYS,
+  type InvitePreview,
+  looksLikeInviteToken,
+  maskEmail,
+} from "@/lib/services/invites";
 
 export const metadata: Metadata = {
   title: "Hane daveti",
@@ -106,14 +112,15 @@ async function Invite({ params }: { params: PageProps<"/davet/[token]">["params"
       ) : null}
 
       {emailMismatch ? (
-        <div role="alert" className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-left text-sm">
+        <div role="alert" className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-left text-sm">
           <p className="flex items-center gap-2 font-medium">
-            <MailWarning className="size-4 shrink-0" aria-hidden /> Farklı bir hesapla giriş yaptınız
+            <MailWarning className="size-4 shrink-0" aria-hidden /> Davet başka bir e-posta adresine gönderildi
           </p>
           <p className="text-muted-foreground">
-            Davet <span className="break-all font-medium text-foreground">{preview.email}</span> adresine gönderildi;
-            siz <span className="break-all font-medium text-foreground">{user.email}</span> ile giriş yaptınız. Kabul
-            ederseniz hane bu hesaba eklenir.
+            Bu davet yalnızca <span className="break-all font-medium text-foreground">{maskEmail(preview.email!)}</span>{" "}
+            adresiyle kabul edilebilir; siz <span className="break-all font-medium text-foreground">{user.email}</span> ile
+            giriş yaptınız. Çıkış yapıp davetin gönderildiği adresle giriş yapın. Bağlantı size yanlışlıkla iletildiyse
+            hane sahibinden kendi adresinize yeni bir davet isteyin.
           </p>
         </div>
       ) : null}
@@ -124,10 +131,12 @@ async function Invite({ params }: { params: PageProps<"/davet/[token]">["params"
       </p>
 
       <Actions>
-        <AcceptInviteButton token={token} label={preview.memberRole ? "Haneye git" : "Daveti kabul et"} />
         {emailMismatch ? (
-          <SignOutButton variant="outline" label="Başka hesapla giriş yap" redirectTo={next} className="mt-2" />
-        ) : null}
+          // Kabul sunucuda da reddedilir (lib/services/invites.ts → email_mismatch); düğme hiç gösterilmez.
+          <SignOutButton variant="outline" label="Çıkış yap ve davet edilen adresle giriş yap" redirectTo={next} />
+        ) : (
+          <AcceptInviteButton token={token} label={preview.memberRole ? "Haneye git" : "Daveti kabul et"} />
+        )}
         <Button asChild variant="ghost" className="h-12 w-full">
           <Link href={hasHousehold ? "/pano" : "/kurulum"}>Şimdi değil</Link>
         </Button>

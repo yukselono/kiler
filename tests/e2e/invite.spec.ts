@@ -18,6 +18,13 @@ test("davet: bağlantı → giriş → kabul → düzenleyici üye", async ({ pa
   const invitePath = new URL((await link.textContent())!.trim()).pathname;
   expect(invitePath).toMatch(/^\/davet\/[A-Za-z0-9_-]{20,}$/);
 
+  // Davet yalnızca gönderildiği adresle kabul edilir: başka hesapla (burada sahip) açınca kabul düğmesi yok,
+  // çıkış yapıp davet edilen adresle girme önerilir; davet tüketilmez.
+  await page.goto(invitePath);
+  await expect(page.getByText("Davet başka bir e-posta adresine gönderildi")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Çıkış yap ve davet edilen adresle giriş yap" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Daveti kabul et" })).toHaveCount(0);
+
   // Davetli: oturumu olmayan ayrı bir tarayıcı.
   const ctx = await browser.newContext({ ...devices["Pixel 7"], baseURL, storageState: NO_SESSION });
   const guest = await ctx.newPage();

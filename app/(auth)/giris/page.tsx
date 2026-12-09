@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LogoMark } from "@/components/app/logo";
 import { isDevMailboxVisible } from "@/lib/env";
+import { signupMode } from "@/lib/security/otp-guard";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Giriş" };
@@ -17,7 +18,7 @@ export default function LoginPage() {
         </p>
       </div>
       <Suspense>
-        <LoginForm devMailbox={isDevMailboxVisible()} />
+        <LoginForm devMailbox={isDevMailboxVisible()} inviteOnly={signupMode() === "invite"} />
       </Suspense>
     </div>
   );

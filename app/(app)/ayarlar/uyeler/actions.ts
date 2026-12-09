@@ -13,6 +13,7 @@ import {
   changeMemberRole,
   createInvite,
   getUserDisplayName,
+  INVITE_EMAIL_SUBJECT,
   inviteInputSchema,
   inviteUrl,
   removeMember,
@@ -46,7 +47,8 @@ export async function inviteMemberAction(input: {
     const inviterName = await getUserDisplayName(db, ctx.user.id);
     const sent = await sendEmail({
       to: invite.email,
-      subject: `${inviterName} sizi Kiler'de "${ctx.household.name}" hanesine davet etti`,
+      // Konu sabit: hane ve kişi adları (kullanıcı metni) yalnızca gövdede, React Email kaçışıyla görünür.
+      subject: INVITE_EMAIL_SUBJECT,
       react: createElement(InviteEmail, {
         householdName: ctx.household.name,
         inviterName,
