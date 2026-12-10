@@ -119,6 +119,13 @@ export default function PrivacyPage() {
               etiketi (ör. &quot;Chrome · Android&quot;; tam tarayıcı bilgisi saklanmaz), aboneliğin oluşturulma ve son
               başarılı gönderim zamanı.
             </li>
+            <li>
+              <strong>Ziyaret istatistiği:</strong> çerez kullanılmadan, anonim olarak: görüntülenen sayfanın adresi
+              (davet ve QR etiket belirteçleri, ürün kimlikleri, saklama yeri adları ve sorgu dizesi çıkarılarak), sizi
+              yönlendiren site, tarayıcı, işletim sistemi, cihaz türü ve ülke. Tekil ziyaretçiler isteğin bilgilerinden
+              üretilen ve her gün sıfırlanan bir özetle sayılır; IP adresi bu amaçla saklanmaz ve istatistik hesabınızla
+              ya da hanenizle ilişkilendirilmez.
+            </li>
           </ul>
           <p>
             Veriler uygulamadaki formlardan, içe aktardığınız tablolardan ve kullanım sırasında otomatik olarak
@@ -140,6 +147,10 @@ export default function PrivacyPage() {
               ve hukuki yükümlülüklerin yerine getirilmesi (md. 5/2-ç).
             </li>
             <li>
+              <strong>Hizmetin iyileştirilmesi</strong> (hangi sayfaların kullanıldığını anonim ziyaret istatistiğiyle
+              görmek): veri sorumlusunun meşru menfaati (md. 5/2-f).
+            </li>
+            <li>
               <strong>Sağlık bilgileri:</strong> yalnızca stok önerisini hesaplamak için (hamilelik ve emzirmede ek
               kalori ve su, düzenli ilaçta yedek planı hatırlatması, alerji/beslenme notu): açık rızanız (md. 6).
               Rıza Ayarlar → Kişiler&apos;de verilir ve istediğiniz zaman geri alınır; geri alınınca bu alanlar
@@ -159,8 +170,8 @@ export default function PrivacyPage() {
           </p>
           <ul>
             <li>
-              <strong>Vercel</strong> (uygulamanın barındırılması; sunucu bölgesi Frankfurt, Almanya; içerik dağıtım
-              ağı küresel).
+              <strong>Vercel</strong> (uygulamanın barındırılması ve çerezsiz ziyaret istatistiği, Vercel Web Analytics;
+              sunucu bölgesi Frankfurt, Almanya; içerik dağıtım ağı küresel).
             </li>
             <li>
               <strong>Neon</strong> (veritabanı; Amazon Web Services Frankfurt bölgesi, Almanya).
@@ -273,7 +284,8 @@ export default function PrivacyPage() {
         <Section id="cerezler" title="7. Çerezler ve cihazdaki depolama">
           <p>
             Kiler yalnızca uygulamanın çalışması için zorunlu çerezleri kullanır. Reklam, analitik ya da izleme çerezi
-            yoktur; bu nedenle çerez onayı istenmez.
+            yoktur; ziyaret istatistiği çerez ve cihazda depolama kullanmadan tutulur (bkz. 2. bölüm). Bu nedenle çerez
+            onayı istenmez.
           </p>
           <div className="overflow-x-auto rounded-xl border">
             <table className="w-full text-left text-sm">

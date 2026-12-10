@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SiteAnalytics } from "@/components/app/site-analytics";
 import { Providers } from "@/components/providers";
-import { env } from "@/lib/env";
+import { env, isProductionDeployment } from "@/lib/env";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
@@ -36,6 +37,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="tr" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-dvh bg-background text-foreground">
         <Providers>{children}</Providers>
+        {/* Yalnızca Vercel üretim dağıtımında; önizleme ve yerelde yüklenmez (CSP: /_vercel/insights aynı köken). */}
+        {isProductionDeployment() && <SiteAnalytics />}
       </body>
     </html>
   );
