@@ -286,6 +286,14 @@
   }
 }
 
+/*
+ * Güvenli alan + boşluk: `pt-safe-5` = çentik/durum çubuğu yüksekliği + 1.25rem. `pt-safe` ile `pt-4` birlikte
+ * yazılırsa biri diğerini ezer (masaüstünde ve çentiksiz telefonlarda üst boşluk 0 kalır); bunun yerine bu kullanılır.
+ */
+@utility pt-safe-* {
+  padding-top: calc(env(safe-area-inset-top) + var(--spacing) * --value(integer));
+}
+
 @media print {
   .no-print,
   body::before {

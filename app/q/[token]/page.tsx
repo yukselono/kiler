@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Konum etiketi", robots: { index: fal
 
 export default function LabelPage({ params }: PageProps<"/q/[token]">) {
   return (
-    <main className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
+    <main className="pt-safe-10 mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 pb-10">
       <Suspense fallback={<Opening />}>
         <ResolveLabel params={params} />
       </Suspense>

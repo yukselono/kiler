@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Karşılama" };
 
 export default function OnboardingPage({ searchParams }: PageProps<"/kurulum">) {
   return (
-    <main className="pt-safe mx-auto min-h-dvh max-w-2xl px-4 pb-10 pt-6">
+    <main className="pt-safe-6 mx-auto min-h-dvh max-w-2xl px-4 pb-10">
       <Suspense fallback={<PageSkeleton title="Kiler'e hoş geldiniz" />}>
         <Onboarding searchParams={searchParams} />
       </Suspense>

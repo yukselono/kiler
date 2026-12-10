@@ -29,7 +29,7 @@ export const metadata: Metadata = {
 
 export default function InvitePage({ params }: PageProps<"/davet/[token]">) {
   return (
-    <main className="pt-safe mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 pb-10 pt-6">
+    <main className="pt-safe-6 mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-4 pb-10">
       <Suspense fallback={<PageSkeleton title="Hane daveti" />}>
         <Invite params={params} />
       </Suspense>

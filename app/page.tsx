@@ -2,6 +2,7 @@ import { BellRing, CalendarClock, type LucideIcon, ShieldCheck, Users, ZapOff } 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LogoMark } from "@/components/app/logo";
+import { GitHubMark, SOURCE_REPO_URL } from "@/components/app/project-links";
 import { Button } from "@/components/ui/button";
 import { signupMode } from "@/lib/security/otp-guard";
 
@@ -47,7 +48,7 @@ const textLink =
 export default function LandingPage() {
   const inviteOnly = signupMode() === "invite";
   return (
-    <div className="pt-safe pb-safe mx-auto flex min-h-dvh max-w-3xl flex-col px-4">
+    <div className="pt-safe-2 pb-safe mx-auto flex min-h-dvh max-w-3xl flex-col px-4">
       <header className="flex items-center justify-between gap-3 py-3">
         <Link href="/" className="inline-flex min-h-12 items-center gap-2 rounded-lg pr-2 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <LogoMark className="h-10 w-auto" id="tanitim-ust-logo" />
@@ -135,6 +136,10 @@ export default function LandingPage() {
           <Link href="/giris" className={textLink}>
             Giriş yap
           </Link>
+          <a href={SOURCE_REPO_URL} target="_blank" rel="noopener noreferrer" className={`${textLink} inline-flex items-center gap-1.5`}>
+            <GitHubMark className="size-4" />
+            Açık kaynak
+          </a>
         </nav>
       </footer>
     </div>

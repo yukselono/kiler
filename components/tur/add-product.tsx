@@ -200,7 +200,7 @@ export function AddProduct({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background" role="dialog" aria-modal="true" aria-label="Ürün ekle" data-testid="add-product">
-      <header className="pt-safe flex items-center gap-2 border-b px-2 py-2">
+      <header className="pt-safe-2 flex items-center gap-2 border-b px-2 pb-2">
         {step === "form" ? (
           <button type="button" onClick={() => setStep("scan")} aria-label="Geri" className="flex size-12 items-center justify-center rounded-xl hover:bg-muted">
             <ArrowLeft className="size-5" aria-hidden />

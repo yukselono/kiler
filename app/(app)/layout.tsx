@@ -6,7 +6,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
       <OfflineBanner />
-      <main className="pt-safe flex-1 px-4 pb-28 pt-4">{children}</main>
+      <main className="pt-safe-5 flex-1 px-4 pb-28">{children}</main>
       <BottomNav />
       {/* Tur modunda (çevrimdışı) yapılan değişiklikler her sayfadan gönderilir; tur hiç açılmadıysa bir şey yapmaz. */}
       <SyncAgent />
