@@ -58,7 +58,7 @@ const RIGHTS: [string, string][] = [
 
 export default function PrivacyPage() {
   return (
-    <main className="pt-safe mx-auto max-w-2xl px-4 pb-16 pt-8">
+    <main className="pt-safe-8 mx-auto max-w-2xl px-4 pb-16">
       <header className="mb-8 space-y-3">
         <Link href="/" className="inline-flex min-h-12 items-center gap-2 font-semibold">
           <LogoMark className="h-10 w-auto" id="gizlilik-logo" />
@@ -189,6 +189,12 @@ export default function PrivacyPage() {
             <li>
               <strong>Open Food Facts</strong> (barkoddan ürün bilgisi): yalnızca okutulan barkod numarası gönderilir;
               hesabınıza ya da hanenize ait bir bilgi gönderilmez.
+            </li>
+            <li>
+              <strong>Chasing Pink</strong> (yalnızca Ayarlar sayfasının altındaki canlı Kp endeksi rozeti; aynı
+              geliştiricinin kuzey ışıkları tahmin sitesi): rozet görseli chasing.pink adresinden yüklenir. Bu sırada
+              tarayıcınız bu siteye IP adresinizi ve tarayıcı bilgisini iletir; hangi sayfadan gelindiği gönderilmez,
+              hesabınıza ya da hanenize ait bir bilgi paylaşılmaz.
             </li>
             <li>
               <strong>Open-Meteo</strong> (hava tahmini; don, aşırı sıcak ve fırtına uyarıları): sunucumuz günde bir

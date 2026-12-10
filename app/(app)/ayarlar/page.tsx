@@ -21,10 +21,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { InstallCard } from "@/components/app/install-card";
+import { ProjectLinks } from "@/components/app/project-links";
 import { PageHeader } from "@/components/app/page-header";
 import { HouseholdSwitcher } from "@/components/settings/household-switcher";
 import { SectionTitle } from "@/components/settings/settings-header";
 import { SignOutButton } from "@/components/settings/sign-out-button";
+import { ThemePicker } from "@/components/settings/theme-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMemberships, requireMember } from "@/lib/dal";
 import { WEEKDAYS_TR } from "@/lib/dates";
@@ -176,6 +178,13 @@ async function SettingsMenu() {
 
       <MenuGroup title="Hane" items={household} />
       <MenuGroup title="Paylaşım ve bildirimler" items={sharing} />
+      <section aria-label="Görünüm">
+        <SectionTitle>Görünüm</SectionTitle>
+        <div className="space-y-2 rounded-2xl border bg-card p-3">
+          <ThemePicker />
+          <p className="px-1 text-xs text-muted-foreground">Bu cihazda saklanır. “Sistem”, telefonunuzun ya da bilgisayarınızın ayarını izler.</p>
+        </div>
+      </section>
       <MenuGroup title="Veri ve hesap" items={data} />
       <InstallCard placement="ayarlar" className="mt-6" />
 
@@ -190,7 +199,9 @@ async function SettingsMenu() {
         <SignOutButton />
       </div>
 
-      <p className="pt-6 text-xs leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
+      <ProjectLinks className="pt-6" />
+
+      <p className="pt-4 text-xs leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
     </div>
   );
 }
