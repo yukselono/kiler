@@ -9,14 +9,14 @@ import { db } from "@/lib/db/client";
 import { type ListItem, listItem } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { rememberStore } from "@/lib/services/catalog-prefs";
-import { addToList } from "@/lib/services/list";
+import { addToList, renameStore, storeNameSchema } from "@/lib/services/list";
 import { createOrderFromList } from "@/lib/services/orders";
 
 const itemPatch = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   quantity: z.number().positive().max(1_000_000).optional(),
   unit: z.string().trim().min(1).max(20).optional(),
-  store: z.string().trim().min(1).max(60).optional(),
+  store: storeNameSchema.optional(),
   link: z
     .string()
     .trim()
@@ -101,6 +101,17 @@ export async function clearCheckedAction(): Promise<ActionResult<undefined>> {
   });
 }
 
+/** Bir mağaza grubunun adını değiştirir (gruptaki alınmamış tüm satırlar); kaç satırın taşındığını döndürür. */
+export async function renameStoreAction(from: string, to: string): Promise<ActionResult<number>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const source = storeNameSchema.parse(from);
+    const { updated } = await renameStore(db, ctx.householdId, source, to);
+    refresh();
+    return updated;
+  });
+}
+
 export async function addManualListItemAction(input: {
   title: string;
   quantity: number;
@@ -115,7 +126,7 @@ export async function addManualListItemAction(input: {
         title: z.string().trim().min(1, "Ne alınacak?").max(200),
         quantity: z.number().positive().max(1_000_000),
         unit: z.string().trim().min(1).max(20),
-        store: z.string().trim().min(1).max(60),
+        store: storeNameSchema,
         catalogItemId: z.string().uuid().nullish(),
       })
       .parse(input);

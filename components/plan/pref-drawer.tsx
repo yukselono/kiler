@@ -9,11 +9,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { saveCatalogPrefAction } from "@/app/(app)/plan/pref-actions";
 import { ChoiceChips, Field, NativeSelect, TextInput } from "@/components/app/form";
+import { StoreInput } from "@/components/app/store-input";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { Priority } from "@/lib/engine/types";
-import { formatNumber, priorityLabel, priorityOrder, STORES } from "@/lib/i18n/tr";
+import { formatNumber, priorityLabel, priorityOrder } from "@/lib/i18n/tr";
 
 export interface PrefProductOption {
   id: string;
@@ -73,7 +74,6 @@ function PrefDrawer({ data, open, onOpenChange }: { data: PrefDrawerData; open: 
       ? "1 ile 3650 arasında tam gün girin."
       : null;
 
-  const stores = Array.from(new Set([...STORES, ...(data.preferredSource ? [data.preferredSource] : [])]));
   const priorityOptions = [
     { value: DEFAULT as Priority | typeof DEFAULT, label: `Katalog (${priorityLabel[data.defaults.priority]})` },
     ...priorityOrder.map((p) => ({ value: p as Priority | typeof DEFAULT, label: priorityLabel[p] })),
@@ -87,7 +87,7 @@ function PrefDrawer({ data, open, onOpenChange }: { data: PrefDrawerData; open: 
         saveCatalogPrefAction({
           catalogItemId: data.catalogItemId,
           preferredProductId: productId || null,
-          preferredSource: store || null,
+          preferredSource: store.trim() || null,
           priority: priority || null,
           checkIntervalDays: intervalValue,
         }),
@@ -150,13 +150,17 @@ function PrefDrawer({ data, open, onOpenChange }: { data: PrefDrawerData; open: 
               )}
             </Field>
 
-            <Field label="Tercih edilen mağaza" htmlFor={ids.store} hint="Alışveriş listesine eklenen satırlar bu mağazanın altında toplanır.">
-              <NativeSelect
+            <Field
+              label="Nereden alınır?"
+              htmlFor={ids.store}
+              hint="Alışveriş listesine eklenen satırlar bu adın altında toplanır. Listeden seçin ya da kendiniz yazın; boş bırakılırsa katalogdaki kullanılır."
+            >
+              <StoreInput
                 id={ids.store}
                 value={store}
                 onChange={(e) => setStore(e.target.value)}
                 placeholder={`Katalog (${data.defaults.source ?? "Diğer"})`}
-                options={stores.map((s) => ({ value: s, label: s }))}
+                suggestions={data.preferredSource ? [data.preferredSource] : []}
               />
             </Field>
 

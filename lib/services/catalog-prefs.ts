@@ -6,6 +6,7 @@
 import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { addDays } from "@/lib/dates";
+import { STORE_NAME_MAX } from "@/lib/i18n/tr";
 import type { Db } from "@/lib/db/client";
 import { type CatalogItem, catalogItem, catalogPref, check, product } from "@/lib/db/schema";
 
@@ -16,7 +17,7 @@ export const PRIORITIES = ["kritik", "onemli", "iyi", "doktora"] as const;
 export const catalogPrefSchema = z.object({
   catalogItemId: z.uuid({ error: "Kalem bulunamadı." }),
   preferredProductId: z.uuid({ error: "Ürün bulunamadı." }).nullable(),
-  preferredSource: z.string().trim().max(40, "Mağaza adı en çok 40 karakter olabilir.").nullable(),
+  preferredSource: z.string().trim().max(STORE_NAME_MAX, `Mağaza adı en çok ${STORE_NAME_MAX} karakter olabilir.`).nullable(),
   priority: z.enum(PRIORITIES, { error: "Geçersiz öncelik." }).nullable(),
   checkIntervalDays: z
     .number({ error: "Kontrol sıklığı gün olarak girilmeli." })

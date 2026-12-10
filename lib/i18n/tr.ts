@@ -148,6 +148,9 @@ export const STORES = [
   "Diğer",
 ] as const;
 
+/** Mağaza / temin yeri serbest metindir; `STORES` yalnızca öneri olarak gösterilir. */
+export const STORE_NAME_MAX = 60;
+
 export const DURATION_PRESETS = [
   { days: 3, label: "3 gün" },
   { days: 7, label: "1 hafta" },

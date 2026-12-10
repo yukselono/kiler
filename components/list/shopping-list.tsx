@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ExternalLink, PackagePlus, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
+import { Check, ExternalLink, PackagePlus, Pencil, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -9,18 +9,20 @@ import {
   clearCheckedAction,
   createOrderFromListAction,
   deleteListItemAction,
+  renameStoreAction,
   restoreListItemAction,
   toggleListItemAction,
   updateListItemAction,
 } from "@/app/(app)/liste/actions";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
-import { Field, NativeSelect, TextArea, TextInput } from "@/components/app/form";
+import { Field, TextArea, TextInput } from "@/components/app/form";
+import { StoreInput } from "@/components/app/store-input";
 import { type RunOptions, useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { ActionResult } from "@/lib/actions/result";
-import { formatNumber, STORES } from "@/lib/i18n/tr";
+import { formatNumber } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
 
 export interface ListRow {
@@ -43,6 +45,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
   const [editing, setEditing] = useState<ListRow | null>(null);
   const [ordering, setOrdering] = useState<{ store: string; ids: string[] } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<{ store: string; count: number } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
   const open = items.filter((i) => !i.checked);
@@ -57,6 +60,8 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
       );
     return [...map.entries()].sort((a, b) => (a[0] === "Diğer" ? 1 : b[0] === "Diğer" ? -1 : a[0].localeCompare(b[0], "tr")));
   }, [open]);
+  // Hanenin listede kullandığı mağaza adları: alanlarda öneri olarak çıkar
+  const knownStores = useMemo(() => Array.from(new Set(items.map((i) => i.store))), [items]);
 
   const run: Run = (fn, ok, after, extra) => void runAction(fn, { success: ok, onSuccess: after ? () => after() : undefined, ...extra });
 
@@ -112,9 +117,23 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
         groups.map(([store, rows]) => (
           <section key={store} className="space-y-2" aria-labelledby={`store-${store}`}>
             <div className="flex items-center justify-between gap-2">
-              <h2 id={`store-${store}`} className="text-lg font-semibold">
-                {store} <span className="text-sm font-normal text-muted-foreground">({rows.length})</span>
-              </h2>
+              <div className="flex min-w-0 items-center gap-1">
+                <h2 id={`store-${store}`} className="truncate text-lg font-semibold">
+                  {store} <span className="text-sm font-normal text-muted-foreground">({rows.length})</span>
+                </h2>
+                {writable ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11 shrink-0 text-muted-foreground"
+                    aria-label={`“${store}” adını değiştir`}
+                    title="Nereden alınacağını değiştir"
+                    onClick={() => setRenaming({ store, count: rows.length })}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                ) : null}
+              </div>
               {writable ? (
                 <Button variant="ghost" className="h-11 px-2" onClick={() => setOrdering({ store, ids: rows.map((r) => r.id) })}>
                   <ShoppingCart /> Sipariş verdim
@@ -210,32 +229,88 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
         pending={pending}
         onConfirm={() => run(() => clearCheckedAction(), "Alınanlar temizlendi.", () => setConfirmClear(false))}
       />
-      <EditDrawer row={editing} onClose={() => setEditing(null)} run={run} pending={pending} />
+      <EditDrawer row={editing} onClose={() => setEditing(null)} run={run} pending={pending} stores={knownStores} />
       <OrderDrawer value={ordering} onClose={() => setOrdering(null)} run={run} pending={pending} today={today} />
-      <AddDrawer open={adding} onClose={() => setAdding(false)} run={run} pending={pending} />
+      <AddDrawer open={adding} onClose={() => setAdding(false)} run={run} pending={pending} stores={knownStores} />
+      <RenameStoreDrawer value={renaming} onClose={() => setRenaming(null)} run={run} pending={pending} stores={knownStores} />
     </div>
   );
 }
 
 type Run = <T>(fn: () => Promise<ActionResult<T>>, ok?: string, after?: () => void, extra?: Pick<RunOptions<T>, "undo">) => void;
 
-function storeOptions(current?: string) {
-  return Array.from(new Set([...STORES, ...(current ? [current] : [])])).map((s) => ({ value: s, label: s }));
+/** Boş bırakılan mağaza alanı "Diğer" grubuna düşer. */
+const storeOrOther = (s: string) => s.trim() || "Diğer";
+const STORE_HINT = "Listeden seçin ya da kendiniz yazın: semt pazarı, Koçtaş, internet…";
+
+function RenameStoreDrawer({
+  value,
+  onClose,
+  run,
+  pending,
+  stores,
+}: {
+  value: { store: string; count: number } | null;
+  onClose: () => void;
+  run: Run;
+  pending: boolean;
+  stores: string[];
+}) {
+  const [name, setName] = useState("");
+  const [last, setLast] = useState<string | null>(null);
+  if (value && value.store !== last) {
+    setLast(value.store);
+    setName(value.store === "Diğer" ? "" : value.store);
+  }
+  const save = () => {
+    if (!value) return;
+    const to = storeOrOther(name);
+    if (to === value.store) return onClose();
+    run(() => renameStoreAction(value.store, to), `${value.count} kalem “${to}” altına taşındı.`, onClose);
+  };
+  return (
+    <Drawer open={!!value} onOpenChange={(o) => !o && onClose()}>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>Nereden alınacak?</DrawerTitle>
+          <DrawerDescription>
+            “{value?.store}” grubundaki {value?.count} kalem yeni adın altına taşınır. Katalog kalemleri sonraki eklemelerde de bu adla gelir.
+          </DrawerDescription>
+        </DrawerHeader>
+        <form
+          className="px-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <Field label="Mağaza / yer" htmlFor="rn-store" hint={STORE_HINT}>
+            <StoreInput id="rn-store" value={name} placeholder="Diğer" suggestions={stores} onChange={(e) => setName(e.target.value)} />
+          </Field>
+        </form>
+        <DrawerFooter>
+          <Button className="h-12" disabled={pending} onClick={save}>
+            Kaydet
+          </Button>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  );
 }
 
-function EditDrawer({ row, onClose, run, pending }: { row: ListRow | null; onClose: () => void; run: Run; pending: boolean }) {
+function EditDrawer({ row, onClose, run, pending, stores }: { row: ListRow | null; onClose: () => void; run: Run; pending: boolean; stores: string[] }) {
   const [form, setForm] = useState({ quantity: "", unit: "", store: "", link: "", note: "" });
   const [lastId, setLastId] = useState<string | null>(null);
   if (row && row.id !== lastId) {
     setLastId(row.id);
-    setForm({ quantity: String(row.quantity).replace(".", ","), unit: row.unit, store: row.store, link: row.link ?? "", note: row.note ?? "" });
+    setForm({ quantity: String(row.quantity).replace(".", ","), unit: row.unit, store: row.store === "Diğer" ? "" : row.store, link: row.link ?? "", note: row.note ?? "" });
   }
   return (
     <Drawer open={!!row} onOpenChange={(o) => !o && onClose()}>
       <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>{row?.title}</DrawerTitle>
-          <DrawerDescription>Miktar, mağaza ve ürün bağlantısı. Mağaza sepetine otomatik ekleme yapılmaz.</DrawerDescription>
+          <DrawerDescription>Miktar, nereden alınacağı ve ürün bağlantısı. Mağaza sepetine otomatik ekleme yapılmaz.</DrawerDescription>
         </DrawerHeader>
         <div className="grid grid-cols-2 gap-3 px-4">
           <Field label="Miktar" htmlFor="li-qty">
@@ -244,8 +319,8 @@ function EditDrawer({ row, onClose, run, pending }: { row: ListRow | null; onClo
           <Field label="Birim" htmlFor="li-unit">
             <TextInput id="li-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
           </Field>
-          <Field label="Mağaza" htmlFor="li-store" className="col-span-2">
-            <NativeSelect id="li-store" value={form.store} onChange={(e) => setForm({ ...form, store: e.target.value })} options={storeOptions(row?.store)} />
+          <Field label="Nereden alınacak?" htmlFor="li-store" className="col-span-2" hint={STORE_HINT}>
+            <StoreInput id="li-store" value={form.store} placeholder="Diğer" suggestions={stores} onChange={(e) => setForm({ ...form, store: e.target.value })} />
           </Field>
           <Field label="Ürün bağlantısı" htmlFor="li-link" className="col-span-2">
             <TextInput id="li-link" type="url" inputMode="url" placeholder="https://" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} />
@@ -277,7 +352,7 @@ function EditDrawer({ row, onClose, run, pending }: { row: ListRow | null; onClo
               const q = parseDecimal(form.quantity);
               if (!q || q <= 0) return toast.error("Geçerli bir miktar girin.");
               run(
-                () => updateListItemAction(row.id, { quantity: q, unit: form.unit, store: form.store, link: form.link, note: form.note || null }),
+                () => updateListItemAction(row.id, { quantity: q, unit: form.unit, store: storeOrOther(form.store), link: form.link, note: form.note || null }),
                 "Kaydedildi.",
                 onClose,
               );
@@ -351,8 +426,8 @@ function OrderDrawer({
   );
 }
 
-function AddDrawer({ open, onClose, run, pending }: { open: boolean; onClose: () => void; run: Run; pending: boolean }) {
-  const [form, setForm] = useState({ title: "", quantity: "1", unit: "adet", store: "Diğer" });
+function AddDrawer({ open, onClose, run, pending, stores }: { open: boolean; onClose: () => void; run: Run; pending: boolean; stores: string[] }) {
+  const [form, setForm] = useState({ title: "", quantity: "1", unit: "adet", store: "" });
   return (
     <Drawer open={open} onOpenChange={(o) => !o && onClose()}>
       <DrawerContent>
@@ -369,8 +444,8 @@ function AddDrawer({ open, onClose, run, pending }: { open: boolean; onClose: ()
           <Field label="Birim" htmlFor="add-unit">
             <TextInput id="add-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
           </Field>
-          <Field label="Mağaza" htmlFor="add-store" className="col-span-2">
-            <NativeSelect id="add-store" value={form.store} onChange={(e) => setForm({ ...form, store: e.target.value })} options={storeOptions()} />
+          <Field label="Nereden alınacak?" htmlFor="add-store" className="col-span-2" hint={STORE_HINT}>
+            <StoreInput id="add-store" value={form.store} placeholder="Diğer" suggestions={stores} onChange={(e) => setForm({ ...form, store: e.target.value })} />
           </Field>
         </div>
         <DrawerFooter>
@@ -381,7 +456,7 @@ function AddDrawer({ open, onClose, run, pending }: { open: boolean; onClose: ()
               const q = parseDecimal(form.quantity);
               if (!form.title.trim() || !q || q <= 0) return toast.error("Ad ve miktar girin.");
               run(
-                () => addManualListItemAction({ title: form.title, quantity: q, unit: form.unit || "adet", store: form.store }),
+                () => addManualListItemAction({ title: form.title, quantity: q, unit: form.unit || "adet", store: storeOrOther(form.store) }),
                 "Listeye eklendi.",
                 () => {
                   setForm({ title: "", quantity: "1", unit: "adet", store: form.store });

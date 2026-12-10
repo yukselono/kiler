@@ -6,7 +6,16 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
 import { catalogItem, catalogPref, type ListItem, listItem, plan } from "@/lib/db/schema";
+import { STORE_NAME_MAX } from "@/lib/i18n/tr";
 import { isHttpUrl } from "@/lib/security/url";
+import { rememberStore } from "@/lib/services/catalog-prefs";
+
+/** Mağaza / temin yeri adı: serbest metin ("Migros", "semt pazarı", "Koçtaş"…). */
+export const storeNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Nereden alınacağını yazın.")
+  .max(STORE_NAME_MAX, `Mağaza adı en çok ${STORE_NAME_MAX} karakter olabilir.`);
 
 export interface ListAddInput {
   catalogItemId: string | null;
@@ -53,7 +62,7 @@ export const listAddInputSchema = z.object({
   store: z
     .string()
     .trim()
-    .max(60, "Mağaza adı en fazla 60 karakter olabilir.")
+    .max(STORE_NAME_MAX, `Mağaza adı en çok ${STORE_NAME_MAX} karakter olabilir.`)
     .nullish()
     .transform((s) => s || null),
   link: listLinkSchema,
@@ -138,6 +147,26 @@ export async function listItems(db: Db, householdId: string, opts: { includeChec
     .from(listItem)
     .where(and(eq(listItem.householdId, householdId), opts.includeChecked ? undefined : eq(listItem.checked, false)))
     .orderBy(asc(listItem.store), asc(listItem.checked), asc(listItem.createdAt));
+}
+
+/**
+ * Listedeki bir mağaza grubunu yeniden adlandırır: alınmamış satırların mağazası değişir ve katalog kalemleri için yeni
+ * ad tercih olarak hatırlanır (sonraki eklemeler aynı gruba düşer). Alınmış satırlar olduğu gibi kalır. Yeni ad
+ * mevcut bir grubunkiyle aynıysa iki grup birleşir.
+ */
+export async function renameStore(db: Db, householdId: string, from: string, to: string): Promise<{ updated: number }> {
+  const target = storeNameSchema.parse(to);
+  if (target === from) return { updated: 0 };
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(listItem)
+      .set({ store: target, updatedAt: new Date() })
+      .where(and(eq(listItem.householdId, householdId), eq(listItem.store, from), eq(listItem.checked, false)))
+      .returning({ catalogItemId: listItem.catalogItemId });
+    const catalogIds = new Set(rows.flatMap((r) => (r.catalogItemId ? [r.catalogItemId] : [])));
+    for (const id of catalogIds) await rememberStore(tx, householdId, id, target);
+    return { updated: rows.length };
+  });
 }
 
 export function groupByStore(items: ListItem[]) {
