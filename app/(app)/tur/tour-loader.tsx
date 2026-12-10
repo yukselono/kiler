@@ -5,6 +5,7 @@
  */
 import { notFound } from "next/navigation";
 import { TourApp } from "@/components/tur/tour-app";
+import { aiEnabled } from "@/lib/ai/quota";
 import { requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 
@@ -21,6 +22,7 @@ export async function TourLoader({ params }: { params?: Promise<{ konum: string 
       userId={ctx.user.id}
       role={ctx.role}
       today={todayInTz(ctx.household.timezone)}
+      aiLabel={aiEnabled()}
     />
   );
 }

@@ -8,7 +8,8 @@
  * - Aynı adrese son 60 saniyede kod gittiyse yenisi gönderilmez; saatte en çok 5, 24 saatte en çok 10.
  * - Tüm adreslere 24 saatte gerçekten gönderilen (status = "sent") kod sayısı `OTP_DAILY_CAP`'i (varsayılan 80)
  *   aşamaz: uyarı ve davet e-postalarına yer kalır.
- * - `SIGNUP_MODE=invite` iken kod yalnızca hesabı ya da bekleyen (süresi dolmamış) daveti olan adrese gider.
+ * - `SIGNUP_MODE=invite` iken kod yalnızca hesabı, bekleyen (süresi dolmamış) hane daveti ya da kendisine ayrılmış
+ *   bir kayıt davet kodu (lib/services/signup-codes.ts) olan adrese ve süper yöneticiye (SUPERADMIN_EMAILS) gider.
  *
  * Sınıra takılan istek sessizce atlanır: yanıt aynıdır (adres var mı yok mu anlaşılmasın), günlüğe adres
  * yazılmadan yalnızca neden yazılır.
@@ -18,6 +19,8 @@
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { emailLog, invite, user } from "@/lib/db/schema";
+import { isSuperadmin } from "@/lib/security/superadmin";
+import { hasClaimedSignupCode } from "@/lib/services/signup-codes";
 
 export const OTP_COOLDOWN_MS = 60_000;
 export const OTP_MAX_PER_HOUR = 5;
@@ -66,6 +69,14 @@ export async function hasPendingInvite(db: Db, email: string, now: Date = new Da
   return !!row;
 }
 
+/**
+ * Davetle kayıt modunda bu adres hesap açabilir mi: süper yönetici, bekleyen hane daveti ya da adrese ayrılmış
+ * kayıt davet kodu.
+ */
+export async function mayCreateAccount(db: Db, email: string, now: Date = new Date()): Promise<boolean> {
+  return isSuperadmin(email) || (await hasPendingInvite(db, email, now)) || (await hasClaimedSignupCode(db, email, now));
+}
+
 async function hasAccount(db: Db, email: string): Promise<boolean> {
   const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
   return !!row;
@@ -78,10 +89,8 @@ export async function checkOtpSend(db: Db, input: OtpSendInput): Promise<OtpSend
   const mode = input.mode ?? signupMode();
   const cap = input.dailyCap ?? otpDailyCap();
 
-  if (mode === "invite" && (input.type ?? "sign-in") === "sign-in") {
-    if (!(await hasAccount(db, email)) && !(await hasPendingInvite(db, email, now))) {
-      return { ok: false, reason: "not_invited" };
-    }
+  if (mode === "invite" && (input.type ?? "sign-in") === "sign-in" && !(await mayCreateAccount(db, email, now))) {
+    if (!(await hasAccount(db, email))) return { ok: false, reason: "not_invited" };
   }
 
   const dayAgo = new Date(now.getTime() - DAY_MS);
@@ -113,7 +122,7 @@ const REASON_TEXT: Record<OtpBlockReason, string> = {
   hourly: `aynı adrese son 1 saatte ${OTP_MAX_PER_HOUR} kod gönderildi`,
   daily: `aynı adrese son 24 saatte ${OTP_MAX_PER_DAY} kod gönderildi`,
   global_cap: "günlük giriş kodu sınırına (OTP_DAILY_CAP) ulaşıldı",
-  not_invited: "davetle kayıt modu: adresin hesabı ya da bekleyen daveti yok",
+  not_invited: "davetle kayıt modu: adresin hesabı, bekleyen daveti ya da davet kodu yok",
 };
 
 /** Atlanan gönderimi adres yazmadan günlüğe yazar. */

@@ -116,6 +116,16 @@ export default function PrivacyPage() {
               <strong>Paylaşım:</strong> hane üyelikleri ve rolleri, davet ettiğiniz kişinin e-posta adresi.
             </li>
             <li>
+              <strong>Kayıt davet kodu:</strong> Kiler yalnızca davetle açıldığında, giriş sayfasında girdiğiniz kod
+              hesabınız açılana kadar e-posta adresinize ayrılır; hesap açılınca kod hesabınızla eşleşir.
+            </li>
+            <li>
+              <strong>Ürün fotoğrafları (isteğe bağlı):</strong> &quot;Fotoğrafla doldur&quot;u kullanırsanız çektiğiniz
+              ürün fotoğrafları cihazınızda küçültülür (konum dahil fotoğraf bilgileri çıkarılır) ve yalnızca etiketin
+              okunması için gönderilir. Kiler fotoğrafları ve okuma sonucunu saklamaz; okunan bilgiler siz kaydedene kadar
+              yalnızca formda durur. Maliyet sınırı için her okumanın zamanı, hanesi, kullanıcısı ve işlem miktarı kaydedilir.
+            </li>
+            <li>
               <strong>Tercihler:</strong> bildirim ayarlarınız (anlık e-posta uyarıları, haftalık özet, sessiz saatler,
               anlık bildirim).
             </li>
@@ -197,6 +207,12 @@ export default function PrivacyPage() {
               hesabınıza ya da hanenize ait bir bilgi paylaşılmaz.
             </li>
             <li>
+              <strong>Anthropic</strong> (Claude yapay zekâ modeli; ABD): yalnızca &quot;Fotoğrafla doldur&quot;u
+              kullandığınızda o fotoğraflar, hanenizin katalog kalem adları ve günün tarihi gönderilir; adınız, e-posta
+              adresiniz ve hane adınız gönderilmez. Anthropic&apos;in ticari koşullarına göre API ile gönderilen veriler
+              model eğitiminde kullanılmaz; kötüye kullanım denetimi için sınırlı bir süre saklanabilir.
+            </li>
+            <li>
               <strong>Open-Meteo</strong> (hava tahmini; don, aşırı sıcak ve fırtına uyarıları): sunucumuz günde bir
               kez, seçtiğiniz ilin merkezinin yaklaşık (yaklaşık 10 km&apos;ye yuvarlanmış) koordinatını gönderir. Hesap,
               hane ya da kişi bilgisi gönderilmez; tarayıcınız bu hizmete bağlanmaz.
@@ -244,6 +260,14 @@ export default function PrivacyPage() {
             <li>
               <strong>Davetler:</strong> {INVITE_TTL_DAYS} gün geçerlidir; kabul edilmeyen davetler (e-posta adresiyle)
               süresi dolduktan {INVITE_RETENTION_DAYS} gün sonra silinir.
+            </li>
+            <li>
+              <strong>Kayıt davet kodları:</strong> kod kullanıldıktan, süresi dolduktan ya da iptal edildikten 30 gün
+              sonra, ayrıldığı e-posta adresiyle birlikte silinir. Kullanılmayan bir ayırma 24 saat sonra geçersizleşir.
+            </li>
+            <li>
+              <strong>Fotoğraftan okuma kayıtları:</strong> 90 gün (yalnızca zaman, hane, kullanıcı ve işlem miktarı;
+              fotoğraf ya da okunan bilgi değil).
             </li>
             <li>
               <strong>Hane verisi:</strong> hane silinene kadar. Sağlık bilgileri rıza geri alınınca hemen silinir.

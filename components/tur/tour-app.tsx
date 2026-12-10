@@ -51,12 +51,15 @@ export function TourApp({
   userId,
   role,
   today,
+  aiLabel = false,
 }: {
   householdId: string;
   householdName: string;
   userId: string;
   role: TourRole;
   today: string;
+  /** Fotoğraftan etiket okuma açık mı (ANTHROPIC_API_KEY) */
+  aiLabel?: boolean;
 }) {
   const store = useOfflineStore(householdId, userId);
   const ready = store.status === "ready";
@@ -160,6 +163,7 @@ export function TourApp({
     body = (
       <LocationView
         householdId={householdId}
+        aiLabel={aiLabel}
         location={location}
         locations={locations}
         lots={lotsHere}

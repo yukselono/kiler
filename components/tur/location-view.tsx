@@ -14,6 +14,7 @@ import type { TourActions } from "./use-tour-actions";
 
 export function LocationView({
   householdId,
+  aiLabel = false,
   location,
   locations,
   lots,
@@ -27,6 +28,7 @@ export function LocationView({
   onSummary,
 }: {
   householdId: string;
+  aiLabel?: boolean;
   location: OfflineLocation;
   locations: OfflineLocation[];
   lots: TourLot[];
@@ -163,6 +165,7 @@ export function LocationView({
       {adding ? (
         <AddProduct
           householdId={householdId}
+          aiLabel={aiLabel}
           location={location}
           catalog={catalog}
           lotsHere={lots}

@@ -8,6 +8,7 @@ import { and, eq, gte, inArray, lt, type SQL, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db/client";
 import {
+  aiUsage,
   alert,
   appRateLimit,
   barcodeCache,
@@ -17,6 +18,7 @@ import {
   pushSubscription,
   rateLimit,
   session,
+  signupCode,
   verification,
   weatherCache,
 } from "@/lib/db/schema";
@@ -39,6 +41,10 @@ export const RETENTION = {
   /** Sürekli başarısız olan (ör. tarayıcı verisi silinmiş) anlık bildirim abonelikleri */
   stalePushFailures: 10,
   stalePushDays: 30,
+  /** Kayıt davet kodları: kullanıldıktan, iptal edildikten ya da süresi dolduktan sonra (ayrıldığı adresle birlikte) */
+  signupCodeDays: 30,
+  /** Yapay zekâ kullanım kayıtları (günlük sınır en çok 1 gün geriye bakar; geri kalanı maliyet takibi için) */
+  aiUsageDays: 90,
 } as const;
 
 export interface PurgeTarget {
@@ -90,6 +96,12 @@ export function purgeTargets(now: Date): PurgeTarget[] {
         sql`coalesce(${pushSubscription.lastSuccessAt}, ${pushSubscription.createdAt}) < ${ago(RETENTION.stalePushDays).toISOString()}::timestamptz`,
       )!,
     },
+    {
+      name: "signupCodes",
+      table: signupCode,
+      where: sql`coalesce(${signupCode.usedAt}, ${signupCode.revokedAt}, ${signupCode.expiresAt}) < ${ago(RETENTION.signupCodeDays).toISOString()}::timestamptz`,
+    },
+    { name: "aiUsage", table: aiUsage, where: lt(aiUsage.createdAt, ago(RETENTION.aiUsageDays)) },
     // GENİŞLETME NOKTASI: yeni bir geçici tablo eklendiğinde buraya ekleyin.
   ];
 }

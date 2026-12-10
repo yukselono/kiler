@@ -755,6 +755,53 @@ export const appRateLimit = pgTable("app_rate_limit", {
   count: integer("count").notNull().default(0),
 });
 
+/**
+ * Kayıt davet kodları (`SIGNUP_MODE=invite`): süper yönetici (SUPERADMIN_EMAILS) üretir; kod, hesabı olmayan bir
+ * adrese hesap açma hakkı verir. Kodun kendisi saklanmaz: yalnızca SHA-256 özeti ve tanımak için son 4 karakteri.
+ * Giriş sayfasında kod bir e-posta adresine ayrılır (`claimedEmail`); o adres hesap açınca kod kullanılmış sayılır ve
+ * adres buradan silinir (hesap kaydında yaşar). Kullanılamaz hâle gelen kod 30 gün sonra silinir (lib/services/purge.ts).
+ */
+export const signupCode = pgTable(
+  "signup_code",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    codeHash: text("code_hash").notNull().unique(),
+    hint: text("hint").notNull(),
+    note: text("note"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    expiresAt: ts("expires_at").notNull(),
+    claimedEmail: text("claimed_email"),
+    claimedAt: ts("claimed_at"),
+    usedBy: text("used_by").references(() => user.id, { onDelete: "set null" }),
+    usedAt: ts("used_at"),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [index("signup_code_claimed_email_idx").on(t.claimedEmail)],
+);
+
+/**
+ * Yapay zekâ kullanımı (fotoğraftan ürün okuma): hane başına günlük sınır ve maliyet takibi için her çağrı bir satır.
+ * Fotoğraflar ve modelin yanıtı saklanmaz; yalnızca belirteç sayıları.
+ */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    kind: text("kind", { enum: ["label"] }).notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    ok: boolean("ok").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_usage_household_created_idx").on(t.householdId, t.createdAt), index("ai_usage_created_idx").on(t.createdAt)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Takvim beslemesi, aile acil durum kartı                             */
 /* ------------------------------------------------------------------ */

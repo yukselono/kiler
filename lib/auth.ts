@@ -4,7 +4,8 @@
  * Kötüye kullanıma karşı (SPEC §16):
  * - İstek sınırı veritabanında tutulur (`rate_limit`): sunucusuz örnekler arasında ortaktır.
  * - Kod gönderimi adres başına ve günlük toplamda sınırlıdır (lib/security/otp-guard.ts).
- * - `SIGNUP_MODE=invite` iken yalnızca hesabı ya da bekleyen daveti olan adresler kod alır ve kayıt olabilir.
+ * - `SIGNUP_MODE=invite` iken yalnızca hesabı, bekleyen hane daveti ya da ayrılmış kayıt davet kodu olan adresler
+ *   (ve süper yönetici) kod alır ve kayıt olabilir; hesap açılınca davet kodu kullanılmış sayılır.
  * - Kullanıcı adı temizlenir; bağlantı ve HTML açısı içeren adlar reddedilir (lib/security/names.ts).
  */
 import { betterAuth } from "better-auth";
@@ -20,7 +21,8 @@ import { sendEmail } from "@/lib/email/send";
 import { OtpEmail } from "@/lib/email/templates/otp";
 import { env } from "@/lib/env";
 import { checkUserName } from "@/lib/security/names";
-import { checkOtpSend, hasPendingInvite, logOtpSkipped, signupMode } from "@/lib/security/otp-guard";
+import { checkOtpSend, logOtpSkipped, mayCreateAccount, signupMode } from "@/lib/security/otp-guard";
+import { markSignupCodeUsed } from "@/lib/services/signup-codes";
 
 const extraOrigins = (process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
   .split(",")
@@ -71,12 +73,16 @@ export const auth = betterAuth({
     user: {
       create: {
         async before(data) {
-          if (signupMode() === "invite" && !(await hasPendingInvite(db, data.email))) {
+          if (signupMode() === "invite" && !(await mayCreateAccount(db, data.email.toLowerCase()))) {
             throw new APIError("FORBIDDEN", {
-              message: "Kiler şu an yalnızca davetle kullanılabiliyor. Bir hane sahibinden davet isteyin.",
+              message: "Kiler şu an yalnızca davetle kullanılabiliyor. Davet kodunuz varsa giriş sayfasında girin.",
             });
           }
           return { data: sanitizeName(data) };
+        },
+        async after(created) {
+          // Adrese ayrılmış davet kodu varsa kullanılmış sayılır (açık kayıt modunda da: kod boşa ayrılmış kalmasın).
+          await markSignupCodeUsed(db, created.email, created.id).catch((err) => console.error("[davet kodu]", err));
         },
       },
       update: {

@@ -6,15 +6,22 @@
  * (hanenin ürünleri → önbellek → Open Food Facts) → katalog kalemiyle eşle → miktar ve tarih → kaydet.
  * Konum, turdaki konumdur. Bulunamayan barkodda elle giriş formu açılır.
  *
+ * Fotoğrafla doldur (ANTHROPIC_API_KEY tanımlıysa, çevrimiçi): 1–3 fotoğraf → /api/urun-oku (Claude) →
+ * ad, marka, paket, kalori, kalem ve son tarih forma yazılır; okunan barkod varsa önce olağan aramadan geçer
+ * (hanede kayıtlıysa o ürün kullanılır). Kullanıcı kontrol edip kaydeder; hiçbir şey kendiliğinden kaydedilmez.
+ *
  * Çevrimdışı: ürün (istemcide üretilen kimlikle) ve lot kuyruğa yazılır; ürün hemen cihazdaki ürün
  * tablosuna da girer, aynı barkod tekrar okutulunca çevrimdışıyken de tanınır.
  */
-import { ArrowLeft, Barcode, Loader2, PackagePlus, X } from "lucide-react";
+import { ArrowLeft, Barcode, Camera, Loader2, PackagePlus, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { MonthYearPicker } from "@/components/app/month-year-picker";
 import { useOnline } from "@/components/app/offline-banner";
+import type { LabelReading } from "@/lib/ai/label";
+import { MAX_PHOTOS, type PreparedPhoto, preparePhoto, readProductPhotos } from "@/lib/ai/photo-client";
 import { isValidGtinChecksum, normalizeEanInput } from "@/lib/barcode/ean";
+import { PACK_UNITS } from "@/lib/barcode/units";
 import type { BarcodeProduct } from "@/lib/barcode/types";
 import { formatLotDate } from "@/lib/dates";
 import { dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
@@ -29,7 +36,7 @@ import { DateTypeChips } from "./date-drawer";
 import { Scanner } from "./scanner";
 import type { TourActions } from "./use-tour-actions";
 
-type Source = "local" | "cache" | "openfoodfacts" | "none" | "offline" | "nobarcode";
+type Source = "local" | "cache" | "openfoodfacts" | "none" | "offline" | "nobarcode" | "photo";
 
 interface Found {
   code: string | null;
@@ -38,7 +45,14 @@ interface Found {
   ms: number;
 }
 
-const PACK_UNITS = ["g", "kg", "ml", "L", "adet", "rulo", "paket", "kutu", "şişe", "tablet", "Wh", "mAh"];
+/** Fotoğraftan okunanlar: formun üstündeki not ve tarih türünün korunması için */
+interface PhotoInfo {
+  note: string | null;
+  dateType: DatedType | null;
+  hasDate: boolean;
+  kcal: boolean;
+  remaining: number;
+}
 
 const inputClass = "h-12 w-full rounded-xl border bg-background px-3 text-base";
 
@@ -49,6 +63,7 @@ function parseDecimal(s: string): number | null {
 
 export function AddProduct({
   householdId,
+  aiLabel = false,
   location,
   catalog,
   lotsHere,
@@ -57,6 +72,8 @@ export function AddProduct({
   onClose,
 }: {
   householdId: string;
+  /** Fotoğraftan okuma açık mı (sunucuda ANTHROPIC_API_KEY) */
+  aiLabel?: boolean;
   location: OfflineLocation;
   catalog: readonly OfflineCatalogItem[];
   lotsHere: readonly TourLot[];
@@ -65,7 +82,7 @@ export function AddProduct({
   onClose: () => void;
 }) {
   const online = useOnline();
-  const [step, setStep] = useState<"scan" | "form">("scan");
+  const [step, setStep] = useState<"scan" | "photo" | "form">("scan");
   const [manual, setManual] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [allowBadChecksum, setAllowBadChecksum] = useState(false);
@@ -83,6 +100,12 @@ export function AddProduct({
   const [date, setDate] = useState<{ iso: string; precision: "day" | "month" | "year" } | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [photos, setPhotos] = useState<PreparedPhoto[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoInfo, setPhotoInfo] = useState<PhotoInfo | null>(null);
+
   const item = itemId ? (catalog.find((c) => c.id === itemId) ?? null) : null;
   const existing = found?.source === "local" ? found.product : null;
   const pack = existing
@@ -99,7 +122,7 @@ export function AddProduct({
     setItemId(c.id);
     const info = defaultLotUnit(c, pack);
     setQuantity(info.initial);
-    setDateType(defaultDateType(null, c));
+    setDateType(photoInfo?.dateType ?? defaultDateType(null, c));
   }
 
   async function lookup(raw: string, fromCamera: boolean) {
@@ -138,6 +161,7 @@ export function AddProduct({
       setItemId(null);
     }
     setDate(null);
+    setPhotoInfo(null);
     setStep("form");
   }
 
@@ -150,6 +174,78 @@ export function AddProduct({
     setKcal("");
     setItemId(null);
     setDate(null);
+    setPhotoInfo(null);
+    setStep("form");
+  }
+
+  async function addPhotos(files: FileList | null) {
+    const picked = Array.from(files ?? []).slice(0, MAX_PHOTOS - photos.length);
+    if (picked.length === 0) return;
+    setPhotoError(null);
+    setPreparing(true);
+    try {
+      const ready = await Promise.all(picked.map((f) => preparePhoto(f)));
+      setPhotos((prev) => [...prev, ...ready].slice(0, MAX_PHOTOS));
+    } catch {
+      setPhotoError("Fotoğraf açılamadı. Başka bir fotoğraf deneyin.");
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  async function readPhotos() {
+    if (reading || photos.length === 0) return;
+    setPhotoError(null);
+    setReading(true);
+    const res = await readProductPhotos(
+      photos.map((p) => p.blob),
+      householdId,
+    );
+    if (!res.ok) {
+      setReading(false);
+      setPhotoError(res.error);
+      return;
+    }
+    const r = res.reading;
+    if (!r.isProduct) {
+      setReading(false);
+      setPhotoError("Fotoğraflarda bir ürün paketi seçilemedi. Paketin önünü yakından ve net çekin.");
+      return;
+    }
+    let base: Found = { code: null, source: "photo", product: null, ms: 0 };
+    if (r.barcode) {
+      // Okunan barkod hanede kayıtlıysa o ürün kullanılır; değilse Open Food Facts bilgisi boşlukları doldurur.
+      const hit = await lookupBarcodeClient(getOfflineDb(), householdId, r.barcode, { online: navigator.onLine });
+      base = { code: r.barcode, source: hit.source === "local" ? "local" : "photo", product: hit.product, ms: 0 };
+    }
+    setReading(false);
+    applyReading(base, r, res.remaining);
+  }
+
+  function applyReading(base: Found, r: LabelReading, remaining: number) {
+    const p = base.product;
+    const size = r.packSize ?? p?.packSize ?? null;
+    const unit = (r.packSize !== null ? r.packUnit : p?.packUnit) ?? "";
+    const kcalValue = r.kcalPerPack ?? p?.kcalPerPack ?? null;
+    setFound(base);
+    setName(r.name ?? p?.name ?? "");
+    setBrand(r.brand ?? p?.brand ?? "");
+    setPackSize(size ? String(size).replace(".", ",") : "");
+    setPackUnit(unit);
+    setKcal(kcalValue ? String(Math.round(kcalValue)) : "");
+    const preset = catalog.find((c) => c.id === (p?.catalogItemId ?? r.catalogItemId)) ?? null;
+    const readType = r.date?.type ?? null;
+    if (preset) {
+      setItemId(preset.id);
+      const packForUnit = base.source === "local" && p ? p : { packSize: size, packUnit: unit || null };
+      setQuantity(defaultLotUnit(preset, packForUnit).initial);
+      setDateType(readType ?? defaultDateType(null, preset));
+    } else {
+      setItemId(null);
+      if (readType) setDateType(readType);
+    }
+    setDate(r.date ? { iso: r.date.iso, precision: r.date.precision } : null);
+    setPhotoInfo({ note: r.note, dateType: readType, hasDate: !!r.date, kcal: r.kcalPerPack !== null, remaining });
     setStep("form");
   }
 
@@ -162,7 +258,7 @@ export function AddProduct({
     setSaving(true);
     let product: { id?: string; create?: ProductCreatePayload } | undefined;
     if (existing?.productId) product = { id: existing.productId };
-    else if (found.code) {
+    else if (found.code || (found.source === "photo" && name.trim())) {
       const fromOff = found.source === "openfoodfacts" || found.source === "cache";
       product = {
         create: {
@@ -201,7 +297,7 @@ export function AddProduct({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background" role="dialog" aria-modal="true" aria-label="Ürün ekle" data-testid="add-product">
       <header className="pt-safe-2 flex items-center gap-2 border-b px-2 pb-2">
-        {step === "form" ? (
+        {step !== "scan" ? (
           <button type="button" onClick={() => setStep("scan")} aria-label="Geri" className="flex size-12 items-center justify-center rounded-xl hover:bg-muted">
             <ArrowLeft className="size-5" aria-hidden />
           </button>
@@ -269,6 +365,24 @@ export function AddProduct({
                 </p>
               ) : null}
             </form>
+            {aiLabel ? (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoError(null);
+                    setStep("photo");
+                  }}
+                  disabled={!online}
+                  data-testid="photo-fill"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/5 text-sm font-medium hover:bg-primary/10 disabled:opacity-50"
+                >
+                  <Camera className="size-5 text-primary" aria-hidden />
+                  Fotoğrafla doldur (etiketten oku)
+                </button>
+                {!online ? <p className="text-center text-xs text-muted-foreground">Fotoğraftan okuma için internet gerekir.</p> : null}
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={withoutBarcode}
@@ -280,9 +394,73 @@ export function AddProduct({
           </div>
         ) : null}
 
+        {step === "photo" ? (
+          <div className="mx-auto max-w-md space-y-4" data-testid="photo-step">
+            <p className="text-sm">
+              Ürünün önünü ve son tarihin yazdığı yeri çekin. Barkod ve besin tablosu da görünürse onlar da dolar. En çok {MAX_PHOTOS} fotoğraf.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {photos.map((p, i) => (
+                <div key={p.id} className="relative aspect-square overflow-hidden rounded-xl border bg-muted">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- yerel önizleme (data: URL) */}
+                  <img src={p.thumb} alt={`Fotoğraf ${i + 1}`} className="size-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setPhotos((prev) => prev.filter((x) => x.id !== p.id))}
+                    disabled={reading}
+                    aria-label={`Fotoğraf ${i + 1}: kaldır`}
+                    className="absolute top-1 right-1 flex size-9 items-center justify-center rounded-full bg-background/90 shadow"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </div>
+              ))}
+              {photos.length < MAX_PHOTOS ? (
+                <label
+                  className={cn(
+                    "flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-2 text-center text-sm text-muted-foreground hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                    (reading || preparing) && "pointer-events-none opacity-50",
+                  )}
+                >
+                  {preparing ? <Loader2 className="size-6 animate-spin" aria-hidden /> : <Camera className="size-6" aria-hidden />}
+                  {photos.length === 0 ? "Fotoğraf çek" : "Bir tane daha"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="sr-only"
+                    data-testid="photo-input"
+                    disabled={reading || preparing}
+                    onChange={(e) => {
+                      void addPhotos(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              ) : null}
+            </div>
+            {photoError ? (
+              <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm" data-testid="photo-error">
+                {photoError}
+              </p>
+            ) : null}
+            {reading ? (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Etiket okunuyor; genelde birkaç saniye sürer.
+              </p>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Fotoğraflar yalnızca okunmak için Anthropic&apos;e (Claude, ABD) gönderilir. Kiler fotoğrafları saklamaz; okunan bilgiler siz kaydedene
+              kadar yalnızca bu formda durur.
+            </p>
+          </div>
+        ) : null}
+
         {step === "form" && found ? (
           <div className="mx-auto max-w-md space-y-5 pb-28">
-            <SourceNote found={found} online={online} />
+            {photoInfo ? <PhotoNote info={photoInfo} /> : null}
+            {found.source !== "photo" ? <SourceNote found={found} online={online} /> : null}
 
             {existing ? (
               <div className="rounded-2xl border bg-card p-4" data-testid="known-product">
@@ -299,7 +477,7 @@ export function AddProduct({
                   <p className="mt-2 text-sm text-muted-foreground">Bu üründen burada zaten {sameHere} lot var; farklı tarihliyse yeni lot olarak ekleyin.</p>
                 ) : null}
               </div>
-            ) : found.code ? (
+            ) : found.code || found.source === "photo" ? (
               <fieldset className="space-y-3" data-testid="product-form">
                 <legend className="mb-1 text-sm font-semibold">Ürün bilgileri</legend>
                 {found.product?.imageUrl && online ? (
@@ -350,12 +528,14 @@ export function AddProduct({
                     className={inputClass}
                   />
                   <span id="product-kcal-hint" className="mt-1 block text-xs text-muted-foreground">
-                    {found.product?.kcalPerPack
+                    {photoInfo?.kcal
+                      ? "Fotoğraftaki besin tablosundan hesaplandı (100 g kalorisi × paket). Etiketle karşılaştırın."
+                      : found.product?.kcalPerPack
                       ? "Open Food Facts besin değerinden hesaplandı (100 g kalorisi × paket). Etiketle karşılaştırın."
                       : "Yiyeceklerde etiketteki 100 g kalorisi × paket gramı ÷ 100. Kalori hedefi paket sayısına çevrilirken kullanılır."}
                   </span>
                 </label>
-                <p className="text-xs text-muted-foreground">Barkod: {found.code}</p>
+                {found.code ? <p className="text-xs text-muted-foreground">Barkod: {found.code}</p> : null}
               </fieldset>
             ) : null}
 
@@ -435,6 +615,21 @@ export function AddProduct({
         ) : null}
       </div>
 
+      {step === "photo" ? (
+        <footer className="pb-safe border-t bg-background/95 px-4 py-3 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => void readPhotos()}
+            disabled={photos.length === 0 || reading || preparing || !online}
+            data-testid="photo-read"
+            className="mx-auto flex min-h-12 w-full max-w-md items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-primary-foreground disabled:opacity-50"
+          >
+            {reading ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Sparkles className="size-5" aria-hidden />}
+            {reading ? "Okunuyor…" : photos.length === 0 ? "Önce fotoğraf çekin" : "Fotoğraflardan oku"}
+          </button>
+        </footer>
+      ) : null}
+
       {step === "form" ? (
         <footer className="pb-safe border-t bg-background/95 px-4 py-3 backdrop-blur">
           <button
@@ -463,6 +658,7 @@ function SourceNote({ found, online }: { found: Found; online: boolean }) {
       ? "Ürün bilgisi şu an aranamadı. Bilgileri elle girin; kayıt yine de yapılır."
       : "Çevrimdışısınız: ürün bilgisi aranamadı. Bilgileri elle girin; bağlantı gelince eşitlenir.",
     nobarcode: "Barkodsuz ekleme: yalnızca kalem, miktar ve tarih kaydedilir.",
+    photo: "Bilgiler fotoğraftan okundu.",
   };
   return (
     <p
@@ -476,5 +672,19 @@ function SourceNote({ found, online }: { found: Found; online: boolean }) {
     >
       {text[found.source]}
     </p>
+  );
+}
+
+function PhotoNote({ info }: { info: PhotoInfo }) {
+  return (
+    <div className="space-y-1 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2 text-sm" data-testid="photo-note" role="status">
+      <p className="flex items-center gap-1.5 font-medium">
+        <Sparkles className="size-4 text-primary" aria-hidden />
+        Fotoğraftan okundu: kaydetmeden önce kontrol edin, özellikle son tarihi.
+      </p>
+      {!info.hasDate ? <p className="text-muted-foreground">Son tarih okunamadı; aşağıdan seçebilirsiniz.</p> : null}
+      {info.note ? <p className="text-muted-foreground">{info.note}</p> : null}
+      <p className="text-xs text-muted-foreground">Bu hanenin bugün kalan okuma hakkı: {info.remaining}</p>
+    </div>
   );
 }

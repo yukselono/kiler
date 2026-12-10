@@ -1,22 +1,4 @@
-import {
-  ArrowLeftRight,
-  BatteryMedium,
-  Bell,
-  CalendarRange,
-  CalendarSync,
-  ChevronRight,
-  FileText,
-  Home,
-  IdCard,
-  type LucideIcon,
-  MapPin,
-  Plus,
-  Repeat,
-  ShieldCheck,
-  SlidersHorizontal,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { ArrowLeftRight, BatteryMedium, Bell, CalendarRange, CalendarSync, ChevronRight, FileText, Home, IdCard, type LucideIcon, MapPin, Plus, Repeat, ShieldCheck, SlidersHorizontal, TicketPlus, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -29,6 +11,7 @@ import { SignOutButton } from "@/components/settings/sign-out-button";
 import { ThemePicker } from "@/components/settings/theme-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMemberships, requireMember } from "@/lib/dal";
+import { isSuperadmin } from "@/lib/security/superadmin";
 import { WEEKDAYS_TR } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { overriddenParamPaths } from "@/lib/engine/params";
@@ -154,6 +137,9 @@ async function SettingsMenu() {
     { href: "/ayarlar/bildirimler", title: "Bildirimler", subtitle: notifySummary, icon: Bell },
     { href: "/ayarlar/takvim", title: "Takvim bağlantısı", subtitle: "Son tarihler ve kontroller telefon takviminizde", icon: CalendarSync },
   ];
+  const admin: MenuItem[] = isSuperadmin(ctx.user.email)
+    ? [{ href: "/ayarlar/davet-kodlari", title: "Davet kodları", subtitle: "Yeni hesaplar için tek kullanımlık kod üretin", icon: TicketPlus }]
+    : [];
   const data: MenuItem[] = [
     { href: "/ayarlar/aktar", title: "İçe / dışa aktarma", subtitle: "Excel ile içe aktar, verinizi indirin", icon: ArrowLeftRight },
     { href: "/ayarlar/hesap", title: "Hesap ve gizlilik", subtitle: ctx.user.email, icon: ShieldCheck },
@@ -185,6 +171,7 @@ async function SettingsMenu() {
           <p className="px-1 text-xs text-muted-foreground">Bu cihazda saklanır. “Sistem”, telefonunuzun ya da bilgisayarınızın ayarını izler.</p>
         </div>
       </section>
+      {admin.length > 0 ? <MenuGroup title="Yönetim" items={admin} /> : null}
       <MenuGroup title="Veri ve hesap" items={data} />
       <InstallCard placement="ayarlar" className="mt-6" />
 

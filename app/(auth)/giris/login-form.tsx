@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Mail } from "lucide-react";
+import { KeyRound, Loader2, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { thrownActionMessage } from "@/lib/actions/outcome";
 import { authClient } from "@/lib/auth-client";
 import { safeNextPath } from "@/lib/safe-next";
+import { claimSignupCodeAction } from "./actions";
 
 /** Aynı adrese yeni kod için bekleme süresi (sunucudaki sınırla aynı: lib/security/otp-guard.ts). */
 const RESEND_WAIT_S = 60;
@@ -28,6 +29,9 @@ export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: bool
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
   const [email, setEmail] = useState("");
+  // Davet bağlantısı (?kod=…) kodu doldurur; davetle kayıt modunda alan isteğe bağlıdır (hesabı olan kod girmez).
+  const [inviteCode, setInviteCode] = useState(() => params.get("kod") ?? "");
+  const [showCode, setShowCode] = useState(() => !!params.get("kod"));
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [pending, setPending] = useState(false);
@@ -42,6 +46,17 @@ export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: bool
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
+    if (inviteOnly && inviteCode.trim()) {
+      const claim = await claimSignupCodeAction(inviteCode.trim(), email.trim()).catch(() => ({
+        ok: false as const,
+        error: thrownActionMessage(null, navigator.onLine),
+      }));
+      if (!claim.ok) {
+        setPending(false);
+        toast.error(claim.error);
+        return;
+      }
+    }
     // Ağ hatasında istek fırlatabilir: bekleme durumu her koşulda kalkar.
     const { error } = await authClient.emailOtp
       .sendVerificationOtp({ email: email.trim(), type: "sign-in" })
@@ -90,13 +105,41 @@ export function LoginForm({ devMailbox, inviteOnly = false }: { devMailbox: bool
                 className="h-12 text-base"
               />
             </div>
+            {inviteOnly && showCode ? (
+              <div className="space-y-2">
+                <Label htmlFor="invite-code">Davet kodu</Label>
+                <Input
+                  id="invite-code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={20}
+                  placeholder="ABCD-EFGH-JKMN"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                  className="h-12 font-mono text-base tracking-wider"
+                  data-testid="invite-code-input"
+                />
+                <p className="text-xs text-muted-foreground">Yalnızca yeni hesap açarken gerekir. Hesabınız varsa boş bırakın.</p>
+              </div>
+            ) : null}
             <Button type="submit" className="h-12 w-full text-base" disabled={pending}>
               {pending ? <Loader2 className="animate-spin" /> : <Mail />}
               Giriş kodu gönder
             </Button>
+            {inviteOnly && !showCode ? (
+              <button
+                type="button"
+                onClick={() => setShowCode(true)}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                <KeyRound className="size-4" aria-hidden />
+                Davet kodum var
+              </button>
+            ) : null}
             <p className="text-center text-xs text-muted-foreground">
               {inviteOnly
-                ? "Şifre yok: e-postanıza gelen 6 haneli kodla giriş yaparsınız. Kiler şu an yalnızca davetle kullanılabiliyor; kod yalnızca hesabı ya da daveti olan adreslere gönderilir."
+                ? "Şifre yok: e-postanıza gelen 6 haneli kodla giriş yaparsınız. Kiler şu an yalnızca davetle kullanılabiliyor: yeni hesap için davet kodu ya da bir hane sahibinden davet gerekir."
                 : "Şifre yok: e-postanıza gelen 6 haneli kodla giriş yaparsınız. Hesabınız yoksa oluşturulur."}
             </p>
           </form>

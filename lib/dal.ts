@@ -11,6 +11,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { type Household, household, membership } from "@/lib/db/schema";
 import { type NotifySettings, resolveNotify } from "@/lib/notify";
+import { isSuperadmin } from "@/lib/security/superadmin";
 
 export const HOUSEHOLD_COOKIE = "kiler_hh";
 export type Role = "owner" | "editor" | "viewer";
@@ -102,6 +103,14 @@ export async function assertMember(minRole: Role = "viewer"): Promise<MemberCont
     throw new AuthError(minRole === "owner" ? "Bu işlemi yalnızca hane sahibi yapabilir." : "İzleyiciler değişiklik yapamaz.");
   }
   return ctx;
+}
+
+/** Süper yönetici (SUPERADMIN_EMAILS) değilse 403. Davet kodu işlemleri için. */
+export async function assertSuperadmin(): Promise<SessionUser> {
+  const user = await getCurrentUser();
+  if (!user) throw new AuthError("Oturum açmanız gerekiyor.", 401);
+  if (!isSuperadmin(user.email)) throw new AuthError("Bu işlemi yalnızca yönetici yapabilir.");
+  return user;
 }
 
 export function canWrite(role: Role) {

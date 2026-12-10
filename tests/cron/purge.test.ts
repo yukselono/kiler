@@ -100,6 +100,17 @@ async function seed() {
     sub("recently-ok", { failureCount: 12, lastSuccessAt: ago(5) }),
     sub("few-failures", { failureCount: 3, lastSuccessAt: ago(50) }),
   ]);
+  // Kayıt davet kodları: kullanılamaz hâle geldikten 30 gün sonra silinir
+  await db.insert(schema.signupCode).values([
+    { codeHash: "kod-eski-kullanildi", hint: "AAAA", expiresAt: ago(-20), usedAt: ago(31), usedBy: ctx.userId },
+    { codeHash: "kod-eski-doldu", hint: "BBBB", expiresAt: ago(31), claimedEmail: "kim@example.com" },
+    { codeHash: "kod-yeni-doldu", hint: "CCCC", expiresAt: ago(5) },
+    { codeHash: "kod-gecerli", hint: "DDDD", expiresAt: ago(-10) },
+  ]);
+  await db.insert(schema.aiUsage).values([
+    { householdId: ctx.householdId, kind: "label", model: "m", ok: true, createdAt: ago(91) },
+    { householdId: ctx.householdId, kind: "label", model: "m", ok: true, createdAt: ago(89) },
+  ]);
   return ctx;
 }
 
@@ -120,6 +131,8 @@ describe("purgeExpired", () => {
       appRateLimits: 1,
       weatherCache: 1,
       stalePushSubscriptions: 1,
+      signupCodes: 2,
+      aiUsage: 1,
     });
 
     expect(ids(await db.select().from(schema.emailActionToken), "tokenHash")).toEqual(["tok-recent", "tok-valid"]);
@@ -137,6 +150,8 @@ describe("purgeExpired", () => {
     expect(ids(await db.select().from(schema.appRateLimit), "key")).toEqual(["barcode:day:new"]);
     expect(await db.select().from(schema.weatherCache)).toHaveLength(1);
     expect((await db.select().from(schema.pushSubscription)).map((x) => x.endpoint.split("/").pop()).sort()).toEqual(["few-failures", "recently-ok"]);
+    expect(ids(await db.select().from(schema.signupCode), "codeHash")).toEqual(["kod-gecerli", "kod-yeni-doldu"]);
+    expect(await db.select().from(schema.aiUsage)).toHaveLength(1);
 
     const again = await purgeExpired(db, NOW);
     expect(Object.values(again.deleted).every((n) => n === 0)).toBe(true);

@@ -151,6 +151,11 @@ Vitest → derleme → Playwright (Chromium, mobil görünüm). CI, Postgres'i s
 - **Kayıt modu (`SIGNUP_MODE`):** `open` (varsayılan) herkesin e-posta koduyla hesap açmasına izin verir.
   `invite` ile giriş kodu yalnızca hesabı ya da bekleyen (süresi dolmamış) daveti olan adreslere gönderilir ve
   davetsiz hesap açılamaz. Diğer adreslere de aynı yanıt döner (adres var mı anlaşılmasın); kod gönderilmez.
+- **Kayıt davet kodları:** `SUPERADMIN_EMAILS` (virgülle ayrılmış adresler) yöneticileri belirler; yöneticiler
+  Ayarlar → Yönetim → Davet kodları'ndan sınırsız tek kullanımlık kod üretir (7, 30 ya da 90 gün geçerli; yalnızca
+  özeti saklanır). `invite` modunda yeni hesap şu üç yoldan biriyle açılır: yönetici adresi, bekleyen hane daveti ya
+  da giriş sayfasında girilen kod. Kod, giriş kodu gönderilmeden önce adrese 24 saatliğine ayrılır ve hesap açılınca
+  kullanılmış sayılır. Davet bağlantısı: `/giris?kod=XXXX-XXXX-XXXX`.
 - **Giriş kodu sınırları:** aynı adrese 60 saniyede bir, saatte en çok 5, 24 saatte en çok 10 kod. Tüm adreslere
   24 saatte gerçekten gönderilen giriş kodu sayısı `OTP_DAILY_CAP`'i (varsayılan 80) aşmaz; Resend'in ücretsiz
   planındaki günlük 100 e-postadan uyarı ve davetlere yer kalır. Sınıra takılan istek sessizce atlanır ve sunucu
@@ -164,6 +169,20 @@ Vitest → derleme → Playwright (Chromium, mobil görünüm). CI, Postgres'i s
   25 MB, 100:1 sıkıştırma oranı) ve en çok 5.000 dolu satır okunur.
 - **Davetler:** davet yalnızca davetin gönderildiği e-posta adresiyle giriş yapmış hesapla kabul edilir. Davet
   e-postasının konusu sabittir; hane ve kişi adları yalnızca gövdede görünür.
+
+## Fotoğraftan etiket okuma (Claude)
+
+- Turda **Ürün ekle → Fotoğrafla doldur**: 1–3 fotoğraf cihazda küçültülür (en uzun kenar 1568 px, JPEG, EXIF
+  yok) ve `POST /api/urun-oku`'ya gider. Sunucu `claude-haiku-5-5`'i yapılandırılmış çıktıyla çağırır
+  (`lib/ai/label.ts`): ad, marka, barkod, paket, kalori, SKT/TETT/STT ve hanenin katalog kalemi. Sonuç doğrulanır
+  (barkod kontrol hanesi, takvimde olmayan tarih vb. atılır) ve formu doldurur; kullanıcı kontrol edip kaydeder.
+- Model: `AI_LABEL_MODEL` (`claude-haiku-5-5` varsayılan, okuma başına ~0,2 sent; `claude-sonnet-5-5` daha güçlü
+  okuma, ~3 sent). Sonnet seçilince sunucu tarafı yedek model açılır (`server-side-fallback-2026-07-01`,
+  `fallbacks: "default"`); Haiku 5.5'te yedek yoktur, ret "okunamadı" olarak gösterilir.
+- `ANTHROPIC_API_KEY` yoksa düğme görünmez. Maliyet sınırları: hane başına 24 saatte `AI_HOUSEHOLD_DAILY_LIMIT`
+  (30), tüm haneler için `AI_DAILY_CAP` (150), kullanıcı başına dakikada 6 istek. Her çağrı `ai_usage`'a belirteç
+  sayısıyla yazılır (90 gün). Fotoğraf ve okuma sonucu saklanmaz. Konsolda ayrıca aylık harcama sınırı koyun.
+- Anahtarı Vercel'e ve `.env.local`'a yazmak için: `./scripts/set-anthropic-key.sh` (anahtar ekranda görünmez).
 
 ## İşletim
 
