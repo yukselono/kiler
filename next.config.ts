@@ -6,18 +6,24 @@ const isPreview = process.env.VERCEL_ENV === "preview";
 const onVercel = Boolean(process.env.VERCEL_ENV);
 
 /**
- * İçerik Güvenliği Politikası. Kısmi ön işleme (PPR) nonce ile uyumsuz olduğundan satır içi betiklere
- * 'unsafe-inline' ile izin verilir; geri kalan her şey kendi kökenimizle sınırlı. Ürün görselleri
- * Open Food Facts'ten gelir. Önizleme dağıtımlarında Vercel araç çubuğuna (vercel.live) izin verilir.
+ * Dış görsel kökenleri: Open Food Facts ürün görselleri ve Ayarlar'daki Chasing Pink Kp rozeti. Service worker dış
+ * istekleri kendi fetch'iyle çeker (önbellek için) ve SW'ye de bu CSP uygulanır; bu yüzden kökenler img-src'nin
+ * yanında connect-src'de de olmalı, yoksa görseller SW etkinken yüklenmez.
+ */
+const imageHosts = "https://images.openfoodfacts.org https://static.openfoodfacts.org https://chasing.pink";
+/**
+ * İçerik Güvenliği Politikası. Kısmi ön işleme (PPR) nonce ile uyumsuz olduğundan satır içi betiklere 'unsafe-inline'
+ * ile izin verilir; geri kalan her şey kendi kökenimizle sınırlı (dış görseller hariç). Önizleme dağıtımlarında Vercel
+ * araç çubuğuna (vercel.live) izin verilir.
  */
 const vercelLive = isPreview ? " https://vercel.live https://*.pusher.com wss://*.pusher.com" : "";
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${isPreview ? " https://vercel.live" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https://images.openfoodfacts.org https://static.openfoodfacts.org" + (isPreview ? " https://vercel.live https://vercel.com" : ""),
+  `img-src 'self' blob: data: ${imageHosts}` + (isPreview ? " https://vercel.live https://vercel.com" : ""),
   "font-src 'self'" + (isPreview ? " https://vercel.live https://assets.vercel.com" : ""),
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}${vercelLive}`,
+  `connect-src 'self' ${imageHosts}${isDev ? " ws: wss:" : ""}${vercelLive}`,
   "media-src 'self' blob:",
   "worker-src 'self'",
   "manifest-src 'self'",
