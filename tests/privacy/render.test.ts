@@ -138,11 +138,12 @@ describe("hesap sayfası bileşenleri", () => {
 });
 
 describe("/gizlilik", () => {
-  it("aydınlatma metni: yer tutucular, işleyenler, süreler, haklar ve gerçek çerez adları", async () => {
+  it("aydınlatma metni: veri sorumlusu, işleyenler, süreler, haklar ve gerçek çerez adları", async () => {
     const { default: PrivacyPage } = await import("@/app/gizlilik/page");
     const html = text(render(PrivacyPage, {}));
-    expect(html).toContain("[VERİ SORUMLUSU ADI]");
-    expect(html).toContain("[İLETİŞİM E-POSTASI]");
+    expect(html).toContain("Veri sorumlusu: yukselono");
+    expect(html).toContain("github.com/yukselono");
+    expect(html).not.toMatch(/\[(VERİ SORUMLUSU|İLETİŞİM)/);
     for (const s of [
       "Vercel",
       "Neon",

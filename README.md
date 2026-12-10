@@ -112,8 +112,8 @@ Tur modu verisi cihazda IndexedDB'de tutulur; çevrimdışı yapılan değişikl
 
 ## Gizlilik (KVKK)
 
-- `/gizlilik`: herkese açık aydınlatma metni ve çerez listesi (`app/gizlilik/page.tsx`). Yayından önce
-  `[VERİ SORUMLUSU ADI]` ve `[İLETİŞİM E-POSTASI]` doldurulmalı ve metin hukukçuya inceletilmelidir.
+- `/gizlilik`: herkese açık aydınlatma metni ve çerez listesi (`app/gizlilik/page.tsx`; veri sorumlusu ve iletişim
+  `CONTROLLER` / `CONTACT_URL` sabitlerinde). Metin hukukçuya inceletilmelidir.
 - Ayarlar → Hesap ve gizlilik: oturum listesi ve oturum kapatma, "Kişisel verilerim (JSON)"
   (`/api/export/personal`, ek bölümler için `lib/export/personal.ts` içindeki genişletme noktası) ve e-posta kodu
   ile onaylanan hesap silme (`lib/services/account.ts`).

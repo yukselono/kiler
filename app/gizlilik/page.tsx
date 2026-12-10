@@ -8,8 +8,7 @@ import { INVITE_RETENTION_DAYS, INVITE_TTL_DAYS } from "@/lib/services/invites";
  * KVKK aydınlatma metni (6698 sayılı Kanun md. 10) ve çerez bilgisi. Giriş gerektirmez; çalışma zamanı verisi
  * okumadığı için derlemede statik olarak üretilir.
  *
- * DİKKAT: Hukuki inceleme gerekir. Köşeli parantezli alanlar ([VERİ SORUMLUSU ADI], [İLETİŞİM E-POSTASI])
- * yayından önce doldurulmalıdır.
+ * DİKKAT: Hukuki inceleme gerekir (veri sorumlusu ve iletişim kanalı dahil).
  */
 
 export const metadata: Metadata = {
@@ -17,9 +16,17 @@ export const metadata: Metadata = {
   description: "Kiler'in hangi kişisel verileri, hangi amaçla ve ne kadar süre işlediği; haklarınız ve çerezler.",
 };
 
-const LAST_UPDATED = "9 Aralık 2026";
-const CONTROLLER = "[VERİ SORUMLUSU ADI]";
-const CONTACT = "[İLETİŞİM E-POSTASI]";
+const LAST_UPDATED = "10 Aralık 2026";
+const CONTROLLER = "yukselono";
+const CONTACT_URL = "https://github.com/yukselono";
+
+function ContactLink() {
+  return (
+    <a href={CONTACT_URL} rel="noopener noreferrer" className="font-medium underline underline-offset-4">
+      {CONTACT_URL.replace(/^https:\/\//, "")}
+    </a>
+  );
+}
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -32,7 +39,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-const placeholder = "rounded bg-muted px-1 font-mono text-sm text-foreground";
 
 /** KVKK md. 11/1 (a–ğ) */
 const RIGHTS: [string, string][] = [
@@ -72,9 +78,9 @@ export default function PrivacyPage() {
 
         <Section id="sorumlu" title="1. Veri sorumlusu">
           <p>
-            Veri sorumlusu: <span className={placeholder}>{CONTROLLER}</span>
+            Veri sorumlusu: {CONTROLLER}
             <br />
-            İletişim: <span className={placeholder}>{CONTACT}</span>
+            İletişim: <ContactLink />
           </p>
         </Section>
 
@@ -274,8 +280,8 @@ export default function PrivacyPage() {
             </li>
           </ul>
           <p>
-            Diğer talepleriniz için <span className={placeholder}>{CONTACT}</span> adresine, hesabınıza kayıtlı
-            e-posta adresinden yazabilirsiniz. Başvurunuz en geç 30 gün içinde ücretsiz olarak sonuçlandırılır.
+            Diğer talepleriniz için <ContactLink /> üzerinden veri sorumlusuna ulaşabilirsiniz; kimliğinizin
+            doğrulanabilmesi için başvurunuzda hesabınıza kayıtlı e-posta adresini belirtin. Başvurunuz en geç 30 gün içinde ücretsiz olarak sonuçlandırılır.
             Başvurunuzun reddedilmesi, cevabı yetersiz bulmanız ya da süresinde cevap verilmemesi hâlinde Kişisel
             Verileri Koruma Kurulu&apos;na şikâyette bulunabilirsiniz.
           </p>
