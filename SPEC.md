@@ -190,6 +190,7 @@ Gereksinimler:
 - Eksikler öncelik sırasıyla: önce Kritik.
 - **Mağazaya göre gruplama:** Katalogdaki "tercih edilen kaynak" (Migros, Hepsiburada, Eczane, Bauhaus, Su bayii, Bebek mağazası, Diğer). Kullanıcı değiştirebilir.
 - Liste hane üyeleriyle paylaşılır; "alındı" işaretlenince isteğe bağlı olarak sipariş ve lot oluşturulur.
+- **Stoğa giren ürün listeden düşer:** ürün eklenince (fotoğraf, barkod, elle ya da sipariş teslimi) aynı katalog kaleminin açık satırı "alındı" olur; elle yazılan satırlar ürünün adıyla eşleştirilir. Eklenen miktar listedekinden azsa satır kalan miktarla açık kalır. Bildirimdeki "Geri al" satırı eski haline getirir.
 - Ürün bağlantısı saklanabilir; mağaza sepetine otomatik ekleme yapılmaz.
 
 ### 5.7 Siparişler

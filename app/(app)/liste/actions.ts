@@ -64,6 +64,27 @@ export async function updateListItemAction(id: string, patch: z.input<typeof ite
   });
 }
 
+/** Stoğa eklenen ürün yüzünden işaretlenen ya da azalan satırları eski haline getirir (bildirimdeki "Geri al"). */
+export async function undoSettledAction(items: { id: string; quantity: number; note: string | null }[]): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const rows = z
+      .array(z.object({ id: z.uuid(), quantity: z.number().min(0).max(1_000_000), note: z.string().max(500).nullable() }))
+      .max(100)
+      .parse(items);
+    await db.transaction(async (tx) => {
+      for (const r of rows) {
+        await tx
+          .update(listItem)
+          .set({ checked: false, checkedAt: null, checkedBy: null, quantity: r.quantity, note: r.note })
+          .where(and(eq(listItem.id, r.id), eq(listItem.householdId, ctx.householdId)));
+      }
+    });
+    refresh();
+    return undefined;
+  });
+}
+
 /** Silinen kalemi geri eklemek için gereken alanlar ("Geri al"). */
 export type DeletedListItem = Pick<ListItem, "catalogItemId" | "planId" | "title" | "quantity" | "unit" | "store" | "link" | "note">;
 

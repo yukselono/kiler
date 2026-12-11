@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ExternalLink, PackagePlus, Pencil, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
+import { Check, ExternalLink, PackageCheck, PackagePlus, Pencil, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import {
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Field, TextArea, TextInput } from "@/components/app/form";
 import { StoreInput } from "@/components/app/store-input";
+import { useStartParam } from "@/components/app/use-start-param";
 import { type RunOptions, useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,8 @@ export interface ListRow {
   link: string | null;
   note: string | null;
   checked: boolean;
+  /** Alındıktan sonra stoğa da girdi */
+  stocked: boolean;
   priority: "kritik" | "onemli" | "iyi" | "doktora" | null;
 }
 
@@ -47,6 +50,8 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<{ store: string; count: number } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  // Panodaki "+" menüsünden gelindiyse form açık başlar
+  useStartParam("ekle", () => writable && setAdding(true));
 
   const open = items.filter((i) => !i.checked);
   const done = items.filter((i) => i.checked);
@@ -184,7 +189,7 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
               </Button>
             ) : null}
           </div>
-          <p className="text-sm text-muted-foreground">Eve gelince “Stoğa ekle” ile tarihini girin; stok ve skor güncellenir.</p>
+          <p className="text-sm text-muted-foreground">Eve gelince “Stoğa ekle” ile tarihini girin; stok ve skor güncellenir. Envantere eklediğiniz ürünler listede kendiliğinden işaretlenir.</p>
           <ul className="divide-y rounded-xl border">
             {done.map((r) => (
               <li key={r.id} className="flex items-center gap-2 p-2">
@@ -206,7 +211,11 @@ export function ShoppingList({ items, writable, today }: { items: ListRow[]; wri
                     {r.note ? ` · ${r.note}` : ""}
                   </span>
                 </span>
-                {writable && r.catalogItemId ? (
+                {r.stocked ? (
+                  <span className="flex shrink-0 items-center gap-1 px-2 text-sm text-muted-foreground">
+                    <PackageCheck className="size-4 text-success" aria-hidden /> Stokta
+                  </span>
+                ) : writable && r.catalogItemId ? (
                   <Button asChild variant="outline" className="h-11 px-2">
                     <Link href={`/envanter/yeni?kalem=${r.catalogItemId}&miktar=${r.quantity}`}>
                       <PackagePlus /> Stoğa ekle

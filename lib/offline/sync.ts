@@ -11,6 +11,7 @@
  * değişiklikler ayrıca cihazdaki senkron günlüğüne yazılır (lib/offline/sync-log.ts).
  */
 import { todayInTz } from "@/lib/dates";
+import type { SettledListItem } from "@/lib/list-settle";
 import { rebaseLot, shouldAcceptServerLot } from "@/lib/sync/merge";
 import {
   SYNC_MAX_MUTATIONS,
@@ -41,6 +42,7 @@ export type SyncEvent =
   | { type: "synced"; householdId: string; applied: number; full: boolean }
   | { type: "conflicts"; householdId: string; items: SyncConflict[] }
   | { type: "rejected"; householdId: string; items: (SyncRejection & { mutation?: SyncMutation })[] }
+  | { type: "settled"; householdId: string; items: SettledListItem[] }
   | { type: "reset"; reason: "forbidden" };
 
 let status: SyncStatus = { phase: "idle", error: null, lastSyncAt: null };
@@ -297,6 +299,7 @@ async function syncOnce(forceFull: boolean): Promise<SyncOutcome> {
       await logIssues(db, householdId, items.map((i) => ({ kind: "rejected", ...i })));
       emit({ type: "rejected", householdId, items });
     }
+    if (body.settled?.length) emit({ type: "settled", householdId, items: body.settled });
     if (batch.length < batchSize) break;
   }
 

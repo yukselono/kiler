@@ -2,11 +2,12 @@
  * Alışveriş listesi (SPEC §5.6): eksikler listeye eklenir, mağazaya göre gruplanır,
  * "alındı" işaretlenince isteğe bağlı lot oluşturulur.
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { catalogItem, catalogPref, type ListItem, listItem, plan } from "@/lib/db/schema";
+import { catalogItem, catalogPref, type ListItem, listItem, type Lot, plan, product } from "@/lib/db/schema";
 import { STORE_NAME_MAX } from "@/lib/i18n/tr";
+import { listTitleMatches, noteForQuantity, remainingAfter, type SettledListItem } from "@/lib/list-settle";
 import { isHttpUrl } from "@/lib/security/url";
 import { rememberStore } from "@/lib/services/catalog-prefs";
 
@@ -139,6 +140,55 @@ export async function addToList(db: Db, householdId: string, userId: string | nu
     added++;
   }
   return { added, updated };
+}
+
+/**
+ * Stoğa yeni giren lotu alınacaklardan düşer: aynı katalog kaleminin satırı ya da elle yazılmış ve adı bu ürünü anlatan
+ * satır "alındı" olur; eklenen miktar listedekinden azsa satır kalan miktarla açık kalır. Değişen satırları döndürür
+ * (bildirim ve "Geri al" için). Lotla aynı işlemde (transaction), yalnızca yeni oluşan lot için bir kez çağrılmalıdır.
+ */
+export async function settleListForLot(
+  db: Db,
+  householdId: string,
+  userId: string | null,
+  l: Pick<Lot, "catalogItemId" | "productId" | "quantity" | "unit">,
+): Promise<SettledListItem[]> {
+  if (!(l.quantity > 0)) return [];
+  const open = await db
+    .select()
+    .from(listItem)
+    .where(
+      and(
+        eq(listItem.householdId, householdId),
+        eq(listItem.checked, false),
+        or(eq(listItem.catalogItemId, l.catalogItemId), isNull(listItem.catalogItemId)),
+      ),
+    )
+    .orderBy(asc(listItem.createdAt))
+    .for("update");
+  if (!open.length) return [];
+  const [item] = await db.select().from(catalogItem).where(eq(catalogItem.id, l.catalogItemId));
+  if (!item) return [];
+  const [p] = l.productId ? await db.select().from(product).where(eq(product.id, l.productId)) : [];
+  const stocked = { name: p?.name ?? null, brand: p?.brand ?? null, itemName: item.name };
+
+  const settled: SettledListItem[] = [];
+  for (const row of open) {
+    if (!row.catalogItemId && !listTitleMatches(row.title, stocked)) continue;
+    const remaining = remainingAfter(row, { quantity: l.quantity, unit: l.unit, product: p ?? null, item });
+    const done = remaining <= 0;
+    if (!done && remaining >= row.quantity) continue; // bir paketin küçük bir parçası: satır değişmez
+    await db
+      .update(listItem)
+      .set(
+        done
+          ? { checked: true, checkedAt: new Date(), checkedBy: userId }
+          : { quantity: remaining, note: noteForQuantity(row.note, row.quantity, remaining) },
+      )
+      .where(eq(listItem.id, row.id));
+    settled.push({ id: row.id, title: row.title, done, remaining, unit: row.unit, before: { quantity: row.quantity, note: row.note } });
+  }
+  return settled;
 }
 
 export async function listItems(db: Db, householdId: string, opts: { includeChecked?: boolean } = {}) {

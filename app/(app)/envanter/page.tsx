@@ -1,6 +1,7 @@
 import { PackageMinus, Plus, Printer, ScanLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { InventoryFilters } from "@/components/inventory/filters";
 import { LotRow } from "@/components/inventory/lot-row";
@@ -112,8 +113,11 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
       ) : (
         [...groups.entries()].map(([group, items]) => (
           <section key={group} className="space-y-2" aria-label={group}>
-            <h2 className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 py-1.5 text-sm font-semibold backdrop-blur">
-              {group} <span className="font-normal text-muted-foreground">· {items.length}</span>
+            <h2 className="sticky top-0 z-10 -mx-4 flex items-center gap-2.5 bg-background/95 px-4 py-1.5 text-base font-semibold backdrop-blur">
+              <KilerIcon name={view === "konum" ? "dolap" : categoryIcon(group)} />
+              <span>
+                {group} <span className="text-sm font-normal text-muted-foreground">· {items.length}</span>
+              </span>
             </h2>
             <ul className="space-y-2">
               {items.map((r) => (

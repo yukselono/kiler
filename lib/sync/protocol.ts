@@ -14,6 +14,7 @@ import { z } from "zod";
 import { isValidIso } from "@/lib/dates";
 import type { DatePrecision, DateType, LotStatus } from "@/lib/engine/types";
 import { VALVE_TYPES } from "@/lib/engine/valve";
+import type { SettledListItem } from "@/lib/list-settle";
 
 /* ------------------------------------------------------------------ */
 /* Sabitler                                                            */
@@ -138,6 +139,11 @@ export const lotCreateMutationSchema = z.object({
   op: z.literal("create"),
   lotId: uuid,
   patch: lotCreatePayloadSchema,
+  /**
+   * Stoğa yeni giren ürün: alışveriş listesindeki karşılığı işaretlenir. Var olan lotu tarihe göre bölerken
+   * gönderilmez (stok artmaz). Eski istemciler de göndermez.
+   */
+  settleList: z.boolean().optional(),
 });
 
 export const lotUpdateMutationSchema = z.object({
@@ -284,6 +290,8 @@ export interface SyncResponse {
   applied: string[];
   conflicts: SyncConflict[];
   rejected: SyncRejection[];
+  /** Eklenen lotlar yüzünden işaretlenen ya da azalan alışveriş listesi satırları (yoksa gönderilmez) */
+  settled?: SettledListItem[];
   changes: SyncChanges;
   serverTime: string;
 }

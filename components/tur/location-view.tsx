@@ -3,6 +3,7 @@
 /** Bir konumdaki lotlar (SPEC §5.5 adım 2–5): büyük kartlar, alt kısımda ana düğmeler. */
 import { ChevronDown, LayoutList, MapPin, PackagePlus } from "lucide-react";
 import { useState } from "react";
+import { useStartParam } from "@/components/app/use-start-param";
 import { formatNumber } from "@/lib/i18n/tr";
 import type { OfflineCatalogItem, OfflineLocation, TourState } from "@/lib/offline/db";
 import { lotMissingDate, type TourLot } from "@/lib/offline/view";
@@ -43,8 +44,12 @@ export function LocationView({
 }) {
   const [dateTarget, setDateTarget] = useState<string | null>(null);
   const [moreTarget, setMoreTarget] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"scan" | "photo" | null>(null);
   const [showUnlocated, setShowUnlocated] = useState(false);
+  // Panodaki "+" menüsü: /tur/{konum}?ekle=foto|barkod
+  useStartParam("ekle", (mode) => {
+    if (actions.canEdit) setAdding(mode === "foto" && aiLabel ? "photo" : "scan");
+  });
   const verified = new Set(tour?.verifiedLotIds ?? []);
   const undated = lots.filter((t) => lotMissingDate(t.lot, t.item)).length;
   const byId = (id: string | null) => (id ? (lots.find((t) => t.lot.id === id) ?? null) : null);
@@ -128,7 +133,7 @@ export function LocationView({
         {actions.canEdit ? (
           <button
             type="button"
-            onClick={() => setAdding(true)}
+            onClick={() => setAdding("scan")}
             data-testid="add-product-button"
             className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-primary-foreground active:scale-[0.99]"
           >
@@ -166,12 +171,13 @@ export function LocationView({
         <AddProduct
           householdId={householdId}
           aiLabel={aiLabel}
+          start={adding}
           location={location}
           catalog={catalog}
           lotsHere={lots}
           today={today}
           actions={actions}
-          onClose={() => setAdding(false)}
+          onClose={() => setAdding(null)}
         />
       ) : null}
     </div>

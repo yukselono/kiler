@@ -176,7 +176,7 @@ export function useTourActions(params: { householdId: string; userId: string; to
         serial(async () => {
           let productId = product?.id ?? null;
           if (!productId && product?.create) productId = await queueProductCreate(ctx(), product.create);
-          const lotId = await queueLotCreate(ctx(), { ...lot, productId });
+          const lotId = await queueLotCreate(ctx(), { ...lot, productId }, { settleList: true });
           await recordTourEvent(getOfflineDb(), householdId, lotId, lot.expiresOn ? ["added", "dated"] : ["added"]);
           return lotId;
         }, null as string | null),

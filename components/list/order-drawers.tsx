@@ -13,6 +13,7 @@ import { updateOrderAction, updateOrderLineAction } from "@/app/(app)/siparisler
 import { Field, FormError, NativeSelect, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
+import { showSettledToast } from "@/components/app/settled-toast";
 import { useAction } from "@/components/app/use-action";
 import { DateTypeChips } from "@/components/tur/date-drawer";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,15 @@ export function ReceiveDrawer({
           acquiredOn: today,
           orderLineId: line.id,
         }),
-      { success: `${item.name} stoğa eklendi; satır teslim alındı.`, errorToast: false, onError: setError, onSuccess: () => onOpenChange(false) },
+      {
+        success: `${item.name} stoğa eklendi; satır teslim alındı.`,
+        errorToast: false,
+        onError: setError,
+        onSuccess: (d) => {
+          showSettledToast(d.settled);
+          onOpenChange(false);
+        },
+      },
     );
   }
 

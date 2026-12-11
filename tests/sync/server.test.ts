@@ -4,10 +4,10 @@
  */
 import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
-import { auditLog, lot, product } from "@/lib/db/schema";
+import { auditLog, listItem, lot, product } from "@/lib/db/schema";
 import { createLot, updateLot } from "@/lib/services/lots";
 import type { SyncMutation } from "@/lib/sync/protocol";
 import { handleSync, type SyncActor } from "@/lib/sync/server";
@@ -210,5 +210,44 @@ describe("mutasyonlar", () => {
     if (res.status !== 200) return;
     expect(res.body.applied).toHaveLength(1);
     expect(res.body.changes).toEqual({ full: false, lots: [], locations: [], catalog: [], products: [] });
+  });
+});
+
+describe("alışveriş listesi", () => {
+  const create = (over: Record<string, unknown> = {}) => ({
+    id: randomUUID(),
+    entity: "lot",
+    op: "create",
+    lotId: randomUUID(),
+    patch: { catalogItemId: s.items.su.id, quantity: 5, unit: "L", dateType: "TETT" },
+    settleList: true,
+    at: now(),
+    ...over,
+  });
+  const openWater = () =>
+    db
+      .select({ quantity: listItem.quantity, checked: listItem.checked })
+      .from(listItem)
+      .where(and(eq(listItem.householdId, s.household.id), eq(listItem.catalogItemId, s.items.su.id)));
+
+  it("yeni giren ürün satırı bir kez düşürür; tekrar gönderim ve tarihe göre bölme düşürmez", async () => {
+    await db.insert(listItem).values({ householdId: s.household.id, catalogItemId: s.items.su.id, title: "İçme suyu", quantity: 10, unit: "L" });
+    const first = create();
+    const body = await sync(actor("editor"), [first]);
+    expect(body.settled).toMatchObject([{ title: "İçme suyu", done: false, remaining: 5, unit: "L" }]);
+
+    const resent = await sync(actor("editor"), [{ ...first, id: randomUUID() }]);
+    expect(resent.applied).toHaveLength(1);
+    expect(resent.settled).toBeUndefined();
+    expect(await openWater()).toEqual([{ quantity: 5, checked: false }]);
+
+    const split = await sync(actor("editor"), [create({ settleList: undefined })]);
+    expect(split.applied).toHaveLength(1);
+    expect(split.settled).toBeUndefined();
+    expect(await openWater()).toEqual([{ quantity: 5, checked: false }]);
+
+    const last = await sync(actor("editor"), [create()]);
+    expect(last.settled).toMatchObject([{ done: true, remaining: 0 }]);
+    expect(await openWater()).toEqual([{ quantity: 5, checked: true }]);
   });
 });

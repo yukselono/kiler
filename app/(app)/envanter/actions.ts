@@ -6,6 +6,8 @@ import { type ActionResult, runAction } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
+import type { SettledListItem } from "@/lib/list-settle";
+import { settleListForLot } from "@/lib/services/list";
 import {
   completeCheck,
   consumeLot,
@@ -17,7 +19,13 @@ import {
   updateLot,
 } from "@/lib/services/lots";
 
-export async function createLotAction(input: LotCreateInput & { newProduct?: NewProductInput }): Promise<ActionResult<string>> {
+/** Oluşan lot ve onun karşıladığı alışveriş listesi satırları (bildirim: `showSettledToast`). */
+export interface CreatedLot {
+  id: string;
+  settled: SettledListItem[];
+}
+
+export async function createLotAction(input: LotCreateInput & { newProduct?: NewProductInput }): Promise<ActionResult<CreatedLot>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
     const { newProduct, ...rest } = input ?? ({} as typeof input);
@@ -26,15 +34,15 @@ export async function createLotAction(input: LotCreateInput & { newProduct?: New
     let orderLineId = lotInput.orderLineId ?? null;
     if (orderLineId && !(await ownedOrderLine(db, ctx.householdId, orderLineId))) orderLineId = null;
     const today = todayInTz(ctx.household.timezone);
-    // Ürün, lot ve sipariş satırı tek işlemde: biri başarısız olursa hiçbiri yazılmaz.
-    const row = await db.transaction(async (tx) => {
+    // Ürün, lot, sipariş ve liste satırı tek işlemde: biri başarısız olursa hiçbiri yazılmaz.
+    const result = await db.transaction(async (tx): Promise<CreatedLot> => {
       const created = await createLotWithProduct(tx, ctx.householdId, ctx.user.id, { ...lotInput, orderLineId }, newProduct);
       // Siparişten gelen lot: satır bu haneye aitse teslim alındı olarak işaretle.
       if (orderLineId) await markLineReceived(tx, ctx.householdId, orderLineId, today);
-      return created;
+      return { id: created.id, settled: await settleListForLot(tx, ctx.householdId, ctx.user.id, created) };
     });
     refresh();
-    return row.id;
+    return result;
   });
 }
 

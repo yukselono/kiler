@@ -7,7 +7,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
-import { auditLog, lot } from "@/lib/db/schema";
+import { auditLog, listItem, lot } from "@/lib/db/schema";
 import { type KilerOfflineDb, prepareOfflineStore } from "@/lib/offline/db";
 import { pendingFor, type QueueContext, queueLotCreate, queueLotSplit, queueLotUpdate, queueProductCreate } from "@/lib/offline/queue";
 import { configureSync, onSyncEvent, resetSyncForTests, type SyncEvent, syncNow } from "@/lib/offline/sync";
@@ -195,6 +195,16 @@ describe("kuyruk", () => {
     expect(await serverLot(splitId)).toMatchObject({ quantity: 5, expiresOn: "2027-02-28", locationId: s.locations.kiler.id });
     expect((await serverLot(a.id)).quantity).toBe(5);
     expect(await offline.products.get(productId)).toMatchObject({ householdId: s.household.id, name: "Doğal kaynak suyu" });
+  });
+
+  it("çevrimdışı eklenen ürün, gönderilince listede işaretlenir ve bildirilir", async () => {
+    await syncNow();
+    await db.insert(listItem).values({ householdId: s.household.id, catalogItemId: s.items.pil.id, title: "Pil AA", quantity: 4, unit: "adet" });
+    online = false;
+    await queueLotCreate(ctx(), { catalogItemId: s.items.pil.id, quantity: 4, unit: "adet", dateType: "none" }, { settleList: true });
+    online = true;
+    await syncNow();
+    expect(events.filter((e) => e.type === "settled")).toMatchObject([{ items: [{ title: "Pil AA", done: true }] }]);
   });
 
   it("çakışma bildirilir; reddedilen oluşturma yerel kopyayı siler", async () => {

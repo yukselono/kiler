@@ -5,7 +5,7 @@ import { type ListRow, ShoppingList } from "@/components/list/shopping-list";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
-import { catalogItem, listItem } from "@/lib/db/schema";
+import { catalogItem, listItem, lot } from "@/lib/db/schema";
 import { applyRotationAutopilot } from "@/lib/services/rotation-autopilot";
 
 export const metadata: Metadata = { title: "Alışveriş listesi" };
@@ -21,11 +21,20 @@ export default async function ListPage() {
       })
     : null;
   const rows = await db
-    .select({ li: listItem, priority: catalogItem.defaultPriority })
+    .select({
+      li: listItem,
+      priority: catalogItem.defaultPriority,
+      // Alındıktan sonra aynı kalemden lot eklendiyse satır stoğa girmiştir ("Stoğa ekle" yeniden önerilmez)
+      stocked: sql<boolean>`exists (
+        select 1 from ${lot}
+        where ${lot.householdId} = ${listItem.householdId} and ${lot.catalogItemId} = ${listItem.catalogItemId}
+          and ${lot.createdAt} >= ${listItem.checkedAt} - interval '1 minute'
+      )`,
+    })
     .from(listItem)
     .leftJoin(catalogItem, eq(catalogItem.id, listItem.catalogItemId))
     .where(and(eq(listItem.householdId, ctx.householdId), or(eq(listItem.checked, false), gte(listItem.checkedAt, sql`now() - interval '14 days'`))));
-  const items: ListRow[] = rows.map(({ li, priority }) => ({
+  const items: ListRow[] = rows.map(({ li, priority, stocked }) => ({
     id: li.id,
     catalogItemId: li.catalogItemId,
     title: li.title,
@@ -35,6 +44,7 @@ export default async function ListPage() {
     link: li.link,
     note: li.note,
     checked: li.checked,
+    stocked: li.checked && stocked,
     priority: priority ?? null,
   }));
   const open = items.filter((i) => !i.checked).length;

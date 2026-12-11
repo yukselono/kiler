@@ -8,6 +8,8 @@
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { auditLog, catalogItem, type CatalogItem, location, type Location, lot, type Lot, product, type Product } from "@/lib/db/schema";
+import type { SettledListItem } from "@/lib/list-settle";
+import { settleListForLot } from "@/lib/services/list";
 import { createLot, getLot, updateLot } from "@/lib/services/lots";
 import { loadCatalog } from "@/lib/services/model";
 import { isTransientDbError, rejectionMessage } from "./errors";
@@ -44,6 +46,8 @@ export interface ApplyResult {
   applied: string[];
   conflicts: SyncConflict[];
   rejected: SyncRejection[];
+  /** Eklenen lotların karşıladığı alışveriş listesi satırları */
+  settled: SettledListItem[];
   /** Geçici bir hata yüzünden yarıda kesildiyse o hata; kalan mutasyonlar ne uygulandı ne reddedildi. */
   aborted: unknown;
   /** Çakışan ya da reddedilen lotlar: güncel halleri yanıtta her durumda gönderilir. */
@@ -59,7 +63,7 @@ export interface ApplyResult {
  * Kalıcı hata yalnızca o mutasyonu reddeder; geçici hata (bağlantı vb.) işlemi durdurur.
  */
 export async function applyMutations(db: Db, actor: SyncActor, raw: readonly unknown[], now: Date = new Date()): Promise<ApplyResult> {
-  const result: ApplyResult = { applied: [], conflicts: [], rejected: [], aborted: null, touchedLotIds: new Set() };
+  const result: ApplyResult = { applied: [], conflicts: [], rejected: [], settled: [], aborted: null, touchedLotIds: new Set() };
   for (let i = 0; i < raw.length; i++) {
     const parsed = syncMutationSchema.safeParse(raw[i]);
     if (!parsed.success) {
@@ -70,8 +74,9 @@ export async function applyMutations(db: Db, actor: SyncActor, raw: readonly unk
     }
     const m = parsed.data;
     try {
-      const conflict = await db.transaction((tx) => applyOne(tx, actor, m, now));
+      const { conflict, settled } = await db.transaction((tx) => applyOne(tx, actor, m, now));
       result.applied.push(m.id);
+      if (settled) result.settled.push(...settled);
       if (conflict) {
         result.conflicts.push(conflict);
         result.touchedLotIds.add(conflict.lotId);
@@ -93,21 +98,27 @@ export async function applyMutations(db: Db, actor: SyncActor, raw: readonly unk
   return result;
 }
 
-async function applyOne(db: Db, actor: SyncActor, m: SyncMutation, now: Date): Promise<SyncConflict | null> {
+interface Applied {
+  conflict?: SyncConflict;
+  settled?: SettledListItem[];
+}
+
+async function applyOne(db: Db, actor: SyncActor, m: SyncMutation, now: Date): Promise<Applied> {
   const at = clampMutationTime(m.at, now);
   const hh = actor.householdId;
 
   if (m.entity === "product") {
     await createProductFromSync(db, hh, m.productId, m.patch);
-    return null;
+    return {};
   }
 
   if (m.op === "create") {
     // Ürün kaydı reddedildiyse (ya da hiç gelmediyse) lot yine de kalem üzerinden eklenir.
     let productId = m.patch.productId ?? null;
     if (productId && !(await productVisible(db, hh, productId))) productId = null;
-    await createLot(db, hh, actor.userId, { ...m.patch, id: m.lotId, productId });
-    return null;
+    const resent = !!(await getLot(db, hh, m.lotId)); // tekrar gönderim listeyi ikinci kez düşürmesin
+    const created = await createLot(db, hh, actor.userId, { ...m.patch, id: m.lotId, productId });
+    return m.settleList && !resent ? { settled: await settleListForLot(db, hh, actor.userId, created) } : {};
   }
 
   const before = await getLot(db, hh, m.lotId);
@@ -117,7 +128,7 @@ async function applyOne(db: Db, actor: SyncActor, m: SyncMutation, now: Date): P
     action: m.action ?? "sync",
     at,
   });
-  if (conflicts.length === 0 || m.baseVersion == null) return null;
+  if (conflicts.length === 0 || m.baseVersion == null) return {};
   const auditRows = await db
     .select({ change: auditLog.change, version: auditLog.version, userId: auditLog.userId })
     .from(auditLog)
@@ -137,7 +148,7 @@ async function applyOne(db: Db, actor: SyncActor, m: SyncMutation, now: Date): P
     before: before as unknown as Record<string, unknown>,
     patch: m.patch as Record<string, unknown>,
   });
-  return fields.length ? { mutationId: m.id, lotId: m.lotId, fields } : null;
+  return fields.length ? { conflict: { mutationId: m.id, lotId: m.lotId, fields } } : {};
 }
 
 async function productVisible(db: Db, householdId: string, productId: string): Promise<boolean> {
@@ -289,6 +300,7 @@ export async function handleSync(db: Db, actor: SyncActor, req: SyncRequest, clo
       applied: result.applied,
       conflicts: result.conflicts,
       rejected: result.rejected,
+      ...(result.settled.length ? { settled: result.settled } : {}),
       changes,
       serverTime: serverTime.toISOString(),
     },

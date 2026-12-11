@@ -7,6 +7,7 @@ import { createOrderAction, deleteOrderAction, markLineReceivedAction, setOrderS
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Field, NativeSelect, TextInput } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
+import { useStartParam } from "@/components/app/use-start-param";
 import { parseDecimal } from "@/components/app/household-editors";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -235,6 +236,8 @@ function NewOrderButton({ today, run, pending, catalog }: { today: string; run: 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ site: "", orderNo: "", orderedOn: today, eta: "" });
   const [lines, setLines] = useState<DraftLine[]>([EMPTY_LINE]);
+  // Panodaki "+" menüsünden gelindiyse form açık başlar
+  useStartParam("ekle", () => setOpen(true));
   return (
     <>
       <Button variant="outline" className="h-11" onClick={() => setOpen(true)}>

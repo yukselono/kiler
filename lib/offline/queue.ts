@@ -97,9 +97,13 @@ export async function queueLotUpdate(ctx: QueueContext, lot: Pick<OfflineLot, "i
   });
 }
 
-/** Yeni lot; kimliği döner. */
-export async function queueLotCreate(ctx: QueueContext, patch: LotCreatePayload, lotId: string = newId()): Promise<string> {
-  await enqueue(ctx, { id: newId(), entity: "lot", op: "create", lotId, patch, at: at(ctx) });
+/** Yeni lot; kimliği döner. `settleList`: stoğa yeni giren ürün, alışveriş listesindeki karşılığı işaretlensin. */
+export async function queueLotCreate(
+  ctx: QueueContext,
+  patch: LotCreatePayload,
+  { lotId = newId(), settleList = false }: { lotId?: string; settleList?: boolean } = {},
+): Promise<string> {
+  await enqueue(ctx, { id: newId(), entity: "lot", op: "create", lotId, patch, ...(settleList ? { settleList } : {}), at: at(ctx) });
   return lotId;
 }
 

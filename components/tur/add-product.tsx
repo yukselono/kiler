@@ -64,6 +64,7 @@ function parseDecimal(s: string): number | null {
 export function AddProduct({
   householdId,
   aiLabel = false,
+  start = "scan",
   location,
   catalog,
   lotsHere,
@@ -74,6 +75,8 @@ export function AddProduct({
   householdId: string;
   /** Fotoğraftan okuma açık mı (sunucuda ANTHROPIC_API_KEY) */
   aiLabel?: boolean;
+  /** İlk adım: barkod okutma ya da (aiLabel açıksa) fotoğraf */
+  start?: "scan" | "photo";
   location: OfflineLocation;
   catalog: readonly OfflineCatalogItem[];
   lotsHere: readonly TourLot[];
@@ -82,7 +85,7 @@ export function AddProduct({
   onClose: () => void;
 }) {
   const online = useOnline();
-  const [step, setStep] = useState<"scan" | "photo" | "form">("scan");
+  const [step, setStep] = useState<"scan" | "photo" | "form">(start);
   const [manual, setManual] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [allowBadChecksum, setAllowBadChecksum] = useState(false);

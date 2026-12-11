@@ -9,6 +9,7 @@ import { createProductAction } from "@/app/(app)/envanter/product-actions";
 import { ChoiceChips, Field, FormError, inputClass, NativeSelect, StickyActions, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
+import { showSettledToast } from "@/components/app/settled-toast";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -16,6 +17,7 @@ import type { ActionResult } from "@/lib/actions/result";
 import { formatLotDate } from "@/lib/dates";
 import { STOVE_RULE, VALVE_CONSUMABLE_RULES } from "@/lib/engine/valve";
 import { dateTypeHelp, dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
+import type { SettledListItem } from "@/lib/list-settle";
 import { cn } from "@/lib/utils";
 import { EMPTY_PRODUCT, ProductEditDrawer, ProductFields, productFieldsFrom, productPayload } from "./product-editor";
 
@@ -137,7 +139,7 @@ export function LotForm({
     if (np && !np.ok) return setError(np.error);
     // Önce ürün (paket kalorisi ve valf tipiyle), sonra lot; ikisi tek işlem gibi çalıştırılır.
     void run(
-      async (): Promise<ActionResult<{ id: string; conflicts: string[] }>> => {
+      async (): Promise<ActionResult<{ id: string; conflicts: string[]; settled: SettledListItem[] }>> => {
         let productId = productChoice && productChoice !== NEW_PRODUCT ? productChoice : null;
         if (np?.ok) {
           const created = await createProductAction({ catalogItemId: v.catalogItemId, ...np.data });
@@ -162,16 +164,17 @@ export function LotForm({
         };
         if (editing && initial?.id) {
           const res = await updateLotAction(initial.id, base, initial.version);
-          return res.ok ? { ok: true, data: { id: initial.id, conflicts: res.data } } : res;
+          return res.ok ? { ok: true, data: { id: initial.id, conflicts: res.data, settled: [] } } : res;
         }
         const res = await createLotAction({ ...base, orderLineId: initial?.orderLineId ?? null });
-        return res.ok ? { ok: true, data: { id: res.data, conflicts: [] } } : res;
+        return res.ok ? { ok: true, data: { ...res.data, conflicts: [] } } : res;
       },
       {
         onError: setError,
         success: (d) => (d.conflicts.length ? null : editing ? "Lot güncellendi." : "Stoğa eklendi."),
         onSuccess: (d) => {
           if (d.conflicts.length) toast.warning(`Bu alanlar başka biri tarafından da değiştirilmişti: ${d.conflicts.join(", ")}. Sizin değeriniz kaydedildi.`);
+          showSettledToast(d.settled);
           router.push(`/envanter/${d.id}`);
         },
       },

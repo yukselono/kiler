@@ -2,7 +2,8 @@
 
 /**
  * Görünmez senkron bileşeni: otomatik senkronu çalıştırır ve senkron olaylarını Türkçe bildirim
- * olarak gösterir (çakışma → hangi alanların başkası tarafından da değiştirildiği; reddedilen değişiklik).
+ * olarak gösterir (çakışma → hangi alanların başkası tarafından da değiştirildiği; reddedilen değişiklik; eklenen ürünün
+ * alışveriş listesinde işaretlenmesi).
  *
  * Tur sayfası kendi içinde kullanır. Kuyruğun her sayfadan boşalması için `app/(app)/layout.tsx`
  * içine de `<SyncAgent />` (props'suz) eklenebilir: depo daha önce tur modunda hazırlandıysa çalışır.
@@ -10,6 +11,7 @@
  */
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { showSettledToast } from "@/components/app/settled-toast";
 import { getOfflineDb } from "@/lib/offline/db";
 import { onSyncEvent, startAutoSync, type SyncEvent, syncNow } from "@/lib/offline/sync";
 import { describeTarget } from "@/lib/offline/sync-log";
@@ -36,6 +38,8 @@ async function showEvent(e: SyncEvent) {
       toast.error(`${await lotName(r.lotId, r.mutation)}: ${r.error}`, { duration: 10_000 });
     }
     if (e.items.length > 5) toast.error(`${e.items.length - 5} değişiklik daha kaydedilemedi.`);
+  } else if (e.type === "settled") {
+    showSettledToast(e.items);
   } else if (e.type === "reset") {
     toast.error("Bu haneye erişiminiz yok; cihazdaki tur verileri silindi.");
   }
