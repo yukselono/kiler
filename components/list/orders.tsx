@@ -85,7 +85,15 @@ export function OrderList({
               aria-label="Sipariş durumu"
               className="h-11 w-36"
               value={o.status}
-              onChange={(e) => run(() => setOrderStatusAction(o.id, e.target.value as Status), "Durum güncellendi.")}
+              onChange={(e) => {
+                const status = e.target.value as Status;
+                // Durum yalnızca siparişi kapatır: satırlar stoğa tek tek, kendi düğmeleriyle girer
+                const waiting = status === "delivered" && o.lines.some((l) => !l.receivedOn);
+                run(
+                  () => setOrderStatusAction(o.id, status),
+                  waiting ? "Sipariş geçmişe taşındı. Envantere eklemek için oradaki satırlarda “Teslim alındı”ya dokunun." : "Durum güncellendi.",
+                );
+              }}
               options={(Object.keys(orderStatusLabel) as Status[]).map((s) => ({ value: s, label: orderStatusLabel[s] }))}
             />
           ) : (
@@ -175,6 +183,9 @@ function LineRow({
   const [editing, setEditing] = useState(false);
   const [receiving, setReceiving] = useState(false);
   const item = l.catalogItemId ? (catalog.find((c) => c.id === l.catalogItemId) ?? null) : null;
+  // Elle yazılmış satır da stoğa girer (kalem çekmecede seçilir); stoğa girmeyen görevler hariç
+  const stockable = !!item || !l.catalogItemId;
+  const receiveOnly = (after?: () => void) => run(() => markLineReceivedAction(l.id, true), "Teslim alındı.", after);
   return (
     <li className="space-y-2 rounded-xl border p-3" data-testid="order-line">
       <div className="flex justify-between gap-2 text-sm">
@@ -199,20 +210,29 @@ function LineRow({
             <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, false), "Teslim alınmadı olarak işaretlendi.")}>
               <Undo2 /> Geri al
             </Button>
-          ) : item ? (
+          ) : stockable ? (
             <Button className="h-11 px-3" onClick={() => setReceiving(true)} data-testid="receive-line">
               <PackagePlus /> Teslim alındı → tarih gir
             </Button>
           ) : (
-            <Button className="h-11 px-3" disabled={pending} onClick={() => run(() => markLineReceivedAction(l.id, true), "Teslim alındı.")}>
+            <Button className="h-11 px-3" disabled={pending} onClick={() => receiveOnly()}>
               <PackageCheck /> Teslim alındı
             </Button>
           )
         ) : null}
       </div>
       {editing ? <LineEditDrawer line={l} items={catalog} open={editing} onOpenChange={setEditing} /> : null}
-      {receiving && item ? (
-        <ReceiveDrawer line={l} item={item} locations={locations} today={today} open={receiving} onOpenChange={setReceiving} />
+      {receiving && stockable ? (
+        <ReceiveDrawer
+          line={l}
+          item={item}
+          catalog={catalog}
+          skip={{ pending, onSkip: () => receiveOnly(() => setReceiving(false)) }}
+          locations={locations}
+          today={today}
+          open={receiving}
+          onOpenChange={setReceiving}
+        />
       ) : null}
     </li>
   );

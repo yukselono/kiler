@@ -1,9 +1,10 @@
 /** Siparişler (SPEC §5.7): sipariş + satırlar, teslim günü, "teslim alındı → tarihleri gir". */
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
 import { catalogItem, listItem, orderLine, orders } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
+import { linkBoughtItem } from "@/lib/services/list";
 
 export const orderLineSchema = z.object({
   title: z.string().trim().min(1, "Ürün adı gerekli.").max(200),
@@ -57,6 +58,14 @@ export async function createOrder(db: Db, householdId: string, raw: OrderInput) 
   });
 }
 
+/** Liste kaleminin sipariş satırındaki adı: "adet" dışındaki birim ve miktar ada yazılır. */
+const lineTitle = (i: { title: string; quantity: number; unit: string }) =>
+  `${i.title}${i.unit && i.unit !== "adet" ? ` (${i.quantity} ${i.unit})` : ""}`;
+
+const LIST_NOTE = "Sipariş: ";
+/** Siparişe dönüşen liste kalemine düşülen not. */
+const listNote = (o: { site: string; orderNo?: string | null }) => `${LIST_NOTE}${o.site}${o.orderNo ? ` #${o.orderNo}` : ""}`;
+
 /** Alışveriş listesindeki kalemlerden sipariş oluşturur; kalemler "alındı" olarak işaretlenir. */
 export async function createOrderFromList(
   db: Db,
@@ -75,7 +84,7 @@ export async function createOrderFromList(
     orderNo: meta.orderNo ?? null,
     orderedOn: meta.orderedOn ?? null,
     lines: items.map((i) => ({
-      title: `${i.title}${i.unit && i.unit !== "adet" ? ` (${i.quantity} ${i.unit})` : ""}`,
+      title: lineTitle(i),
       quantity: i.unit === "adet" ? i.quantity : 1,
       eta: meta.eta ?? null,
       catalogItemId: i.catalogItemId,
@@ -83,7 +92,7 @@ export async function createOrderFromList(
   });
   await db
     .update(listItem)
-    .set({ checked: true, checkedAt: new Date(), checkedBy: userId, note: `Sipariş: ${meta.site}${meta.orderNo ? ` #${meta.orderNo}` : ""}` })
+    .set({ checked: true, checkedAt: new Date(), checkedBy: userId, note: listNote(meta) })
     .where(and(eq(listItem.householdId, householdId), inArray(listItem.id, itemIds)));
   return order;
 }
@@ -121,6 +130,24 @@ export async function markLineReceived(db: Db, householdId: string, lineId: stri
   return row;
 }
 
+/**
+ * Elle yazılmış sipariş satırını, stoğa girerken seçilen katalog kalemine bağlar (harcama kalemin kategorisine yazılır).
+ * Sipariş alışveriş listesinden verildiyse listedeki elle yazılmış satır da bağlanır: orada "Stokta" görünür, ikinci kez
+ * eklenmesi önerilmez. Kaleme zaten bağlı satır değişmez.
+ */
+export async function linkReceivedLine(db: Db, householdId: string, lineId: string, catalogItemId: string): Promise<void> {
+  const row = await ownedOrderLine(db, householdId, lineId);
+  if (!row || row.line.catalogItemId) return;
+  await db.update(orderLine).set({ catalogItemId }).where(eq(orderLine.id, lineId));
+  const ordered = await db
+    .select()
+    .from(listItem)
+    .where(and(eq(listItem.householdId, householdId), eq(listItem.checked, true), isNull(listItem.catalogItemId), like(listItem.note, `${LIST_NOTE}%`)))
+    .orderBy(desc(listItem.checkedAt));
+  const same = ordered.filter((i) => lineTitle(i) === row.line.title);
+  const bought = same.find((i) => i.note === listNote(row.order)) ?? same[0];
+  if (bought) await linkBoughtItem(db, householdId, bought.id, catalogItemId);
+}
 
 /* ------------------------------------------------------------------ */
 /* Düzenleme (SPEC §5.7)                                               */

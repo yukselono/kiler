@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { markLineReceived, ownedOrderLine } from "@/lib/services/orders";
+import { linkReceivedLine, markLineReceived, ownedOrderLine } from "@/lib/services/orders";
 import { type ActionResult, runAction } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
@@ -42,8 +42,11 @@ export async function createLotAction(
     // Ürün, lot, sipariş ve liste satırı tek işlemde: biri başarısız olursa hiçbiri yazılmaz.
     const result = await db.transaction(async (tx): Promise<CreatedLot> => {
       const created = await createLotWithProduct(tx, ctx.householdId, ctx.user.id, { ...lotInput, orderLineId }, newProduct);
-      // Siparişten gelen lot: satır bu haneye aitse teslim alındı olarak işaretle.
-      if (orderLineId) await markLineReceived(tx, ctx.householdId, orderLineId, today);
+      // Siparişten gelen lot: satır bu haneye aitse teslim alındı olarak işaretle ve kaleme bağla.
+      if (orderLineId) {
+        await markLineReceived(tx, ctx.householdId, orderLineId, today);
+        await linkReceivedLine(tx, ctx.householdId, orderLineId, created.catalogItemId);
+      }
       if (boughtId) await linkBoughtItem(tx, ctx.householdId, boughtId, created.catalogItemId);
       return { id: created.id, settled: await settleListForLot(tx, ctx.householdId, ctx.user.id, created) };
     });

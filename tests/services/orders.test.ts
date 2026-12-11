@@ -7,9 +7,9 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
-import { addToList, listItems } from "@/lib/services/list";
+import { addToList, listItems, listPageRows } from "@/lib/services/list";
 import { createLot } from "@/lib/services/lots";
-import { createOrder, createOrderFromList, listOrders, markLineReceived, ownedOrderLine } from "@/lib/services/orders";
+import { createOrder, createOrderFromList, linkReceivedLine, listOrders, markLineReceived, ownedOrderLine } from "@/lib/services/orders";
 import { createImportTestDb, makeHouseholdFixture } from "../import/db";
 import { catalogId, TODAY } from "./helpers";
 
@@ -147,6 +147,32 @@ describe("teslim alma", () => {
     expect(listed.lines).toHaveLength(1);
     expect(listed.lines[0].item?.slug).toBe("su-aritma-tableti");
     expect(listed.lines[0].line.receivedOn).toBe(TODAY);
+  });
+
+  it("elle yazılmış satır seçilen kaleme bağlanır; siparişin geldiği liste satırı da “Stokta” olur", async () => {
+    await addToList(db, ctx.householdId, ctx.userId, [{ catalogItemId: null, title: "tabletler", quantity: 2, unit: "kutu" }]);
+    const find = async (id: string) => (await listPageRows(db, ctx.householdId)).bought.find((r) => r.li.id === id);
+    const [first] = (await listItems(db, ctx.householdId)).filter((i) => i.title === "tabletler");
+    const o = await createOrderFromList(db, ctx.householdId, ctx.userId, [first.id], { site: "Eczane", orderNo: "1" });
+    // Aynı adla verilen ikinci sipariş: bağlanan satır siparişin kendi satırı olmalı
+    await addToList(db, ctx.householdId, ctx.userId, [{ catalogItemId: null, title: "tabletler", quantity: 2, unit: "kutu" }]);
+    const [second] = (await listItems(db, ctx.householdId)).filter((i) => i.title === "tabletler");
+    await createOrderFromList(db, ctx.householdId, ctx.userId, [second.id], { site: "Eczane", orderNo: "2" });
+
+    const [line] = await linesOf(o.id);
+    expect(line).toMatchObject({ title: "tabletler (2 kutu)", catalogItemId: null });
+    await createLot(db, ctx.householdId, ctx.userId, { catalogItemId: tablets, quantity: 2, unit: "adet", orderLineId: line.id });
+    await linkReceivedLine(db, other.householdId, line.id, tablets); // başka hane: değişmez
+    expect((await linesOf(o.id))[0].catalogItemId).toBeNull();
+
+    await linkReceivedLine(db, ctx.householdId, line.id, tablets);
+    expect((await linesOf(o.id))[0].catalogItemId).toBe(tablets);
+    expect(await find(first.id)).toMatchObject({ li: { catalogItemId: tablets }, stocked: true });
+    expect(await find(second.id)).toMatchObject({ li: { catalogItemId: null }, stocked: false });
+
+    // Kaleme bağlı satır bir daha değişmez
+    await linkReceivedLine(db, ctx.householdId, line.id, water);
+    expect((await linesOf(o.id))[0].catalogItemId).toBe(tablets);
   });
 
   it("başka hanenin satırı teslim alınamaz ve bulunamaz", async () => {

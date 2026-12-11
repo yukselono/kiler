@@ -66,6 +66,50 @@ test.describe("Alınan kalem", () => {
     await expect(history.getByTestId("done-item").filter({ hasText: "ekmek" })).toHaveCount(0);
   });
 
+  test("listeden verilen siparişte elle yazılan satır teslim alınınca stoğa girer", async ({ page }) => {
+    await addByHand(page, "radyo pilli");
+    await page.getByRole("button", { name: "Sipariş verdim" }).last().click();
+    const order = page.getByRole("dialog").filter({ hasText: "Sipariş verdim" });
+    await order.getByLabel("Site / mağaza").fill("E2E Market");
+    await order.getByRole("button", { name: "Siparişi kaydet" }).click();
+    await expect(boughtRow(page, "radyo pilli")).toContainText("Sipariş: E2E Market");
+
+    await page.goto("/siparisler");
+    const line = page.getByTestId("order-card").filter({ hasText: "E2E Market" }).getByTestId("order-line").filter({ hasText: "radyo pilli" });
+    await waitForHydration(line.getByTestId("receive-line"));
+    await line.getByTestId("receive-line").click();
+    const drawer = page.getByRole("dialog").filter({ hasText: "Teslim alındı: radyo pilli" });
+    await expect(drawer.getByRole("button", { name: "Stoğa eklemeden teslim al" })).toBeVisible();
+    await drawer.getByTestId("catalog-picker").click();
+    await page.getByTestId("catalog-picker-search").fill("radyo");
+    await page.getByRole("option", { name: /FM radyo/ }).click();
+    await drawer.getByTestId("stock-save").click();
+    await expect(page.getByText("Pilli / dinamolu FM radyo stoğa eklendi; satır teslim alındı.")).toBeVisible();
+
+    // Listedeki satır da stoğa girmiş sayılır: ikinci kez eklenmesi önerilmez
+    await page.goto("/liste");
+    await expect(boughtRow(page, "radyo pilli")).toHaveCount(0);
+    const history = page.getByTestId("list-history");
+    await waitForHydration(history);
+    await history.getByText(/^Geçmiş alışverişler/).click();
+    await expect(history.getByTestId("done-item").filter({ hasText: "radyo pilli" })).toContainText("Stokta");
+  });
+
+  test("envanterde karşılığı olmayan sipariş satırı stoğa eklenmeden teslim alınır", async ({ page }) => {
+    await page.goto("/siparisler?ekle=1");
+    const form = page.getByRole("dialog").filter({ hasText: "Yeni sipariş" });
+    await form.getByLabel("Site / mağaza").fill("Kargo AŞ");
+    await form.getByLabel("Ürün").fill("hediye paketi");
+    await form.getByRole("button", { name: "Kaydet" }).click();
+    const card = page.getByTestId("order-card").filter({ hasText: "Kargo AŞ" });
+    await card.getByTestId("receive-line").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stoğa eklemeden teslim al" }).click();
+    await expect(page.getByText("Teslim alındı.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByText(/^Geçmiş siparişler/).click();
+    await expect(card).toContainText("Geldi");
+  });
+
   test("geçmiş siparişler bölümü boşken de görünür", async ({ page }) => {
     await page.goto("/siparisler");
     await expect(page.getByText(/^Geçmiş siparişler \(\d+\)$/)).toBeVisible();

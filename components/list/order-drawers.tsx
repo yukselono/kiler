@@ -2,7 +2,8 @@
 
 /**
  * Sipariş çekmeceleri (SPEC §5.7):
- * - Teslim al: kaleme bağlı satır için stoğa geçirme çekmecesi (`StockDrawer`) → lot oluşur, satır "geldi" olur.
+ * - Teslim al: stoğa geçirme çekmecesi (`StockDrawer`) → lot oluşur, satır "geldi" olur; elle yazılmış satır seçilen
+ *   kaleme bağlanır ya da stoğa eklenmeden teslim alınır.
  * - Satırı düzenle: ad, adet, tutar, teslim tarihi, katalog kalemi.
  * - Siparişi düzenle: site, sipariş no, tarih, not.
  */
@@ -13,7 +14,7 @@ import { parseDecimal } from "@/components/app/household-editors";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { receiveDefaults } from "@/lib/catalog/picker";
+import { orderStockDefaults, suggestItem } from "@/lib/catalog/picker";
 import { CatalogPicker, type PickerItem } from "./catalog-picker";
 import { type StockCatalogItem, StockDrawer } from "./stock-drawer";
 
@@ -33,13 +34,18 @@ export interface OrderLineView {
 export function ReceiveDrawer({
   line,
   item,
+  catalog,
+  skip,
   locations,
   today,
   open,
   onOpenChange,
 }: {
   line: OrderLineView;
-  item: OrderCatalogItem;
+  /** Satırın bağlı olduğu kalem; elle yazılmış satırda null (çekmecede seçilir) */
+  item: OrderCatalogItem | null;
+  catalog: readonly OrderCatalogItem[];
+  skip: { pending: boolean; onSkip: () => void };
   locations: { id: string; name: string }[];
   today: string;
   open: boolean;
@@ -48,8 +54,11 @@ export function ReceiveDrawer({
   return (
     <StockDrawer
       title={`Teslim alındı: ${line.title}`}
-      item={item}
-      defaultsFor={(i) => receiveDefaults(i, line.quantity)}
+      item={item ?? suggestItem(catalog, line.title)}
+      choices={item ? undefined : catalog}
+      query={line.title}
+      skip={item ? undefined : { label: "Stoğa eklemeden teslim al", ...skip }}
+      defaultsFor={(i) => orderStockDefaults(i, line)}
       source={{ orderLineId: line.id }}
       success={(i) => `${i.name} stoğa eklendi; satır teslim alındı.`}
       locations={locations}
@@ -107,7 +116,7 @@ export function LineEditDrawer({
       <DrawerContent className="max-h-[92dvh]">
         <DrawerHeader>
           <DrawerTitle>Satırı düzenle</DrawerTitle>
-          <DrawerDescription>Kaleme bağlı satır teslim alınınca stoğa eklenir.</DrawerDescription>
+          <DrawerDescription>Katalog kalemini bağlarsanız teslim alırken seçili gelir.</DrawerDescription>
         </DrawerHeader>
         <div className="space-y-3 overflow-y-auto px-4 pb-2">
           <Field label="Ürün" htmlFor={id("title")}>

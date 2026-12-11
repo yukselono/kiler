@@ -33,9 +33,13 @@ export function searchCatalog<T extends PickerItem>(items: readonly T[], query: 
     .map((s) => s.item);
 }
 
-/** Elle yazılan liste satırının anlattığı kalem ("düdük" → Düdük). Birden çok kaleme uyuyorsa ("pil") önerilmez. */
+/** Adın sonundaki miktar: listeden verilen siparişte birim başlığa yazılır ("su (20 L)"). */
+const AMOUNT_SUFFIX = /\s*\((\d+(?:[.,]\d+)?) ([^()\d]+)\)$/;
+
+/** Elle yazılan liste ya da sipariş satırının anlattığı kalem ("düdük" → Düdük). Birden çok kaleme uyuyorsa ("pil") önerilmez. */
 export function suggestItem<T extends PickerItem>(items: readonly T[], title: string): T | null {
-  const found = items.filter((i) => listTitleMatches(title, { name: null, brand: null, itemName: i.name }));
+  const name = title.replace(AMOUNT_SUFFIX, "");
+  const found = items.filter((i) => listTitleMatches(name, { name: null, brand: null, itemName: i.name }));
   return found.length === 1 ? found[0] : null;
 }
 
@@ -69,4 +73,18 @@ export function listStockDefaults(item: Packed, row: { quantity: number; unit: s
   if (isCountUnit(row.unit)) return receiveDefaults(item, row.quantity);
   const converted = convertUnit(row.quantity, row.unit, unit);
   return { unit, step, quantity: converted ? roundQty(converted) : initial };
+}
+
+/**
+ * Teslim alınan sipariş satırından lot miktarı önerisi. Miktar başlıktaysa oradan gelir ("İçme suyu (20 L)", 1 adet →
+ * 20 L); kalemin birimine çevrilemiyorsa ("Bez (4 beden)") satırın adedine bakılır.
+ */
+export function orderStockDefaults(item: Packed, line: { title: string; quantity: number }): StockDefaults {
+  const amount = line.title.match(AMOUNT_SUFFIX);
+  if (amount) {
+    const unit = amount[2];
+    if (isCountUnit(unit) || convertUnit(1, unit, defaultLotUnit(item, null).unit) !== null)
+      return listStockDefaults(item, { quantity: Number(amount[1].replace(",", ".")) * line.quantity, unit });
+  }
+  return receiveDefaults(item, line.quantity);
 }

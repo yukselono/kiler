@@ -46,7 +46,8 @@ export function CatalogPicker({
   const results = useMemo(() => searchCatalog(items, query), [items, query]);
 
   function openPicker() {
-    setQuery(current ? "" : initialQuery);
+    // Önerilen metin hiçbir kaleme uymuyorsa boş sonuç yerine bütün kalemler görünsün
+    setQuery(!current && searchCatalog(items, initialQuery).length ? initialQuery : "");
     setOpen(true);
   }
 

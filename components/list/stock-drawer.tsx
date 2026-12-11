@@ -3,7 +3,8 @@
 /**
  * Stoğa geçirme çekmecesi: miktar, son tarih ve konum → lot oluşur. İki yerden açılır:
  * - Sipariş satırı teslim alınınca (SPEC §5.7): satır "geldi" olur (`ReceiveDrawer`).
- * - Alışveriş listesinde alınan kalemden (SPEC §5.6): elle yazılmış satırda önce katalog kalemi seçilir.
+ * - Alışveriş listesinde alınan kalemden (SPEC §5.6).
+ * Satır elle yazılmışsa (katalog kalemine bağlı değilse) önce kalem seçilir; adı bir kaleme uyuyorsa seçili gelir.
  */
 import { Minus, PackageCheck, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -42,6 +43,8 @@ interface StockDrawerProps {
   /** Lotun karşıladığı satır */
   source: { orderLineId: string } | { listItemId: string };
   success: (item: StockCatalogItem) => string;
+  /** Stoğa eklemeden bitirmek için düğme (envanterde karşılığı olmayan ürün) */
+  skip?: { label: string; pending: boolean; onSkip: () => void };
   locations: { id: string; name: string }[];
   today: string;
   open: boolean;
@@ -49,7 +52,7 @@ interface StockDrawerProps {
 }
 
 export function StockDrawer(props: StockDrawerProps) {
-  const { title, choices, query, open, onOpenChange } = props;
+  const { title, choices, query, skip, open, onOpenChange } = props;
   const [item, setItem] = useState(props.item);
   const picker = choices ? (
     <div className="space-y-1.5">
@@ -84,7 +87,8 @@ export function StockDrawer(props: StockDrawerProps) {
           <>
             <div className="px-4 pb-2">{picker}</div>
             <DrawerFooter>
-              <Button variant="outline" className="h-12" onClick={() => onOpenChange(false)}>
+              <SkipButton skip={skip} />
+              <Button variant="outline" className="h-12" disabled={skip?.pending} onClick={() => onOpenChange(false)}>
                 Vazgeç
               </Button>
             </DrawerFooter>
@@ -95,12 +99,21 @@ export function StockDrawer(props: StockDrawerProps) {
   );
 }
 
+function SkipButton({ skip, disabled = false }: { skip: StockDrawerProps["skip"]; disabled?: boolean }) {
+  return skip ? (
+    <Button variant="ghost" className="h-12" disabled={disabled || skip.pending} onClick={skip.onSkip}>
+      {skip.label}
+    </Button>
+  ) : null;
+}
+
 function StockForm({
   item,
   picker,
   defaultsFor,
   source,
   success,
+  skip,
   locations,
   today,
   onOpenChange,
@@ -204,10 +217,11 @@ function StockForm({
         <FormError message={error} />
       </div>
       <DrawerFooter>
-        <Button className="h-12" disabled={pending} onClick={save} data-testid="stock-save">
+        <Button className="h-12" disabled={pending || skip?.pending} onClick={save} data-testid="stock-save">
           <PackageCheck /> {pending ? "Kaydediliyor…" : "Stoğa ekle"}
         </Button>
-        <Button variant="outline" className="h-12" disabled={pending} onClick={() => onOpenChange(false)}>
+        <SkipButton skip={skip} disabled={pending} />
+        <Button variant="outline" className="h-12" disabled={pending || skip?.pending} onClick={() => onOpenChange(false)}>
           Vazgeç
         </Button>
       </DrawerFooter>

@@ -5,7 +5,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { listStockDefaults, suggestItem } from "@/lib/catalog/picker";
+import { listStockDefaults, orderStockDefaults, suggestItem } from "@/lib/catalog/picker";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { addToList, linkBoughtItem, listPageRows } from "@/lib/services/list";
@@ -21,6 +21,7 @@ describe("elle yazılan satır için kalem önerisi", () => {
     ["pil aa", "Pil AA"],
     ["su", "İçme suyu"],
     ["ıslak mendil", "Islak mendil (genel)"],
+    ["düdük (2 çift)", "Düdük"], // listeden verilen siparişte birim başlığa yazılır
   ])("“%s” → %s", (title, name) => expect(suggestItem(items, title)?.name).toBe(name));
 
   it.each(["pil", "ekmek", "2 adet"])("“%s” için önerilmez", (title) => expect(suggestItem(items, title)).toBeNull());
@@ -46,6 +47,16 @@ describe("listeden stoğa geçen miktar", () => {
     expect(listStockDefaults(tuna, { quantity: 2400, unit: "kcal" })).toEqual({ unit: "adet", step: 1, quantity: 1 });
     expect(listStockDefaults(whistle, { quantity: 250, unit: "g" })).toEqual({ unit: "adet", step: 1, quantity: 1 });
   });
+});
+
+it("siparişten stoğa geçen miktar: başlıktaki miktar çevrilebiliyorsa oradan, yoksa adetten", () => {
+  const water = { unit: "L", packSize: 5, packUnit: "L" };
+  const diapers = { unit: "adet", packSize: null, packUnit: null };
+  expect(orderStockDefaults(water, { title: "İçme suyu (20 L)", quantity: 1 })).toEqual({ unit: "L", step: 5, quantity: 20 });
+  expect(orderStockDefaults(water, { title: "Erikli (0.5 L)", quantity: 12 })).toEqual({ unit: "L", step: 5, quantity: 6 });
+  expect(orderStockDefaults(water, { title: "Erikli Su", quantity: 6 })).toEqual({ unit: "L", step: 5, quantity: 30 });
+  expect(orderStockDefaults(diapers, { title: "mum (3 paket)", quantity: 1 }).quantity).toBe(3);
+  expect(orderStockDefaults(diapers, { title: "Bez (4 beden)", quantity: 2 }).quantity).toBe(2);
 });
 
 describe("alınan satırlar", () => {
