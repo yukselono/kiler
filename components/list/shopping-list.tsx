@@ -287,7 +287,7 @@ export function ShoppingList({
           query={stocking.title}
           defaultsFor={(i) => listStockDefaults(i, stocking)}
           source={{ listItemId: stocking.id }}
-          success={(i) => `${i.name} stoğa eklendi.`}
+          success={(i, orderReceived) => `${i.name} stoğa eklendi${orderReceived ? "; sipariş satırı da teslim alındı" : ""}.`}
           locations={locations}
           today={today}
           open

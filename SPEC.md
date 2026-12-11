@@ -197,7 +197,7 @@ Gereksinimler:
 ### 5.7 Siparişler
 
 - **Sipariş:** site, sipariş no, tarih, tahmini teslim, durum. **Satır:** ürün, adet, tutar, karşıladığı katalog kalemi.
-- **Teslim alma:** satır teslim alınınca miktar, tarih ve konum sorulur ve lot oluşur. Elle yazılmış satırda katalog kalemi seçilir (adı tek bir kaleme uyuyorsa seçili gelir) ve satır o kaleme bağlanır; envanterde karşılığı yoksa stoğa eklenmeden teslim alınır. Sipariş alışveriş listesinden verildiyse listedeki satır da stoğa girmiş sayılır.
+- **Teslim alma:** satır teslim alınınca miktar, tarih ve konum sorulur ve lot oluşur. Elle yazılmış satırda katalog kalemi seçilir (adı tek bir kaleme uyuyorsa seçili gelir) ve satır o kaleme bağlanır; envanterde karşılığı yoksa stoğa eklenmeden teslim alınır. Sipariş alışveriş listesinden verildiyse listedeki satır da stoğa girmiş sayılır; ürün listeden stoğa eklenirse bekleyen sipariş satırı teslim alınmış olur.
 - **Teslim günü uyarısı:** "Sipariş geldi mi? Tarihleri gir." → satırlar tur modunda lota dönüştürülür.
 - Mevcut tablodaki "Siparişler" sayfası içe aktarılabilir.
 

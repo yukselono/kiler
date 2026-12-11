@@ -95,6 +95,27 @@ test.describe("Alınan kalem", () => {
     await expect(history.getByTestId("done-item").filter({ hasText: "radyo pilli" })).toContainText("Stokta");
   });
 
+  test("siparişe dönüşen kalem listeden stoğa eklenince sipariş de teslim alınır", async ({ page }) => {
+    await addByHand(page, "iş eldiveni");
+    await page.getByRole("button", { name: "Sipariş verdim" }).last().click();
+    const order = page.getByRole("dialog").filter({ hasText: "Sipariş verdim" });
+    await order.getByLabel("Site / mağaza").fill("Eldiven Evi");
+    await order.getByRole("button", { name: "Siparişi kaydet" }).click();
+    await boughtRow(page, "iş eldiveni").getByRole("button", { name: "iş eldiveni: stoğa ekle" }).click();
+    const drawer = page.getByRole("dialog").filter({ hasText: "Stoğa ekle: iş eldiveni" });
+    await expect(drawer.getByTestId("catalog-picker")).toContainText("İş eldiveni");
+    await drawer.getByTestId("stock-save").click();
+    await expect(page.getByText("İş eldiveni stoğa eklendi; sipariş satırı da teslim alındı.")).toBeVisible();
+
+    await page.goto("/siparisler");
+    const past = page.getByText(/^Geçmiş siparişler/);
+    await waitForHydration(past);
+    await past.click();
+    const card = page.locator("details").getByTestId("order-card").filter({ hasText: "Eldiven Evi" });
+    await expect(card).toContainText("Geldi");
+    await expect(card.getByTestId("receive-line")).toHaveCount(0);
+  });
+
   test("envanterde karşılığı olmayan sipariş satırı stoğa eklenmeden teslim alınır", async ({ page }) => {
     await page.goto("/siparisler?ekle=1");
     const form = page.getByRole("dialog").filter({ hasText: "Yeni sipariş" });

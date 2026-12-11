@@ -1,8 +1,8 @@
 /** Siparişler (SPEC §5.7): sipariş + satırlar, teslim günü, "teslim alındı → tarihleri gir". */
-import { and, asc, desc, eq, inArray, isNull, like } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { catalogItem, listItem, orderLine, orders } from "@/lib/db/schema";
+import { catalogItem, type ListItem, listItem, type Order, orderLine, orders } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { linkBoughtItem } from "@/lib/services/list";
 
@@ -130,22 +130,76 @@ export async function markLineReceived(db: Db, householdId: string, lineId: stri
   return row;
 }
 
+/* ------------------------------------------------------------------ */
+/* Listeden verilen sipariş: liste satırı ↔ sipariş satırı             */
+/* ------------------------------------------------------------------ */
+
+/** Sipariş ve liste satırları aynı istekte yazılır; pay, uygulamayla veritabanının saat farkı içindir. */
+const SAME_MOMENT_MS = 10_000;
+
+/**
+ * Liste satırı bu siparişe mi dönüşmüştü? 0: hayır. Aradaki bağ saklanmadığı için satırın notuna ("Sipariş: Migros #42")
+ * ve işaretlendiği ana bakılır: ikisi de uyuyorsa en güçlü; site ya da numara sonradan değiştirilmişse an, satırın
+ * işareti kaldırılıp yeniden konmuşsa not yeter.
+ */
+function orderedWith(row: Pick<ListItem, "note" | "checkedAt">, o: Pick<Order, "site" | "orderNo" | "createdAt">): number {
+  if (!row.note?.startsWith(LIST_NOTE)) return 0;
+  const apart = row.checkedAt ? Math.abs(row.checkedAt.getTime() - o.createdAt.getTime()) : Infinity;
+  // Art arda verilen siparişlerde aynı ürün varsa anı en yakın olan seçilsin
+  const moment = Math.max(0, 1 - apart / SAME_MOMENT_MS);
+  return (row.note === listNote(o) ? 2 : 0) + moment;
+}
+
+/** En yüksek puanlı aday; hiçbiri uymuyorsa null. */
+function best<T>(rows: T[], score: (r: T) => number): T | null {
+  let top: T | null = null;
+  for (const r of rows) if (score(r) > (top ? score(top) : 0)) top = r;
+  return top;
+}
+
+/**
+ * Alınanlar'daki liste satırının dönüştüğü ve hâlâ beklenen sipariş satırı; yoksa null. Ürün listeden stoğa eklenince bu
+ * satır da teslim alınmış olur (hatırlatma gitmez, sipariş sayfasından ikinci kez eklenmez).
+ */
+export async function pendingLineOfListItem(db: Db, householdId: string, listItemId: string): Promise<string | null> {
+  const [item] = await db
+    .select()
+    .from(listItem)
+    .where(and(eq(listItem.id, listItemId), eq(listItem.householdId, householdId), eq(listItem.checked, true)));
+  if (!item?.note?.startsWith(LIST_NOTE)) return null;
+  const waiting = await db
+    .select({ line: orderLine, order: orders })
+    .from(orderLine)
+    .innerJoin(orders, eq(orders.id, orderLine.orderId))
+    .where(and(eq(orders.householdId, householdId), ne(orders.status, "cancelled"), isNull(orderLine.receivedOn)));
+  const same = waiting.filter(({ line }) => line.title === lineTitle(item) || (!!item.catalogItemId && line.catalogItemId === item.catalogItemId));
+  return best(same, ({ order }) => orderedWith(item, order))?.line.id ?? null;
+}
+
 /**
  * Elle yazılmış sipariş satırını, stoğa girerken seçilen katalog kalemine bağlar (harcama kalemin kategorisine yazılır).
  * Sipariş alışveriş listesinden verildiyse listedeki elle yazılmış satır da bağlanır: orada "Stokta" görünür, ikinci kez
- * eklenmesi önerilmez. Kaleme zaten bağlı satır değişmez.
+ * eklenmesi önerilmez. `listItemId`: ürün zaten listedeki bu satırdan ekleniyor, aranmaz. Kaleme bağlı satır değişmez.
  */
-export async function linkReceivedLine(db: Db, householdId: string, lineId: string, catalogItemId: string): Promise<void> {
+export async function linkReceivedLine(
+  db: Db,
+  householdId: string,
+  lineId: string,
+  catalogItemId: string,
+  listItemId?: string | null,
+): Promise<void> {
   const row = await ownedOrderLine(db, householdId, lineId);
   if (!row || row.line.catalogItemId) return;
   await db.update(orderLine).set({ catalogItemId }).where(eq(orderLine.id, lineId));
-  const ordered = await db
+  if (listItemId) return linkBoughtItem(db, householdId, listItemId, catalogItemId);
+  const unlinked = await db
     .select()
     .from(listItem)
-    .where(and(eq(listItem.householdId, householdId), eq(listItem.checked, true), isNull(listItem.catalogItemId), like(listItem.note, `${LIST_NOTE}%`)))
-    .orderBy(desc(listItem.checkedAt));
-  const same = ordered.filter((i) => lineTitle(i) === row.line.title);
-  const bought = same.find((i) => i.note === listNote(row.order)) ?? same[0];
+    .where(and(eq(listItem.householdId, householdId), eq(listItem.checked, true), isNull(listItem.catalogItemId), like(listItem.note, `${LIST_NOTE}%`)));
+  const bought = best(
+    unlinked.filter((i) => lineTitle(i) === row.line.title),
+    (i) => orderedWith(i, row.order),
+  );
   if (bought) await linkBoughtItem(db, householdId, bought.id, catalogItemId);
 }
 

@@ -3,7 +3,7 @@
 /**
  * Sipariş çekmeceleri (SPEC §5.7):
  * - Teslim al: stoğa geçirme çekmecesi (`StockDrawer`) → lot oluşur, satır "geldi" olur; elle yazılmış satır seçilen
- *   kaleme bağlanır ya da stoğa eklenmeden teslim alınır.
+ *   kaleme bağlanır. Zaten stokta olan ya da envantere girmeyen ürün stoğa eklenmeden teslim alınır.
  * - Satırı düzenle: ad, adet, tutar, teslim tarihi, katalog kalemi.
  * - Siparişi düzenle: site, sipariş no, tarih, not.
  */
@@ -57,7 +57,7 @@ export function ReceiveDrawer({
       item={item ?? suggestItem(catalog, line.title)}
       choices={item ? undefined : catalog}
       query={line.title}
-      skip={item ? undefined : { label: "Stoğa eklemeden teslim al", ...skip }}
+      skip={{ label: "Stoğa eklemeden teslim al", ...skip }}
       defaultsFor={(i) => orderStockDefaults(i, line)}
       source={{ orderLineId: line.id }}
       success={(i) => `${i.name} stoğa eklendi; satır teslim alındı.`}

@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { linkReceivedLine, markLineReceived, ownedOrderLine } from "@/lib/services/orders";
+import { linkReceivedLine, markLineReceived, ownedOrderLine, pendingLineOfListItem } from "@/lib/services/orders";
 import { type ActionResult, runAction } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
@@ -24,9 +24,14 @@ import {
 export interface CreatedLot {
   id: string;
   settled: SettledListItem[];
+  /** Lot bir sipariş satırını karşıladı: satır teslim alındı */
+  orderReceived: boolean;
 }
 
-/** `listItemId`: lot, alışveriş listesinde alındı işaretlenen bu satırdan oluşuyor. */
+/**
+ * `listItemId`: lot, alışveriş listesinde alındı işaretlenen bu satırdan oluşuyor. Satır siparişe dönüşmüşse bekleyen
+ * sipariş satırı da teslim alınır.
+ */
 export async function createLotAction(
   input: LotCreateInput & { newProduct?: NewProductInput; listItemId?: string | null },
 ): Promise<ActionResult<CreatedLot>> {
@@ -36,19 +41,19 @@ export async function createLotAction(
     // Önce doğrula: geçersiz girdi hiçbir şey yazmadan reddedilir.
     const lotInput = lotCreateSchema.parse(rest);
     const boughtId = z.uuid().nullish().parse(listItemId);
-    let orderLineId = lotInput.orderLineId ?? null;
-    if (orderLineId && !(await ownedOrderLine(db, ctx.householdId, orderLineId))) orderLineId = null;
+    const ownLine = lotInput.orderLineId && (await ownedOrderLine(db, ctx.householdId, lotInput.orderLineId));
     const today = todayInTz(ctx.household.timezone);
     // Ürün, lot, sipariş ve liste satırı tek işlemde: biri başarısız olursa hiçbiri yazılmaz.
     const result = await db.transaction(async (tx): Promise<CreatedLot> => {
+      const orderLineId = ownLine ? ownLine.line.id : boughtId ? await pendingLineOfListItem(tx, ctx.householdId, boughtId) : null;
       const created = await createLotWithProduct(tx, ctx.householdId, ctx.user.id, { ...lotInput, orderLineId }, newProduct);
       // Siparişten gelen lot: satır bu haneye aitse teslim alındı olarak işaretle ve kaleme bağla.
       if (orderLineId) {
         await markLineReceived(tx, ctx.householdId, orderLineId, today);
-        await linkReceivedLine(tx, ctx.householdId, orderLineId, created.catalogItemId);
+        await linkReceivedLine(tx, ctx.householdId, orderLineId, created.catalogItemId, boughtId);
       }
       if (boughtId) await linkBoughtItem(tx, ctx.householdId, boughtId, created.catalogItemId);
-      return { id: created.id, settled: await settleListForLot(tx, ctx.householdId, ctx.user.id, created) };
+      return { id: created.id, settled: await settleListForLot(tx, ctx.householdId, ctx.user.id, created), orderReceived: !!orderLineId };
     });
     refresh();
     return result;

@@ -9,7 +9,7 @@ import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { addToList, listItems, listPageRows } from "@/lib/services/list";
 import { createLot } from "@/lib/services/lots";
-import { createOrder, createOrderFromList, linkReceivedLine, listOrders, markLineReceived, ownedOrderLine } from "@/lib/services/orders";
+import { createOrder, createOrderFromList, linkReceivedLine, listOrders, markLineReceived, ownedOrderLine, pendingLineOfListItem } from "@/lib/services/orders";
 import { createImportTestDb, makeHouseholdFixture } from "../import/db";
 import { catalogId, TODAY } from "./helpers";
 
@@ -173,6 +173,55 @@ describe("teslim alma", () => {
     // Kaleme bağlı satır bir daha değişmez
     await linkReceivedLine(db, ctx.householdId, line.id, water);
     expect((await linesOf(o.id))[0].catalogItemId).toBe(tablets);
+  });
+
+  describe("listeden stoğa eklenen ürünün sipariş satırı", () => {
+    /** Listeye bir satır ekleyip siparişe çevirir. */
+    async function order(title: string, meta: { site: string; orderNo?: string }, catalogItemId: string | null = null) {
+      await addToList(db, ctx.householdId, ctx.userId, [{ catalogItemId, title, quantity: 2, unit: "adet" }]);
+      const row = (await listItems(db, ctx.householdId)).find((i) => i.title === title)!;
+      const o = await createOrderFromList(db, ctx.householdId, ctx.userId, [row.id], meta);
+      return { listId: row.id, orderId: o.id, lineId: (await linesOf(o.id))[0].id };
+    }
+    const pending = (id: string, householdId = ctx.householdId) => pendingLineOfListItem(db, householdId, id);
+    const setOrder = (id: string, set: Partial<schema.Order>) => db.update(schema.orders).set(set).where(eq(schema.orders.id, id));
+    const longAgo = new Date(Date.now() - 3 * 86_400_000);
+
+    it("satırın kendi siparişi bulunur; teslim alınınca bir daha bulunmaz", async () => {
+      const a = await order("kulaklık", { site: "Trendyol", orderNo: "A" });
+      const b = await order("kulaklık", { site: "Trendyol", orderNo: "B" });
+      expect(await pending(a.listId)).toBe(a.lineId);
+      expect(await pending(b.listId)).toBe(b.lineId);
+      expect(await pending(a.listId, other.householdId)).toBeNull();
+
+      await markLineReceived(db, ctx.householdId, a.lineId, TODAY);
+      // Teslim alınan siparişin yerine, aynı adlı öteki sipariş teslim alınmış olmamalı
+      await setOrder(b.orderId, { createdAt: longAgo });
+      expect(await pending(a.listId)).toBeNull();
+      expect(await pending(b.listId)).toBe(b.lineId);
+    });
+
+    it("kaleme bağlı satır başlığı değişse de, sipariş sonradan düzenlense de bulunur", async () => {
+      const a = await order("Düdük", { site: "Bauhaus" }, await catalogId(db, "duduk"));
+      await db.update(schema.orderLine).set({ title: "Fox 40" }).where(eq(schema.orderLine.id, a.lineId));
+      await setOrder(a.orderId, { site: "Bauhaus Kartal", orderNo: "77" });
+      expect(await pending(a.listId)).toBe(a.lineId);
+      // Hem site hem an değişmişse tahmin edilmez
+      await setOrder(a.orderId, { createdAt: longAgo });
+      expect(await pending(a.listId)).toBeNull();
+    });
+
+    it("iptal edilen sipariş, siparişsiz ve işareti kaldırılmış satır bulunmaz", async () => {
+      const a = await order("şemsiye", { site: "Amazon" });
+      await setOrder(a.orderId, { status: "cancelled" });
+      expect(await pending(a.listId)).toBeNull();
+      await setOrder(a.orderId, { status: "placed" });
+      expect(await pending(a.listId)).toBe(a.lineId);
+      await db.update(schema.listItem).set({ checked: false, checkedAt: null }).where(eq(schema.listItem.id, a.listId));
+      expect(await pending(a.listId)).toBeNull();
+      await db.update(schema.listItem).set({ checked: true, checkedAt: new Date(), note: "mavi olsun" }).where(eq(schema.listItem.id, a.listId));
+      expect(await pending(a.listId)).toBeNull();
+    });
   });
 
   it("başka hanenin satırı teslim alınamaz ve bulunamaz", async () => {

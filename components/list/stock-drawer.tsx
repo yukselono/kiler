@@ -42,7 +42,8 @@ interface StockDrawerProps {
   defaultsFor: (item: StockCatalogItem) => StockDefaults;
   /** Lotun karşıladığı satır */
   source: { orderLineId: string } | { listItemId: string };
-  success: (item: StockCatalogItem) => string;
+  /** Bildirim; `orderReceived`: bir sipariş satırı da teslim alındı */
+  success: (item: StockCatalogItem, orderReceived: boolean) => string;
   /** Stoğa eklemeden bitirmek için düğme (envanterde karşılığı olmayan ürün) */
   skip?: { label: string; pending: boolean; onSkip: () => void };
   locations: { id: string; name: string }[];
@@ -152,7 +153,7 @@ function StockForm({
           ...source,
         }),
       {
-        success: success(item),
+        success: (d) => success(item, d.orderReceived),
         errorToast: false,
         onError: setError,
         onSuccess: (d) => {
