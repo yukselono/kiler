@@ -2,10 +2,10 @@
  * Alışveriş listesi (SPEC §5.6): eksikler listeye eklenir, mağazaya göre gruplanır,
  * "alındı" işaretlenince isteğe bağlı lot oluşturulur.
  */
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { catalogItem, catalogPref, type ListItem, listItem, type Lot, plan, product } from "@/lib/db/schema";
+import { catalogItem, catalogPref, type ListItem, listItem, type Lot, lot, plan, product } from "@/lib/db/schema";
 import { STORE_NAME_MAX } from "@/lib/i18n/tr";
 import { listTitleMatches, noteForQuantity, remainingAfter, type SettledListItem } from "@/lib/list-settle";
 import { isHttpUrl } from "@/lib/security/url";
@@ -189,6 +189,46 @@ export async function settleListForLot(
     settled.push({ id: row.id, title: row.title, done, remaining, unit: row.unit, before: { quantity: row.quantity, note: row.note } });
   }
   return settled;
+}
+
+/**
+ * Elle yazılmış ve alınmış satırı, stoğa geçirilirken seçilen katalog kalemine bağlar: satır bundan sonra "Stokta"
+ * sayılır ve geçmişe geçer. Kaleme zaten bağlı ya da işareti kaldırılmış satır değişmez.
+ */
+export async function linkBoughtItem(db: Db, householdId: string, listItemId: string, catalogItemId: string): Promise<void> {
+  await db
+    .update(listItem)
+    .set({ catalogItemId })
+    .where(and(eq(listItem.id, listItemId), eq(listItem.householdId, householdId), eq(listItem.checked, true), isNull(listItem.catalogItemId)));
+}
+
+/** Geçmişte gösterilen en fazla alınmış kalem. */
+export const MAX_BOUGHT_ROWS = 200;
+
+/** Liste sayfasının satırları: alınacakların hepsi ve son alınanlar (en yeni önce). */
+export async function listPageRows(db: Db, householdId: string) {
+  const select = (checked: boolean) =>
+    db
+      .select({
+        li: listItem,
+        priority: catalogItem.defaultPriority,
+        // Alındıktan sonra aynı kalemden lot eklendiyse satır stoğa girmiştir ("Stoğa ekle" yeniden önerilmez)
+        stocked: sql<boolean>`${listItem.checked} and exists (
+          select 1 from ${lot}
+          where ${lot.householdId} = ${listItem.householdId} and ${lot.catalogItemId} = ${listItem.catalogItemId}
+            and ${lot.createdAt} >= ${listItem.checkedAt} - interval '1 minute'
+        )`,
+      })
+      .from(listItem)
+      .leftJoin(catalogItem, eq(catalogItem.id, listItem.catalogItemId))
+      .where(and(eq(listItem.householdId, householdId), eq(listItem.checked, checked)));
+  const [open, bought] = await Promise.all([
+    select(false),
+    select(true)
+      .orderBy(sql`${listItem.checkedAt} desc nulls last`, asc(listItem.title))
+      .limit(MAX_BOUGHT_ROWS),
+  ]);
+  return { open, bought };
 }
 
 export async function listItems(db: Db, householdId: string, opts: { includeChecked?: boolean } = {}) {

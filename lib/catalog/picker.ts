@@ -1,7 +1,10 @@
 /**
- * Katalog kalemi seçimi için saf yardımcılar (istemci ve testler): arama ve siparişten teslim alma miktarı.
+ * Katalog kalemi seçimi için saf yardımcılar (istemci ve testler): arama, elle yazılan satır için öneri, siparişten ya
+ * da listeden stoğa geçen miktar.
  */
 import { normalizeTr } from "@/lib/dates";
+import { convertUnit, isCountUnit, normalizeUnit } from "@/lib/engine/units";
+import { listTitleMatches } from "@/lib/list-settle";
 import { defaultLotUnit, roundQty } from "@/lib/offline/view";
 
 export interface PickerItem {
@@ -30,13 +33,40 @@ export function searchCatalog<T extends PickerItem>(items: readonly T[], query: 
     .map((s) => s.item);
 }
 
+/** Elle yazılan liste satırının anlattığı kalem ("düdük" → Düdük). Birden çok kaleme uyuyorsa ("pil") önerilmez. */
+export function suggestItem<T extends PickerItem>(items: readonly T[], title: string): T | null {
+  const found = items.filter((i) => listTitleMatches(title, { name: null, brand: null, itemName: i.name }));
+  return found.length === 1 ? found[0] : null;
+}
+
+export interface StockDefaults {
+  unit: string;
+  /** +/- düğmelerinin adımı */
+  step: number;
+  quantity: number;
+}
+
+type Packed = { unit: string; packSize: number | null; packUnit: string | null };
+
 /**
  * Sipariş satırından lot miktarı önerisi: ölçü birimli kalemde adet × paket (6 × 5 L su → 30 L), sayım biriminde
  * adet, kaloriyle ölçülen kalemde paket adedi. Kullanıcı çekmecede değiştirebilir.
  */
-export function receiveDefaults(item: { unit: string; packSize: number | null; packUnit: string | null }, lineQuantity: number) {
+export function receiveDefaults(item: Packed, lineQuantity: number): StockDefaults {
   const info = defaultLotUnit(item, null);
   const count = lineQuantity > 0 ? lineQuantity : 1;
   if (info.step > 1) return { unit: info.unit, step: info.step, quantity: roundQty(count * info.step) };
   return { unit: info.unit, step: 1, quantity: roundQty(count) };
+}
+
+/**
+ * Alınan liste satırından lot miktarı önerisi. Satır kalemin ölçüsündeyse miktar aynen gelir (20 L su → 20 L); "5 paket"
+ * gibi sayılan miktar `receiveDefaults` ile çevrilir. Çevrilemeyen ölçüde ("250 g" → adet) bir paketten başlanır.
+ */
+export function listStockDefaults(item: Packed, row: { quantity: number; unit: string }): StockDefaults {
+  const { unit, step, initial } = defaultLotUnit(item, null);
+  if (normalizeUnit(row.unit) === unit) return { unit, step, quantity: roundQty(row.quantity) };
+  if (isCountUnit(row.unit)) return receiveDefaults(item, row.quantity);
+  const converted = convertUnit(row.quantity, row.unit, unit);
+  return { unit, step, quantity: converted ? roundQty(converted) : initial };
 }

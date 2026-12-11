@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Aranabilir katalog kalemi seçici (sipariş satırını kaleme bağlamak için; SPEC §5.7).
+ * Aranabilir katalog kalemi seçici (sipariş ya da liste satırını kaleme bağlamak için; SPEC §5.6, §5.7).
  * Düğmeye dokununca çekmece açılır; ada ya da kategoriye göre aranır (Türkçe harf ve büyük/küçük harf duyarsız).
  */
 import { Link2, Link2Off, Search } from "lucide-react";
@@ -20,6 +20,9 @@ export function CatalogPicker({
   onChange,
   label = "Katalog kalemi",
   initialQuery = "",
+  placeholder = "Kaleme bağla (isteğe bağlı)",
+  description = "Bağlı satır teslim alınınca bu kalemin stoğuna eklenir; harcama kalemin kategorisine yazılır.",
+  clearable = true,
   className,
 }: {
   items: readonly PickerItem[];
@@ -28,6 +31,12 @@ export function CatalogPicker({
   label?: string;
   /** Arama kutusuna önerilen metin (ör. satırın adı) */
   initialQuery?: string;
+  /** Kalem seçilmemişken düğmede yazan */
+  placeholder?: string;
+  /** Çekmecenin açıklaması */
+  description?: string;
+  /** false: seçim değiştirilebilir ama kaldırılamaz */
+  clearable?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -48,18 +57,18 @@ export function CatalogPicker({
         variant="outline"
         className={cn("h-12 w-full justify-start gap-2 text-left font-normal", className)}
         onClick={openPicker}
-        aria-label={`${label}: ${current ? current.name : "bağlı değil"}`}
+        aria-label={`${label}: ${current ? current.name : clearable ? "bağlı değil" : "seçilmedi"}`}
         data-testid="catalog-picker"
       >
         {current ? <Link2 className="text-primary" /> : <Link2Off className="text-muted-foreground" />}
-        <span className="min-w-0 flex-1 truncate">{current ? current.name : "Kaleme bağla (isteğe bağlı)"}</span>
+        <span className="min-w-0 flex-1 truncate">{current ? current.name : placeholder}</span>
         {current ? <span className="shrink-0 text-xs text-muted-foreground">{current.category}</span> : null}
       </Button>
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerContent className="max-h-[92dvh]">
           <DrawerHeader>
             <DrawerTitle>{label}</DrawerTitle>
-            <DrawerDescription>Bağlı satır teslim alınınca bu kalemin stoğuna eklenir; harcama kalemin kategorisine yazılır.</DrawerDescription>
+            <DrawerDescription>{description}</DrawerDescription>
           </DrawerHeader>
           <div className="space-y-3 px-4 pb-6">
             <label htmlFor={inputId} className="sr-only">
@@ -79,7 +88,7 @@ export function CatalogPicker({
               />
             </div>
             <ul className="max-h-[50dvh] space-y-1 overflow-y-auto" role="listbox" aria-label="Kalemler">
-              {value ? (
+              {value && clearable ? (
                 <li>
                   <button
                     type="button"

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
@@ -9,7 +9,7 @@ import { db } from "@/lib/db/client";
 import { type ListItem, listItem } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { rememberStore } from "@/lib/services/catalog-prefs";
-import { addToList, renameStore, storeNameSchema } from "@/lib/services/list";
+import { addToList, MAX_BOUGHT_ROWS, renameStore, storeNameSchema } from "@/lib/services/list";
 import { createOrderFromList } from "@/lib/services/orders";
 
 const itemPatch = z.object({
@@ -113,10 +113,12 @@ export async function restoreListItemAction(item: DeletedListItem): Promise<Acti
   });
 }
 
-export async function clearCheckedAction(): Promise<ActionResult<undefined>> {
+/** "Alınanlar" bölümündeki satırları siler; geçmiş alışverişlere dokunmaz. */
+export async function clearCheckedAction(ids: string[]): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await db.delete(listItem).where(and(eq(listItem.householdId, ctx.householdId), eq(listItem.checked, true)));
+    const rows = z.array(z.uuid()).max(MAX_BOUGHT_ROWS).parse(ids);
+    if (rows.length) await db.delete(listItem).where(and(eq(listItem.householdId, ctx.householdId), eq(listItem.checked, true), inArray(listItem.id, rows)));
     refresh();
     return undefined;
   });

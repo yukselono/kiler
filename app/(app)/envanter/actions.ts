@@ -1,13 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { z } from "zod";
 import { markLineReceived, ownedOrderLine } from "@/lib/services/orders";
 import { type ActionResult, runAction } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import type { SettledListItem } from "@/lib/list-settle";
-import { settleListForLot } from "@/lib/services/list";
+import { linkBoughtItem, settleListForLot } from "@/lib/services/list";
 import {
   completeCheck,
   consumeLot,
@@ -25,12 +26,16 @@ export interface CreatedLot {
   settled: SettledListItem[];
 }
 
-export async function createLotAction(input: LotCreateInput & { newProduct?: NewProductInput }): Promise<ActionResult<CreatedLot>> {
+/** `listItemId`: lot, alışveriş listesinde alındı işaretlenen bu satırdan oluşuyor. */
+export async function createLotAction(
+  input: LotCreateInput & { newProduct?: NewProductInput; listItemId?: string | null },
+): Promise<ActionResult<CreatedLot>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    const { newProduct, ...rest } = input ?? ({} as typeof input);
+    const { newProduct, listItemId, ...rest } = input ?? ({} as typeof input);
     // Önce doğrula: geçersiz girdi hiçbir şey yazmadan reddedilir.
     const lotInput = lotCreateSchema.parse(rest);
+    const boughtId = z.uuid().nullish().parse(listItemId);
     let orderLineId = lotInput.orderLineId ?? null;
     if (orderLineId && !(await ownedOrderLine(db, ctx.householdId, orderLineId))) orderLineId = null;
     const today = todayInTz(ctx.household.timezone);
@@ -39,6 +44,7 @@ export async function createLotAction(input: LotCreateInput & { newProduct?: New
       const created = await createLotWithProduct(tx, ctx.householdId, ctx.user.id, { ...lotInput, orderLineId }, newProduct);
       // Siparişten gelen lot: satır bu haneye aitse teslim alındı olarak işaretle.
       if (orderLineId) await markLineReceived(tx, ctx.householdId, orderLineId, today);
+      if (boughtId) await linkBoughtItem(tx, ctx.householdId, boughtId, created.catalogItemId);
       return { id: created.id, settled: await settleListForLot(tx, ctx.householdId, ctx.user.id, created) };
     });
     refresh();

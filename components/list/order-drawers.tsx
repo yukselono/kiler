@@ -2,34 +2,22 @@
 
 /**
  * Sipariş çekmeceleri (SPEC §5.7):
- * - Teslim al: kaleme bağlı satır için miktar, tarih türü, ay/yıl ve konum → lot oluşur, satır "geldi" olur.
+ * - Teslim al: kaleme bağlı satır için stoğa geçirme çekmecesi (`StockDrawer`) → lot oluşur, satır "geldi" olur.
  * - Satırı düzenle: ad, adet, tutar, teslim tarihi, katalog kalemi.
  * - Siparişi düzenle: site, sipariş no, tarih, not.
  */
-import { Minus, PackageCheck, Plus } from "lucide-react";
 import { useState } from "react";
-import { createLotAction } from "@/app/(app)/envanter/actions";
 import { updateOrderAction, updateOrderLineAction } from "@/app/(app)/siparisler/actions";
-import { Field, FormError, NativeSelect, TextArea, TextInput } from "@/components/app/form";
+import { Field, FormError, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
-import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
-import { showSettledToast } from "@/components/app/settled-toast";
 import { useAction } from "@/components/app/use-action";
-import { DateTypeChips } from "@/components/tur/date-drawer";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { formatLotDate } from "@/lib/dates";
-import { formatNumber } from "@/lib/i18n/tr";
 import { receiveDefaults } from "@/lib/catalog/picker";
-import { type DatedType, defaultDateType, roundQty } from "@/lib/offline/view";
 import { CatalogPicker, type PickerItem } from "./catalog-picker";
+import { type StockCatalogItem, StockDrawer } from "./stock-drawer";
 
-export interface OrderCatalogItem extends PickerItem {
-  unit: string;
-  dateTypeDefault: "STT" | "TETT" | "SKT" | "none";
-  packSize: number | null;
-  packUnit: string | null;
-}
+export type OrderCatalogItem = StockCatalogItem;
 
 export interface OrderLineView {
   id: string;
@@ -57,119 +45,18 @@ export function ReceiveDrawer({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const defaults = receiveDefaults(item, line.quantity);
-  const tracksDate = item.dateTypeDefault !== "none";
-  const [quantity, setQuantity] = useState(String(defaults.quantity).replace(".", ","));
-  const [dateType, setDateType] = useState<DatedType>(defaultDateType(null, item));
-  const [date, setDate] = useState<DateValue>(null);
-  const [locationId, setLocationId] = useState(locations.length === 1 ? locations[0].id : "");
-  const [error, setError] = useState<string | null>(null);
-  const { pending, run } = useAction();
-  const qty = parseDecimal(quantity);
-
-  function bump(dir: 1 | -1) {
-    const next = roundQty((qty ?? 0) + dir * defaults.step);
-    setQuantity(String(Math.max(defaults.step, next)).replace(".", ","));
-  }
-
-  function save() {
-    if (!qty || qty <= 0) return setError("Geçerli bir miktar girin.");
-    setError(null);
-    run(
-      () =>
-        createLotAction({
-          catalogItemId: item.id,
-          quantity: qty,
-          unit: defaults.unit,
-          dateType: tracksDate ? dateType : "none",
-          expiresOn: tracksDate ? (date?.iso ?? null) : null,
-          datePrecision: tracksDate && date ? date.precision : null,
-          locationId: locationId || null,
-          status: "active",
-          acquiredOn: today,
-          orderLineId: line.id,
-        }),
-      {
-        success: `${item.name} stoğa eklendi; satır teslim alındı.`,
-        errorToast: false,
-        onError: setError,
-        onSuccess: (d) => {
-          showSettledToast(d.settled);
-          onOpenChange(false);
-        },
-      },
-    );
-  }
-
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[92dvh]">
-        <DrawerHeader>
-          <DrawerTitle>Teslim alındı: {line.title}</DrawerTitle>
-          <DrawerDescription>
-            {item.name} stoğuna eklenir. {tracksDate ? "Ambalajdaki son tarihi seçin (çoğunda ay/yıl yeterli)." : ""}
-          </DrawerDescription>
-        </DrawerHeader>
-        <div className="space-y-5 overflow-y-auto px-4 pb-2" data-testid="receive-drawer">
-          <Field label={`Miktar (${defaults.unit})`} htmlFor={`rcv-qty-${line.id}`} hint={defaults.step > 1 ? `Her dokunuş bir paket: ${formatNumber(defaults.step, 2)} ${defaults.unit}` : undefined}>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="icon-lg" className="size-12" aria-label="Azalt" onClick={() => bump(-1)}>
-                <Minus />
-              </Button>
-              <TextInput
-                id={`rcv-qty-${line.id}`}
-                inputMode="decimal"
-                className="text-center tabular-nums"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
-              <Button type="button" variant="outline" size="icon-lg" className="size-12" aria-label="Artır" onClick={() => bump(1)}>
-                <Plus />
-              </Button>
-            </div>
-          </Field>
-
-          {tracksDate ? (
-            <section className="space-y-3" aria-label="Son tarih">
-              <p className="text-sm font-medium">
-                Son tarih{" "}
-                <span className="font-normal text-muted-foreground" data-testid="receive-date">
-                  {date ? `· ${formatLotDate(date.iso, date.precision)}` : "(isteğe bağlı)"}
-                </span>
-              </p>
-              <DateTypeChips value={dateType} onChange={setDateType} />
-              <MonthYearPicker value={date} today={today} onSelect={setDate} />
-              {date ? (
-                <Button type="button" variant="ghost" className="h-11" onClick={() => setDate(null)}>
-                  Tarihi temizle
-                </Button>
-              ) : null}
-            </section>
-          ) : null}
-
-          {locations.length ? (
-            <Field label="Konum" htmlFor={`rcv-loc-${line.id}`}>
-              <NativeSelect
-                id={`rcv-loc-${line.id}`}
-                value={locationId}
-                onChange={(e) => setLocationId(e.target.value)}
-                placeholder="Konum seçilmedi"
-                options={locations.map((l) => ({ value: l.id, label: l.name }))}
-              />
-            </Field>
-          ) : null}
-          <FormError message={error} />
-        </div>
-        <DrawerFooter>
-          <Button className="h-12" disabled={pending} onClick={save} data-testid="receive-save">
-            <PackageCheck /> {pending ? "Kaydediliyor…" : "Stoğa ekle"}
-          </Button>
-          <Button variant="outline" className="h-12" disabled={pending} onClick={() => onOpenChange(false)}>
-            Vazgeç
-          </Button>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
+    <StockDrawer
+      title={`Teslim alındı: ${line.title}`}
+      item={item}
+      defaultsFor={(i) => receiveDefaults(i, line.quantity)}
+      source={{ orderLineId: line.id }}
+      success={(i) => `${i.name} stoğa eklendi; satır teslim alındı.`}
+      locations={locations}
+      today={today}
+      open={open}
+      onOpenChange={onOpenChange}
+    />
   );
 }
 

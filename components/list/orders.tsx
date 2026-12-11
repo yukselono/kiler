@@ -15,7 +15,6 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, D
 import type { ActionResult } from "@/lib/actions/result";
 import { diffDays, formatDateTr } from "@/lib/dates";
 import { formatMoney, formatNumber, orderStatusLabel } from "@/lib/i18n/tr";
-import { cn } from "@/lib/utils";
 import { CatalogPicker } from "./catalog-picker";
 import { LineEditDrawer, type OrderCatalogItem, OrderEditDrawer, type OrderLineView, ReceiveDrawer } from "./order-drawers";
 
@@ -128,12 +127,14 @@ export function OrderList({
       ) : (
         <ul className="space-y-3">{active.map(card)}</ul>
       )}
-      {past.length ? (
-        <details className="space-y-3">
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Geçmiş siparişler ({past.length})</summary>
-          <ul className={cn("mt-2 space-y-3")}>{past.map(card)}</ul>
-        </details>
-      ) : null}
+      <details className="space-y-3">
+        <summary className="min-h-11 cursor-pointer py-2 font-semibold">Geçmiş siparişler ({past.length})</summary>
+        {past.length ? (
+          <ul className="mt-2 space-y-3">{past.map(card)}</ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Bütün satırları teslim alınan ya da iptal edilen siparişler burada durur.</p>
+        )}
+      </details>
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}

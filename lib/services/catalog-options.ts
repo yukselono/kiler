@@ -23,6 +23,13 @@ export async function catalogOptions(db: Db, householdId: string) {
   }));
 }
 
+/** Stoğa eklenebilen kalemler (görevler stoğa girmez): sipariş teslimi ve listeden stoğa geçirme çekmecesi için. */
+export async function stockOptions(db: Db, householdId: string) {
+  return (await catalogOptions(db, householdId))
+    .filter((c) => c.category !== "Yapılacak")
+    .map(({ id, name, category, unit, dateTypeDefault, packSize, packUnit }) => ({ id, name, category, unit, dateTypeDefault, packSize, packUnit }));
+}
+
 export async function productOptions(db: Db, householdId: string) {
   return db
     .select({
