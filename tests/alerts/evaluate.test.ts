@@ -26,6 +26,7 @@ function richState(): AlertState {
       { id: "ol", orderId: "o", title: "Kafa lambası", eta: "2026-10-15", receivedOn: null, orderStatus: "shipped", site: "Bauhaus", orderNo: "B-1" },
     ],
     // Hava uyarıları: don + fırtına (bugün), aşırı sıcak (yarın; gerçekçi değil ama tüm kurallar için)
+    quakes: [{ id: "afad:1", source: "afad", occurredAt: "2026-10-14T21:00:00.000Z", magnitude: 5.1, distanceKm: 40, depthKm: 8, place: "Merkez (Bolu)" }],
     weather: {
       place: "Ankara",
       days: [

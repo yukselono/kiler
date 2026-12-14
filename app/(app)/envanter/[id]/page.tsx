@@ -9,29 +9,12 @@ import { Button } from "@/components/ui/button";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
-import { checkKindLabel, dateTypeLabel, formatMoney, formatQuantity, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
+import { checkKindLabel, dateTypeLabel, formatMoney, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
 import { getLotDetail, listLocations } from "@/lib/services/inventory";
 
 export const metadata: Metadata = { title: "Lot" };
 
-const fieldLabel: Record<string, string> = {
-  quantity: "Miktar",
-  unit: "Birim",
-  expiresOn: "Tarih",
-  datePrecision: "Tarih hassasiyeti",
-  dateType: "Tarih türü",
-  status: "Durum",
-  locationId: "Konum",
-  productId: "Ürün",
-  catalogItemId: "Kalem",
-  openedOn: "Açılma tarihi",
-  useWithinDaysAfterOpen: "Açıldıktan sonra (gün)",
-  price: "Fiyat",
-  note: "Not",
-  needsCheck: "Kontrol gerekli",
-  acquiredOn: "Alış tarihi",
-};
 const actionLabel: Record<string, string> = {
   create: "Eklendi",
   update: "Güncellendi",
@@ -188,7 +171,12 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
       ) : null}
 
       <section className="space-y-2">
-        <h2 className="font-semibold">Geçmiş</h2>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Geçmiş</h2>
+          <Link href="/hareketler" className="text-sm text-primary underline-offset-2 hover:underline">
+            Tüm hareketler
+          </Link>
+        </div>
         <ol className="space-y-2">
           {detail.history.map(({ log, userName, userEmail }) => (
             <li key={log.id} className="rounded-xl border p-3 text-sm">
@@ -203,7 +191,7 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
                 <ul className="mt-1 space-y-0.5">
                   {Object.entries(log.change as Record<string, { from?: unknown; to?: unknown }>).map(([k, ch]) => (
                     <li key={k}>
-                      {fieldLabel[k] ?? k}: {fmt(k, ch?.from)} → <span className="font-medium">{fmt(k, ch?.to)}</span>
+                      {lotFieldLabel[k] ?? k}: {fmt(k, ch?.from)} → <span className="font-medium">{fmt(k, ch?.to)}</span>
                     </li>
                   ))}
                 </ul>

@@ -137,6 +137,12 @@ export function NotifyForm({
           checked={form.push}
           onCheckedChange={(push) => set({ push })}
         />
+        <SwitchRow
+          label="Yakında deprem olursa bildir"
+          description="Hanenin iline yakın, hissedilecek büyüklükte bir deprem olunca (AFAD verisi) anlık bildirim ve deprem sonrası kontrol listesi. Sessiz saatlerde de gelir."
+          checked={form.quake}
+          onCheckedChange={(quake) => set({ quake })}
+        />
       </fieldset>
 
       <StickyActions>

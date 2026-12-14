@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
 import { PageHeader } from "@/components/app/page-header";
+import { BulkBar, BulkSelectProvider, GroupSelectAll, SelectToggle } from "@/components/inventory/bulk-select";
 import { InventoryFilters } from "@/components/inventory/filters";
 import { LotRow } from "@/components/inventory/lot-row";
 import { Button } from "@/components/ui/button";
@@ -50,83 +51,99 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
   const writable = canWrite(ctx.role);
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Envanter"
-        description={`${rows.length} lot`}
-        action={
-          writable ? (
-            <Button asChild className="h-11">
-              <Link href="/envanter/yeni">
-                <Plus /> Ekle
+    <BulkSelectProvider key={JSON.stringify(sp)}>
+      <div className="space-y-5">
+        <PageHeader
+          title="Envanter"
+          description={
+            <>
+              {rows.length} lot ·{" "}
+              <Link href="/hareketler" className="text-primary underline-offset-2 hover:underline" data-testid="activity-link">
+                Son hareketler
               </Link>
+            </>
+          }
+          action={
+            writable ? (
+              <div className="flex gap-2">
+                {rows.length ? <SelectToggle /> : null}
+                <Button asChild className="h-11">
+                  <Link href="/envanter/yeni">
+                    <Plus /> Ekle
+                  </Link>
+                </Button>
+              </div>
+            ) : null
+          }
+        />
+        <div className="grid grid-cols-2 gap-2">
+          {writable ? (
+            <Button asChild variant="outline" className="h-12">
+              <a href="/tuket">
+                <PackageMinus /> Tüket modu
+              </a>
             </Button>
-          ) : null
-        }
-      />
-      <div className="grid grid-cols-2 gap-2">
-        {writable ? (
-          <Button asChild variant="outline" className="h-12">
-            <a href="/tuket">
-              <PackageMinus /> Tüket modu
+          ) : null}
+          <Button asChild variant="outline" className={writable ? "h-12" : "col-span-2 h-12"}>
+            <a href="/api/yazdir?tur=envanter">
+              <Printer /> Kağıt yedek (PDF)
             </a>
           </Button>
-        ) : null}
-        <Button asChild variant="outline" className={writable ? "h-12" : "col-span-2 h-12"}>
-          <a href="/api/yazdir?tur=envanter">
-            <Printer /> Kağıt yedek (PDF)
-          </a>
-        </Button>
-      </div>
-      <InventoryFilters locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
-
-      {fifo.length ? (
-        <section aria-labelledby="fifo" className="space-y-2">
-          <h2 id="fifo" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Önce bunu tüket
-          </h2>
-          <p className="text-xs text-muted-foreground">Tarihi en yakın ürünler: gündelik yemeklerde kullanın, yerine yenisini alın.</p>
-          <ul className="space-y-2">
-            {fifo.map((r) => (
-              <LotRow key={r.lot.id} row={r} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed p-6 text-center">
-          <p className="font-medium">{unfiltered ? "Henüz stok kaydı yok." : "Filtreye uyan lot yok."}</p>
-          {unfiltered && writable ? (
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <Button asChild className="h-12">
-                <Link href="/tur">
-                  <ScanLine /> Tur modunu başlat
-                </Link>
-              </Button>
-              <Button asChild variant="outline" className="h-12">
-                <Link href="/ayarlar/aktar">Tablomu içe aktar</Link>
-              </Button>
-            </div>
-          ) : null}
         </div>
-      ) : (
-        [...groups.entries()].map(([group, items]) => (
-          <section key={group} className="space-y-2" aria-label={group}>
-            <h2 className="sticky top-0 z-10 -mx-4 flex items-center gap-2.5 bg-background/95 px-4 py-1.5 text-base font-semibold backdrop-blur">
-              <KilerIcon name={view === "konum" ? "dolap" : categoryIcon(group)} />
-              <span>
-                {group} <span className="text-sm font-normal text-muted-foreground">· {items.length}</span>
-              </span>
+        <InventoryFilters locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
+
+        {fifo.length ? (
+          <section aria-labelledby="fifo" className="space-y-2">
+            <h2 id="fifo" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              Önce bunu tüket
             </h2>
+            <p className="text-xs text-muted-foreground">Tarihi en yakın ürünler: gündelik yemeklerde kullanın, yerine yenisini alın.</p>
             <ul className="space-y-2">
-              {items.map((r) => (
-                <LotRow key={r.lot.id} row={r} showLocation={view !== "konum"} />
+              {fifo.map((r) => (
+                <LotRow key={r.lot.id} row={r} />
               ))}
             </ul>
           </section>
-        ))
-      )}
-    </div>
+        ) : null}
+
+        {rows.length === 0 ? (
+          <div className="rounded-2xl border border-dashed p-6 text-center">
+            <p className="font-medium">{unfiltered ? "Henüz stok kaydı yok." : "Filtreye uyan lot yok."}</p>
+            {unfiltered && writable ? (
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                <Button asChild className="h-12">
+                  <Link href="/tur">
+                    <ScanLine /> Tur modunu başlat
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="h-12">
+                  <Link href="/ayarlar/aktar">Tablomu içe aktar</Link>
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          [...groups.entries()].map(([group, items]) => (
+            <section key={group} className="space-y-2" aria-label={group}>
+              <div className="sticky top-0 z-10 -mx-4 flex items-center bg-background/95 px-4 py-1.5 backdrop-blur">
+                <h2 className="flex items-center gap-2.5 text-base font-semibold">
+                  <KilerIcon name={view === "konum" ? "dolap" : categoryIcon(group)} />
+                  <span>
+                    {group} <span className="text-sm font-normal text-muted-foreground">· {items.length}</span>
+                  </span>
+                </h2>
+                {writable ? <GroupSelectAll ids={items.map((r) => r.lot.id)} label={group} /> : null}
+              </div>
+              <ul className="space-y-2">
+                {items.map((r) => (
+                  <LotRow key={r.lot.id} row={r} showLocation={view !== "konum"} />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+        {writable ? <BulkBar locations={locations.map((l) => ({ id: l.id, name: l.name }))} /> : null}
+      </div>
+    </BulkSelectProvider>
   );
 }

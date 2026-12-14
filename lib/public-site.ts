@@ -23,6 +23,8 @@ export const APP_ROUTES = [
   "/tarifler",
   "/tatbikat",
   "/ara",
+  "/hareketler",
+  "/deprem",
 ] as const;
 
 /**

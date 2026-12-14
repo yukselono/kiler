@@ -74,6 +74,8 @@ export interface PushMessage {
   tag: string;
   /** Tıklanınca açılacak uygulama içi yol ("/uyarilar") */
   url: string;
+  /** Uygulama simgesindeki rozet: hanenin açık önemli (anlık) uyarı sayısı; verilmezse rozete dokunulmaz */
+  badge?: number;
 }
 
 /** Şifrelenmeden önceki en büyük JSON boyutu (bayt). Push hizmetleri ~4 KB kabul eder; pay bırakılır. */
@@ -94,14 +96,16 @@ export function encodePushMessage(msg: PushMessage, maxBytes = MAX_PAYLOAD_BYTES
   let title = truncate(msg.title, 120);
   let body = truncate(msg.body, 1000);
   const tag = truncate(msg.tag, 64);
-  let json = JSON.stringify({ title, body, tag, url });
+  const badge = typeof msg.badge === "number" && Number.isInteger(msg.badge) && msg.badge >= 0 ? Math.min(msg.badge, 999) : undefined;
+  const encode = () => JSON.stringify({ title, body, tag, url, ...(badge === undefined ? {} : { badge }) });
+  let json = encode();
   while (byteLength(json) > maxBytes && body.length > 1) {
     body = truncate(body, Math.floor([...body].length * 0.8));
-    json = JSON.stringify({ title, body, tag, url });
+    json = encode();
   }
   while (byteLength(json) > maxBytes && title.length > 1) {
     title = truncate(title, Math.floor([...title].length * 0.8));
-    json = JSON.stringify({ title, body, tag, url });
+    json = encode();
   }
   return json;
 }

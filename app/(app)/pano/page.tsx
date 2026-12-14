@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, CalendarClock, ListChecks, ScanLine, Search, Snowflake, Sun, Upload, Wrench } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, CalendarClock, ListChecks, ScanLine, Search, Snowflake, Sun, Upload, Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -7,6 +7,8 @@ import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
+import { AppBadge } from "@/components/app/app-badge";
+import { badgeCount } from "@/lib/alerts/badge";
 import { alertLink, alertWeather } from "@/components/dashboard/alert-link";
 import { AutonomyCard } from "@/components/dashboard/autonomy-card";
 import { EmergencyCard } from "@/components/dashboard/emergency-card";
@@ -77,6 +79,10 @@ export default async function DashboardPage() {
   // Stok uyarıları "Kritik eksikler" kartında ve plan sayfasında zaten görünüyor; listede yalnızca sayısı.
   const STOCK_RULES = new Set(["MISSING_CRITICAL", "BELOW_TARGET"]);
   const stockAlertCount = d.alerts.filter((a) => STOCK_RULES.has(a.rule)).length;
+  // Yakın deprem: en üstte ayrı şerit (en yenisi; uyarılar listesinde de görünür)
+  const quakeAlert = d.alerts
+    .filter((a) => a.rule === "QUAKE_NEARBY")
+    .sort((x, y) => String((y.payload as { occurredAt?: string }).occurredAt).localeCompare(String((x.payload as { occurredAt?: string }).occurredAt)))[0];
   const otherAlerts = d.alerts.filter((a) => a !== seasonAlert && !STOCK_RULES.has(a.rule));
   const alertItems: AlertItemData[] = otherAlerts.slice(0, 8).map((a) => {
     const link = alertLink(a);
@@ -113,8 +119,24 @@ export default async function DashboardPage() {
             <Search className="size-5" aria-hidden />
           </Link>
           {writable ? <QuickAdd locations={locations.map((l) => ({ id: l.id, name: l.name }))} aiLabel={aiEnabled()} /> : null}
+          <AppBadge count={badgeCount(d.alerts)} />
         </div>
       </header>
+
+      {quakeAlert ? (
+        <Link
+          href={alertLink(quakeAlert).href ?? "/deprem"}
+          className="flex min-h-16 items-center gap-3 rounded-2xl border-2 border-destructive/50 bg-destructive/10 p-4 hover:bg-destructive/15"
+          data-testid="quake-banner"
+        >
+          <Activity className="size-6 shrink-0 text-destructive" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{quakeAlert.title}</span>
+            <span className="block text-sm text-muted-foreground">Herkes iyi mi? Durumunuzu bildirin, gaz ve su kontrolü listesini açın.</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0" aria-hidden />
+        </Link>
+      ) : null}
 
       {/* Yeni hane: "İlk adımlar" kartı (stok girişi ilk adım). Kart kapatıldıysa ya da izleyiciyse ve henüz stok
           yoksa stok kartı skorların ve "0 gün" uyarısının üstünde durur. */}

@@ -298,6 +298,24 @@ const shapes = {
       </>
     ),
   },
+  /** Ara: büyüteç (cam mercek, sapı arkada) */
+  buyutec: {
+    behind: <path d="M30.5 30.5 L41.5 41.5" fill="none" style={ink} strokeWidth={6.5} />,
+    body: "M6.5 20.5 A14 14 0 1 0 34.5 20.5 A14 14 0 1 0 6.5 20.5 Z",
+    waves: [
+      [c.mint, 17],
+      [c.lavender, 27],
+    ],
+  },
+  /** Deprem sonrası: çatlak ev */
+  deprem: {
+    body: "M7.5 22.5 L24 7.5 L40.5 22.5 V38.5 A4.5 4.5 0 0 1 36 43 H12 A4.5 4.5 0 0 1 7.5 38.5 Z",
+    waves: [
+      [c.peach, 25],
+      [c.butter, 35],
+    ],
+    detail: <path d="M25 11 L21 20 L27.5 26.5 L22 34 L25 43" fill="none" stroke={mark} strokeWidth={2.6} />,
+  },
 } satisfies Record<string, Shape>;
 
 export type KilerIconName = keyof typeof shapes;

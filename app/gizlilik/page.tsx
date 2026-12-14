@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   description: "Kiler'in hangi kişisel verileri, hangi amaçla ve ne kadar süre işlediği; haklarınız ve çerezler.",
 };
 
-const LAST_UPDATED = "10 Aralık 2026";
+const LAST_UPDATED = "14 Aralık 2026";
 const CONTROLLER = "yukselono";
 const CONTACT_URL = "https://github.com/yukselono";
 
@@ -100,7 +100,8 @@ export default function PrivacyPage() {
               özellikleri (kat, ısınma, pişirme, balkon, araç), mevsim tarihleri, saklama konumları, pilli cihazlar,
               stok ve son kullanma tarihleri, planlar, alışveriş listesi, siparişler (site, sipariş numarası, tutar),
               girdiyseniz aylık hazırlık bütçesi ve kalemler için tahmini fiyatlar, aile tatbikatı kayıtları (tarih, süre, katılan
-              kişi sayısı ve yazdığınız not).
+              kişi sayısı ve yazdığınız not), deprem sonrası bildirdiğiniz durum (&quot;İyiyim&quot; ya da &quot;Yardım
+              lazım&quot; ve zamanı; yalnızca hanenizin üyeleri görür).
             </li>
             <li>
               <strong>Hanedeki kişiler:</strong> takma ad (gerçek ad istenmez), doğum tarihi (yetişkinlerde ay ve yıl
@@ -221,6 +222,12 @@ export default function PrivacyPage() {
               hane ya da kişi bilgisi gönderilmez; tarayıcınız bu hizmete bağlanmaz.
             </li>
             <li>
+              <strong>AFAD ve EMSC</strong> (deprem verisi; AFAD&apos;a ulaşılamazsa Avrupa-Akdeniz Sismoloji Merkezi):
+              sunucumuz yaklaşık 15 dakikada bir Türkiye ve çevresindeki son depremleri ister. İstekte yalnızca zaman
+              aralığı, bölge sınırları ve en küçük büyüklük vardır; hanenize, konumunuza ya da size ait hiçbir bilgi
+              gönderilmez. Depremin hanenize uzaklığı sunucumuzda, il merkezine göre hesaplanır.
+            </li>
+            <li>
               <strong>Tarayıcınızın anlık bildirim hizmeti</strong> (yalnızca bir cihazda anlık bildirimi açtıysanız):
               tarayıcınıza göre Google (Firebase Cloud Messaging; Chrome ve Android), Apple (Apple Push Notification
               service; Safari, iPhone ve iPad), Mozilla (Firefox) ya da Microsoft (Windows Push Notification Services;
@@ -267,6 +274,10 @@ export default function PrivacyPage() {
             <li>
               <strong>Kayıt davet kodları:</strong> kod kullanıldıktan, süresi dolduktan ya da iptal edildikten 30 gün
               sonra, ayrıldığı e-posta adresiyle birlikte silinir. Kullanılmayan bir ayırma 24 saat sonra geçersizleşir.
+            </li>
+            <li>
+              <strong>Deprem verisi ve durum bildirimleri:</strong> depremler ve bunlara verilen &quot;İyiyim / Yardım
+              lazım&quot; durumları depremden 30 gün sonra silinir.
             </li>
             <li>
               <strong>Fotoğraftan okuma kayıtları:</strong> 90 gün (yalnızca zaman, hane, kullanıcı ve işlem miktarı;

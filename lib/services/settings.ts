@@ -114,6 +114,7 @@ export const notifySettingsSchema = z.object({
   quietEnd: hour,
   unsubscribed: z.boolean(),
   push: z.boolean().default(true),
+  quake: z.boolean().default(true),
 }) satisfies z.ZodType<NotifySettings>;
 
 export async function updateMemberNotify(db: Db, householdId: string, userId: string, settings: NotifySettings) {

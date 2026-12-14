@@ -35,10 +35,11 @@ export const ALERT_RULES = [
   "CHILD_REACH",
   "AGE_MILESTONE",
   "ORDER_DUE",
+  "QUAKE_NEARBY",
 ] as const;
 export type AlertRule = (typeof ALERT_RULES)[number];
 
-export type AlertSubjectType = "lot" | "target" | "check" | "household" | "person" | "order" | "order_line";
+export type AlertSubjectType = "lot" | "target" | "check" | "household" | "person" | "order" | "order_line" | "quake";
 export type AlertSeverity = "critical" | "high" | "medium" | "low";
 export type AlertChannel = "instant" | "digest";
 
@@ -182,6 +183,21 @@ export interface AlertWeather {
   place: string | null;
 }
 
+/** Hanenin il merkezine yakın, hissedilecek büyüklükteki deprem (son 72 saat; yükleyici süzer). */
+export interface AlertQuake {
+  /** "afad:737085" */
+  id: string;
+  source: "afad" | "emsc";
+  /** ISO (UTC) */
+  occurredAt: string;
+  magnitude: number;
+  /** Hanenin il merkezine uzaklık (km) */
+  distanceKm: number;
+  depthKm: number | null;
+  /** "Merkez (Bolu)" */
+  place: string;
+}
+
 export interface AlertState {
   household: AlertHousehold;
   /** Hava tahmini; konum seçilmemişse ya da tahmin alınamadıysa null / yok (hava kuralları çalışmaz) */
@@ -195,6 +211,8 @@ export interface AlertState {
   orderLines: AlertOrderLine[];
   /** mergeParams(household.params) — yalnızca `params.alerts` ve bez bantları kullanılır */
   params: Params;
+  /** Yakındaki depremler (SPEC §5.18); konum seçilmemişse boş */
+  quakes?: AlertQuake[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -435,6 +453,18 @@ export interface AlertPayloadMap {
   CHILD_REACH: ChildReachPayload;
   AGE_MILESTONE: MilestonePayload;
   ORDER_DUE: OrderDuePayload;
+  QUAKE_NEARBY: QuakePayload;
+}
+
+/** QUAKE_NEARBY */
+export interface QuakePayload {
+  quakeId: string;
+  source: "afad" | "emsc";
+  occurredAt: string;
+  magnitude: number;
+  distanceKm: number;
+  depthKm: number | null;
+  place: string;
 }
 
 /* ------------------------------------------------------------------ */

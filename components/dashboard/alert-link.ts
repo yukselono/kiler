@@ -18,6 +18,8 @@ export function alertLink(a: Pick<AlertRow, "subjectType" | "subjectId" | "paylo
       return { href: "/siparisler", label: "Siparişler" };
     case "person":
       return { href: "/plan", label: "Hedefleri gör" };
+    case "quake":
+      return { href: `/deprem?d=${encodeURIComponent(a.subjectId)}`, label: "Deprem sonrası kontrol" };
     case "household":
       // Fırtına uyarısı: kesintiye hazırlık
       return p.weather === "storm" ? { href: "/kesinti", label: "Kesinti modu" } : { href: "/ayarlar/konumlar", label: "Konumlar" };

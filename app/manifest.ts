@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
-/** Kısayol simgesi: uygulama simgesi (Android kısayollarda en az 96×96 ister; 192 kullanılır). */
-const shortcutIcon = [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }];
+/** Kısayol simgesi: public/icons/shortcuts (`pnpm brand:shortcuts`; Android en az 96×96 ister, 192 kullanılır). */
+const icon = (name: string) => [{ src: `/icons/shortcuts/${name}.png`, sizes: "192x192", type: "image/png" }];
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -27,11 +27,15 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       { src: "/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
     ],
+    // Android ilk 4'ü gösterir (simgeye basılı tutunca); masaüstünde hepsi görünür.
     shortcuts: [
-      { name: "Envanter", short_name: "Envanter", description: "Evdeki stok ve son tüketim tarihleri", url: "/envanter", icons: shortcutIcon },
-      { name: "Tur modu", short_name: "Tur", description: "Raf raf dolaşıp tarihleri girin (çevrimdışı da çalışır)", url: "/tur", icons: shortcutIcon },
-      { name: "Alışveriş listesi", short_name: "Liste", description: "Alınacaklar, mağazaya göre", url: "/liste", icons: shortcutIcon },
-      { name: "Kesinti modu", short_name: "Kesinti", description: "Elektrik, su ya da doğalgaz kesintisinde ne yapılır", url: "/kesinti", icons: shortcutIcon },
+      { name: "Ara", short_name: "Ara", description: "Stok, kalem, konum, liste ve sayfalarda ara", url: "/ara", icons: icon("ara") },
+      { name: "Tur modu", short_name: "Tur", description: "Raf raf dolaşıp tarihleri girin (çevrimdışı da çalışır)", url: "/tur", icons: icon("tur") },
+      { name: "Fişten toplu ekle", short_name: "Fiş", description: "Market fişinin fotoğrafından stoğa ekleyin", url: "/envanter/fis", icons: icon("fis") },
+      { name: "Kesinti modu", short_name: "Kesinti", description: "Elektrik, su ya da doğalgaz kesintisinde ne yapılır", url: "/kesinti", icons: icon("kesinti") },
+      { name: "Deprem sonrası", short_name: "Deprem", description: "Herkes iyi mi, gaz ve su kontrolü, artçılara hazırlık", url: "/deprem", icons: icon("deprem") },
+      { name: "Alışveriş listesi", short_name: "Liste", description: "Alınacaklar, mağazaya göre", url: "/liste", icons: icon("liste") },
+      { name: "Envanter", short_name: "Envanter", description: "Evdeki stok ve son tüketim tarihleri", url: "/envanter", icons: icon("envanter") },
     ],
     // Chrome'un zengin yükleme penceresi (yerel test hanesinden; yenilemek için ekran görüntülerini aynı boyutta değiştirin)
     screenshots: [

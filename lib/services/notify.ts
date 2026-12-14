@@ -21,6 +21,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { type InstantDecision, instantDecision, isDigestDue } from "@/lib/alerts";
+import { badgeCount } from "@/lib/alerts/badge";
 import { addDays, isoDate, todayInTz } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import {
@@ -272,7 +273,8 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
             // E-postadaki gibi önce kayıt, sonra gönderim (çökme yinelenen bildirime yol açmaz).
             await recordDeliveries(db, toPush, u.id, "push", now);
             recorded = true;
-            const res = await deliverPush(db, mySubs, alertPushMessage(toPush, hh.name, householdId), {
+            const badge = badgeCount(alerts);
+            const res = await deliverPush(db, mySubs, { ...alertPushMessage(toPush, hh.name, householdId), badge }, {
               config: push,
               urgency: toPush.some((a) => a.severity === "critical") ? "high" : "normal",
               topic: `uyari-${householdId.slice(0, 8)}`,
@@ -455,6 +457,7 @@ async function revertDeliveries(db: Db, alerts: AlertRow[], userId: string, chan
 }
 
 const SECTION_RULES: { title: string; rules: string[] }[] = [
+  { title: "Deprem", rules: ["QUAKE_NEARBY"] },
   { title: "Tarihi geçenler", rules: ["EXPIRED_STT", "EXPIRED_SKT", "EXPIRED_TETT"] },
   { title: "Tarihi yaklaşanlar", rules: ["EXPIRY_SOON"] },
   { title: "Kritik eksikler", rules: ["MISSING_CRITICAL"] },

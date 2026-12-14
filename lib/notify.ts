@@ -19,6 +19,11 @@ export interface NotifySettings {
    * Cihaz aboneliği ayrıca gerekir (Ayarlar → Bildirimler → "Bu cihaza anlık bildirim gönder").
    */
   push: boolean;
+  /**
+   * Hanenin iline yakın, hissedilecek büyüklükte deprem olunca anlık bildirim (SPEC §5.18). Sessiz saatlerde de
+   * gelir; cihaz aboneliği ve `push` gerekir.
+   */
+  quake: boolean;
 }
 
 export const DEFAULT_NOTIFY: NotifySettings = {
@@ -30,6 +35,7 @@ export const DEFAULT_NOTIFY: NotifySettings = {
   quietEnd: 8,
   unsubscribed: false,
   push: true,
+  quake: true,
 };
 
 export function resolveNotify(partial?: Partial<NotifySettings> | null): NotifySettings {

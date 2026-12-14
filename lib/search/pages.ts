@@ -23,6 +23,8 @@ export const SEARCH_PAGES: readonly SearchPage[] = [
   { title: "Kesinti modu", href: "/kesinti", detail: "Elektrik, su, doğalgaz kesintisi ya da deprem anında", words: "kesinti elektrik su doğalgaz deprem tahliye acil" },
   { title: "Aile acil durum kartı", href: "/aile-karti", detail: "Buluşma noktası, iletişim, vana yerleri", words: "aile kart buluşma toplanma vana sigorta telefon iletişim" },
   { title: "Aile tatbikatı", href: "/tatbikat", detail: "Adım adım deprem provası", words: "tatbikat deprem prova çök kapan tutun" },
+  { title: "Deprem sonrası", href: "/deprem", detail: "Herkes iyi mi, gaz ve su kontrolü, artçılara hazırlık", words: "deprem sarsıntı artçı iyiyim güvende afad" },
+  { title: "Son hareketler", href: "/hareketler", detail: "Kim neyi ekledi, tüketti, taşıdı", words: "hareket geçmiş kim ekledi tüketti taşıdı kayıt" },
   { title: "Bu hafta ne pişirsek?", href: "/tarifler", detail: "Tarihi yaklaşan ürünlerle tarifler", words: "tarif yemek pişir" },
   { title: "Uyarılar", href: "/uyarilar", detail: "Tüm açık uyarılar", words: "uyarı bildirim" },
   { title: "Ayarlar", href: "/ayarlar", detail: "Hane, kişiler, konumlar, bildirimler", words: "ayar" },

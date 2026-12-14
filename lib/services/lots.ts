@@ -365,3 +365,89 @@ export async function completeCheck(db: Db, householdId: string, checkId: string
   return next;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Toplu işlem (envanterde çoklu seçim)                                */
+/* ------------------------------------------------------------------ */
+
+export const BULK_LOT_MAX = 200;
+
+/** Kullanıcıya gösterilebilecek toplu işlem hatası (sunucu işlemi UserError'a çevirir). */
+export class BulkLotError extends Error {}
+
+export const bulkLotSchema = z.object({
+  lotIds: z.array(z.uuid()).min(1, "En az bir lot seçin.").max(BULK_LOT_MAX, `Tek seferde en fazla ${BULK_LOT_MAX} lot.`),
+  op: z.enum(["move", "consumed", "discarded", "donated"]),
+  /** Taşımada hedef konum; null = konumsuz */
+  locationId: z.uuid().nullish(),
+});
+export type BulkLotInput = z.input<typeof bulkLotSchema>;
+
+/** Geri almak için lotun önceki hali */
+export interface BulkLotPrev {
+  lotId: string;
+  status: Lot["status"];
+  locationId: string | null;
+}
+
+export const bulkRestoreSchema = z
+  .array(
+    z.object({
+      lotId: z.uuid(),
+      status: z.enum(["active", "opened", "consumed", "discarded", "donated", "in_bag"]),
+      locationId: z.uuid().nullable(),
+    }),
+  )
+  .min(1)
+  .max(BULK_LOT_MAX);
+
+/**
+ * Seçilen lotları tek işlemde taşır ya da tüketildi / atıldı / bağışlandı işaretler. Zaten stokta olmayan lot
+ * tüketilmez, zaten hedef konumdaki lot taşınmaz. Her lot kendi geçmişine yazılır. Değişen lotların önceki hali
+ * döner ("Geri al").
+ */
+export async function bulkUpdateLots(db: Db, householdId: string, userId: string | null, raw: BulkLotInput): Promise<BulkLotPrev[]> {
+  const input = bulkLotSchema.parse(raw);
+  const ids = [...new Set(input.lotIds)];
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: lot.id, status: lot.status, locationId: lot.locationId })
+      .from(lot)
+      .where(and(eq(lot.householdId, householdId), inArray(lot.id, ids)));
+    if (rows.length !== ids.length) throw new BulkLotError("Seçilen lotların bazıları bulunamadı; sayfayı yenileyin.");
+    const target = input.op === "move" ? (input.locationId ?? null) : null;
+    if (target) await assertRefs(tx, householdId, { locationId: target });
+
+    const prev: BulkLotPrev[] = [];
+    for (const r of rows) {
+      if (input.op === "move") {
+        if (r.locationId === target) continue;
+        await updateLot(tx, householdId, userId, r.id, { locationId: target }, { action: "move" });
+      } else {
+        if ((INACTIVE_STATUSES as readonly string[]).includes(r.status)) continue;
+        await updateLot(tx, householdId, userId, r.id, { status: input.op }, { action: "consume" });
+      }
+      prev.push({ lotId: r.id, status: r.status, locationId: r.locationId });
+    }
+    return prev;
+  });
+}
+
+/** Toplu işlemi geri alır: lotların durumu ve konumu önceki haline döner (sürüm denetimi olmadan). */
+export async function restoreLots(db: Db, householdId: string, userId: string | null, raw: BulkLotPrev[]): Promise<number> {
+  const prev = bulkRestoreSchema.parse(raw);
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: lot.id })
+      .from(lot)
+      .where(and(eq(lot.householdId, householdId), inArray(lot.id, prev.map((p) => p.lotId))));
+    const own = new Set(rows.map((r) => r.id));
+    let n = 0;
+    for (const p of prev) {
+      if (!own.has(p.lotId)) continue;
+      await updateLot(tx, householdId, userId, p.lotId, { status: p.status, locationId: p.locationId });
+      n++;
+    }
+    return n;
+  });
+}

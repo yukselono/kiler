@@ -22,6 +22,7 @@ import type { Db } from "@/lib/db/client";
 import { device, emailLog, household, location, membership, person, pet, session, user } from "@/lib/db/schema";
 import { resolveNotify, type NotifySettings } from "@/lib/notify";
 import { drillsForExport } from "@/lib/services/drill";
+import { quakeCheckinsForExport } from "@/lib/services/quake";
 import { loadFamilyCardForExport } from "@/lib/services/family-card";
 import { pushSubscriptionsForExport } from "@/lib/services/push";
 import { userAgentLabel } from "@/lib/services/sessions";
@@ -54,6 +55,8 @@ export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [
 export const ACCOUNT_SECTIONS: AccountSection[] = [
   // Anlık bildirim (Web Push) alan cihazlar: cihaz etiketi ve bildirim hizmeti (uç nokta ve anahtarlar olmadan)
   { key: "pushSubscriptions", collect: (db, { userId }) => pushSubscriptionsForExport(db, userId) },
+  // Deprem sonrası durum bildirimleri ("İyiyim / Yardım lazım"); 30 gün saklanır
+  { key: "quakeCheckins", collect: (db, { userId }) => quakeCheckinsForExport(db, userId) },
 ];
 
 type Iso = string;

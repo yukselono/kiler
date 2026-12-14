@@ -281,6 +281,24 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 - Panodaki büyüteç (masaüstünde "/" ya da Ctrl/⌘+K) `/ara`yı açar. Tek kutuda: stoktaki lotlar, katalog kalemleri (stokta yoksa "stoğa ekle"ye gider), konumlar, açık alışveriş listesi satırları, siparişler ve uygulama sayfaları.
 - Türkçe karakter ve büyük/küçük harf farkı gözetilmez; yazılan her sözcük satırda geçmelidir. Grup başına en çok 8 sonuç. Aranan metin adreste durur (geri tuşu ve paylaşılan bağlantı aynı aramayı açar).
 
+### 5.17 Son hareketler ve toplu işlem
+
+- `/hareketler`: hanenin stok geçmişi (`audit_log`), en yeni üstte, günlere ayrılmış (Bugün, Dün, tarih). Kim, neyi ekledi, tüketti, taşıdı ya da güncelledi; tablo içe aktarmaları tek satır. Süzgeçler: tür (eklenen, tüketilen, taşınan, güncellenen) ve kişi; sayfa başına 50 kayıt ("Daha eski hareketler").
+- Aynı kişinin iki dakika içinde art arda yaptığı aynı işlemler (aynı konuma ekleme ya da taşıma, aynı durum değişikliği) tek satırda toplanır: "5 ürün taşındı → Kiler". Silinen ürün ya da kullanıcı adı yerine "Silinmiş …" yazar.
+- Envanterde toplu işlem (yazabilen üyeler): "Seç" ile lotlar işaretlenir (grup başına "Tümünü seç"); alttaki çubuktan seçilenler tek işlemde başka konuma taşınır ya da tüketildi / atıldı işaretlenir (en çok 200 lot). Zaten o konumda ya da stokta olmayan lotlar atlanır. Bildirimdeki "Geri al" her lotu önceki durumuna ve konumuna döndürür. Her lot için ayrı geçmiş kaydı yazılır.
+
+### 5.18 Deprem sonrası kontrol
+
+- Veri: zamanlanmış iş (`/api/cron/deprem`, ~15 dakikada bir) AFAD'ın açık deprem servisinden (ulaşılamazsa EMSC) son 24 saatin Türkiye ve çevresindeki M4+ depremlerini çeker ve `quake` tablosuna yazar (kurum büyüklüğü düzeltirse güncellenir; aynı depremin diğer kaynaktaki kopyası atlanır). Hesap yok, ücret yok; istekte hane bilgisi yoktur. 30 günden eski depremler ve durumları silinir.
+- Yakınlık: hanenin il merkezine uzaklık. "Hissedilmiş olabilir": 60 km içinde M4,5+, 120 km içinde M5+, 250 km içinde M6+, 450 km içinde M7+.
+- Uyarı: `QUAKE_NEARBY` (§7.1), deprem başına hane başına bir; 72 saat açık kalır. Deprem 3 saatten yeniyse "Yakında deprem olursa bildir" ayarı açık (varsayılan) üyelere anlık bildirim gider; sessiz saatler uygulanmaz, her deprem için kişi başına bir kez. Panoda en üstte kırmızı şerit.
+- `/deprem`: depremin özeti (büyüklük, yer, saat, derinlik, uzaklık, kaynak); "İyiyim / Yardım lazım" (her üye, izleyici dahil; durum değişince diğer üyelere bildirim) ve üyelerin durumu; kontrol listesi (yaralanma, gaz, su ve elektrik, binada hasar, aileye haber, artçılar, kesinti modu, resmî duyurular), aile kartındaki vana, sigorta, toplanma alanı, buluşma noktası ve bölge dışındaki kişi (ara / SMS) ile ve çantanın konumuyla doldurulur; işaretler cihazda tutulur. Altta son 7 günün 300 km içindeki depremleri. Deprem yokken de liste açılabilir.
+
+### 5.19 Ana ekran kısayolları ve rozet
+
+- Yüklü uygulamanın simgesine basılı tutunca (Android ilk dördünü gösterir): Ara, Tur modu, Fişten toplu ekle, Kesinti modu, Deprem sonrası, Alışveriş listesi, Envanter. Simgeler uygulama içi simgelerden üretilir (`pnpm brand:shortcuts`).
+- Rozet (Badging API; destekleyen yüklü uygulamalarda): açık önemli uyarı sayısı (anlık kanaldaki uyarılar ve yakın deprem). Pano açılınca ve bildirim gelince güncellenir; sayı sıfırsa rozet kalkar.
+
 ---
 
 ## 6. Öneri motoru: varsayılanlar ve formüller
@@ -448,6 +466,7 @@ Hane: **Yetişkin A** (erkek, 40), **Yetişkin B** (kadın, 35, emziriyor), **Be
 | `CHILD_REACH` | 6+ aylık çocuk var ve tehlikeli ürün (çakmak, gaz, çamaşır suyu, ilaç) yere yakın, kilitsiz konumda | — | Yüksek | Bir kez anlık |
 | `AGE_MILESTONE` | Yaş eşiği geçildi ([5.10](#510-yaş-kilometre-taşları)) | — | Orta | Anlık |
 | `ORDER_DUE` | Sipariş teslim günü | tahmini teslim günü 18:00 | Düşük | Anlık |
+| `QUAKE_NEARBY` | İl merkezine yakın, hissedilecek büyüklükte deprem (§5.18) | deprem başına; 72 saat açık | Yüksek (120 km içinde M6+: kritik) | Anlık bildirim zamanlanmış işten, hemen; e-posta yok (özete girer) |
 | `FROST_FORECAST` (v2) | Balkon konumunda donmaya hassas lot var ve önümüzdeki 72 saatte min < 0 °C | — | Yüksek | Anlık |
 
 ### 7.2 Uyarı yaşam döngüsü
@@ -687,6 +706,7 @@ Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Tur · Liste · Ayar
 | `POST /api/import` | route | `.xlsx` / `.csv`; `dryRun=true` önizleme |
 | `GET /api/export?format=xlsx` | route | |
 | `POST /api/cron/daily` | route | `Authorization: Bearer ${CRON_SECRET}` |
+| `GET /api/cron/deprem` | route | `Authorization: Bearer ${CRON_SECRET}`; ~15 dakikada bir (§5.18) |
 | `GET /api/email-action/:token` | route | İmzalı, tek kullanımlık |
 | `inviteMember`, `acceptInvite` | sunucu işlemi | |
 
@@ -795,7 +815,7 @@ pnpm dev
 | `BETTER_AUTH_URL` / `APP_URL` | Uygulamanın tam adresi |
 | `RESEND_API_KEY` | E-posta gönderimi |
 | `EMAIL_FROM` | Gönderen adres (doğrulanmış alan adı) |
-| `CRON_SECRET` | `/api/cron/daily` koruması |
+| `CRON_SECRET` | `/api/cron/daily` ve `/api/cron/deprem` koruması |
 | `EMAIL_ACTION_SECRET` | E-posta düğmelerinin imzası |
 | `OFF_USER_AGENT` | Open Food Facts için uygulama adı ve iletişim |
 | `DEFAULT_TZ` | `Europe/Istanbul` |
@@ -803,8 +823,13 @@ pnpm dev
 `vercel.json`:
 
 ```json
-{ "crons": [{ "path": "/api/cron/daily", "schedule": "0 5 * * *" }] }
+{
+  "crons": [{ "path": "/api/cron/daily", "schedule": "0 5 * * *" }],
+  "schedules": { "deprem": { "schedule": "*/15 * * * *", "path": "/api/cron/deprem", "requestMethod": "GET" } }
+}
 ```
+
+Günlük iş üç dilimde çalışır (05:00, 07:00, 15:00 UTC). Deprem işi Vercel Schedules ile çalışır; Hobby planında 15 dakikalık sapma payı vardır, yani bildirim depremden en geç ~30 dakika sonra gelir.
 
 ---
 

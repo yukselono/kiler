@@ -16,6 +16,7 @@ import { locationRiskRule } from "./rules/locationRisk";
 import { ageMilestoneRule } from "./rules/milestones";
 import { noDateRule } from "./rules/noDate";
 import { orderDueRule } from "./rules/orders";
+import { quakeRule } from "./rules/quake";
 import { seasonRules } from "./rules/season";
 import { stockRules } from "./rules/stock";
 import { weatherRules } from "./rules/weather";
@@ -33,6 +34,7 @@ export const RULE_FUNCTIONS: readonly RuleFn[] = [
   childReachRule, // CHILD_REACH
   ageMilestoneRule, // AGE_MILESTONE
   orderDueRule, // ORDER_DUE
+  quakeRule, // QUAKE_NEARBY
 ];
 
 const RULE_INDEX = Object.fromEntries(ALERT_RULES.map((r, i) => [r, i])) as Record<AlertRule, number>;

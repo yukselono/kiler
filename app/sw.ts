@@ -121,6 +121,7 @@ interface PushPayload {
   body?: unknown;
   tag?: unknown;
   url?: unknown;
+  badge?: unknown;
 }
 
 /** Yalnızca uygulama içi yollar (açık yönlendirme olmasın). */
@@ -146,7 +147,13 @@ self.addEventListener("push", (event) => {
     lang: "tr",
     data: { url: safePath(data.url) },
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  // Uygulama simgesindeki rozet (Badging API: masaüstü ve iOS'ta ana ekrana eklenmiş uygulama; Android'de nokta)
+  const nav = self.navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  const badge =
+    typeof data.badge === "number" && Number.isFinite(data.badge)
+      ? (data.badge > 0 ? nav.setAppBadge?.(Math.floor(data.badge)) : nav.clearAppBadge?.())?.catch(() => undefined)
+      : undefined;
+  event.waitUntil(Promise.all([self.registration.showNotification(title, options), badge]));
 });
 
 self.addEventListener("notificationclick", (event) => {

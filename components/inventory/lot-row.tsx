@@ -1,6 +1,6 @@
 import { ChevronRight, MapPin } from "lucide-react";
-import Link from "next/link";
 import { DateBadge } from "@/components/app/date-badge";
+import { LotRowShell } from "@/components/inventory/bulk-select";
 import { Badge } from "@/components/ui/badge";
 import { formatQuantity, lotStatusLabel } from "@/lib/i18n/tr";
 import type { InventoryRow } from "@/lib/services/inventory";
@@ -9,10 +9,10 @@ export function LotRow({ row, showLocation = true }: { row: InventoryRow; showLo
   const l = row.lot;
   return (
     <li>
-      <Link
-        href={`/envanter/${l.id}`}
+      <LotRowShell
+        id={l.id}
+        label={`${row.title}, ${formatQuantity(l.quantity, l.unit)}`}
         className="flex min-h-16 items-center gap-3 rounded-xl border bg-card px-3 py-2.5 transition-colors hover:bg-muted/60"
-        data-testid="lot-row"
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-baseline gap-2">
@@ -39,7 +39,7 @@ export function LotRow({ row, showLocation = true }: { row: InventoryRow; showLo
           {row.product ? <div className="truncate text-xs text-muted-foreground">{row.item.name}</div> : null}
         </div>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      </Link>
+      </LotRowShell>
     </li>
   );
 }

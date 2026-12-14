@@ -41,6 +41,7 @@ import { checkKindLabel } from "@/lib/i18n/tr";
 import { safeErrorMessage } from "@/lib/observability";
 import { activePlans, type HouseholdModel, loadHouseholdModel } from "./model";
 import { findProvince } from "@/data/provinces.tr";
+import { loadAlertQuakes } from "./quake";
 import { getHouseholdForecast } from "./weather";
 import { computePlanStock, getPlanStock, loadStockLots, loadTargetRows, type PlanStock, recomputeTargets } from "./targets";
 
@@ -51,9 +52,11 @@ export async function buildAlertState(
   model: HouseholdModel,
   today: string,
   stocks?: PlanStock[],
+  now: Date = new Date(),
 ): Promise<AlertState> {
   const hh = model.household;
   const householdId = hh.id;
+  const quakesPromise = loadAlertQuakes(db, hh, now);
   // Hava tahmini önbellekten (günlük işte çekilir); okunamazsa hava kuralları atlanır.
   const forecastPromise = getHouseholdForecast(db, hh, today).catch(() => null);
   const [locs, lotRows, checkRows, orderRows] = await Promise.all([
@@ -140,7 +143,7 @@ export async function buildAlertState(
     orderNo: order.orderNo,
   }));
 
-  const forecast = await forecastPromise;
+  const [forecast, quakes] = await Promise.all([forecastPromise, quakesPromise]);
   return {
     household: {
       seasonWinterStart: hh.seasonWinterStart,
@@ -174,6 +177,7 @@ export async function buildAlertState(
     checks,
     orderLines,
     params: model.params,
+    quakes,
   };
 }
 
@@ -230,7 +234,7 @@ export async function evaluateHousehold(
   }
 
   // 3) Kurallar.
-  const state = await buildAlertState(db, model, today, stocks);
+  const state = await buildAlertState(db, model, today, stocks, now);
   const candidates = evaluate(state, today).map((c) =>
     c.rule === "AGE_MILESTONE" ? { ...c, payload: { ...(c.payload as MilestonePayload), targetDiffs: diffs } } : c,
   ) as AlertCandidate[];

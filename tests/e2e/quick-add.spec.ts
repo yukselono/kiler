@@ -119,7 +119,7 @@ test.describe("Hızlı ekleme menüsü", () => {
 
   test("envanter başlıklarında kategori simgesi var", async ({ page }) => {
     await page.goto("/envanter");
-    const headings = page.locator("main h2.sticky");
+    const headings = page.locator("main div.sticky > h2");
     await expect(headings.first()).toBeVisible();
     expect(await headings.locator("svg").count()).toBe(await headings.count());
   });

@@ -24,6 +24,25 @@ export const lotStatusLabel: Record<LotStatus, string> = {
   in_bag: "Çantada",
 };
 
+/** Lot alanlarının adları (lot geçmişi ve "Son hareketler") */
+export const lotFieldLabel: Record<string, string> = {
+  quantity: "Miktar",
+  unit: "Birim",
+  expiresOn: "Tarih",
+  datePrecision: "Tarih hassasiyeti",
+  dateType: "Tarih türü",
+  status: "Durum",
+  locationId: "Konum",
+  productId: "Ürün",
+  catalogItemId: "Kalem",
+  openedOn: "Açılma tarihi",
+  useWithinDaysAfterOpen: "Açıldıktan sonra (gün)",
+  price: "Fiyat",
+  note: "Not",
+  needsCheck: "Kontrol gerekli",
+  acquiredOn: "Alış tarihi",
+};
+
 export const dateTypeLabel: Record<DateType, string> = {
   STT: "STT",
   TETT: "TETT",
@@ -122,6 +141,7 @@ export const alertRuleLabel: Record<string, string> = {
   CHILD_REACH: "Çocuğun erişebileceği yerde",
   AGE_MILESTONE: "Yaş eşiği",
   ORDER_DUE: "Sipariş teslim günü",
+  QUAKE_NEARBY: "Yakında deprem",
 };
 
 export const CATEGORIES = [

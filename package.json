@@ -22,6 +22,7 @@
     "cron:daily": "tsx scripts/cron-daily.ts",
     "params:dump": "tsx scripts/dump-params.ts",
     "brand": "tsx scripts/brand.ts",
+    "brand:shortcuts": "tsx scripts/shortcut-icons.ts",
     "vapid": "tsx scripts/vapid.ts"
   },
   "dependencies": {

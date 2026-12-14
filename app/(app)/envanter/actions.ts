@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { linkReceivedLine, markLineReceived, ownedOrderLine, pendingLineOfListItem } from "@/lib/services/orders";
-import { type ActionResult, runAction } from "@/lib/actions/result";
+import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
@@ -11,6 +11,10 @@ import type { SettledListItem } from "@/lib/list-settle";
 import { linkBoughtItem, settleListForLot } from "@/lib/services/list";
 import { addReceiptLots, type ReceiptAddInput, type ReceiptAddResult } from "@/lib/services/receipt";
 import {
+  type BulkLotInput,
+  type BulkLotPrev,
+  BulkLotError,
+  bulkUpdateLots,
   completeCheck,
   consumeLot,
   createLotWithProduct,
@@ -18,6 +22,7 @@ import {
   lotCreateSchema,
   type LotPatch,
   type NewProductInput,
+  restoreLots,
   updateLot,
 } from "@/lib/services/lots";
 
@@ -79,6 +84,27 @@ export async function consumeLotAction(
     await consumeLot(db, ctx.householdId, ctx.user.id, lotId, opts);
     refresh();
     return undefined;
+  });
+}
+
+/** Envanterde çoklu seçim: taşı ya da tüketildi / atıldı / bağışlandı. Değişen lotların önceki hali döner (Geri al). */
+export async function bulkLotAction(input: BulkLotInput): Promise<ActionResult<BulkLotPrev[]>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const prev = await bulkUpdateLots(db, ctx.householdId, ctx.user.id, input).catch((e: unknown) => {
+      throw e instanceof BulkLotError ? new UserError(e.message) : e;
+    });
+    refresh();
+    return prev;
+  });
+}
+
+export async function restoreLotsAction(prev: BulkLotPrev[]): Promise<ActionResult<number>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const n = await restoreLots(db, ctx.householdId, ctx.user.id, prev);
+    refresh();
+    return n;
   });
 }
 

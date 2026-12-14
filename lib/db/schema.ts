@@ -1048,6 +1048,51 @@ export type Lot = typeof lot.$inferSelect;
 export type NewLot = typeof lot.$inferInsert;
 export type Check = typeof check.$inferSelect;
 export type Drill = typeof drill.$inferSelect;
+
+/**
+ * Türkiye ve çevresindeki depremler (SPEC §5.18): AFAD (yoksa EMSC) verisinden, M4 ve üstü. Zamanlanmış iş
+ * (/api/cron/deprem) ekler; 30 günden eskiler silinir. Kişisel veri içermez.
+ */
+export const quake = pgTable(
+  "quake",
+  {
+    /** "afad:737085" · "emsc:…" */
+    id: text("id").primaryKey(),
+    source: text("source", { enum: ["afad", "emsc"] }).notNull(),
+    occurredAt: ts("occurred_at").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lon: doublePrecision("lon").notNull(),
+    depthKm: doublePrecision("depth_km"),
+    magnitude: doublePrecision("magnitude").notNull(),
+    magType: text("mag_type"),
+    place: text("place").notNull().default(""),
+    province: text("province"),
+    fetchedAt: ts("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [index("quake_time_idx").on(t.occurredAt)],
+);
+export type Quake = typeof quake.$inferSelect;
+
+/** Deprem sonrası "İyiyim / Yardım lazım" bildirimleri: hane, deprem ve kişi başına bir kayıt (son durum). */
+export const quakeCheckin = pgTable(
+  "quake_checkin",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    quakeId: text("quake_id")
+      .notNull()
+      .references(() => quake.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["safe", "help"] }).notNull(),
+    at: ts("at").notNull().defaultNow(),
+  },
+  (t) => [unique("quake_checkin_uq").on(t.householdId, t.quakeId, t.userId)],
+);
+export type QuakeCheckin = typeof quakeCheckin.$inferSelect;
 export type TargetRow = typeof target.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderLine = typeof orderLine.$inferSelect;
