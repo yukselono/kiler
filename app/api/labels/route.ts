@@ -10,6 +10,7 @@ import { db } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { locationQrUrl, renderLabelsPdf } from "@/lib/labels/pdf";
 import { locationsForLabels } from "@/lib/services/settings";
+import { markLabelsPrinted } from "@/lib/services/setup";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const idsSchema = z.array(z.uuid()).min(1).max(200);
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest) {
       locations.map((l) => ({ name: l.name, url: locationQrUrl(env.appUrl, l.qrToken) })),
       { householdName },
     );
+    // "İlk adımlar" kartı için; yazılamazsa etiket yine verilir.
+    await markLabelsPrinted(db, householdId).catch((err: unknown) => console.error("[labels] yazdırma kaydı", err));
     return new Response(new Uint8Array(pdf), {
       headers: {
         ...NO_STORE,

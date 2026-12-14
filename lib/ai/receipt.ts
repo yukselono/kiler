@@ -1,0 +1,151 @@
+/**
+ * Market fişinin fotoğrafından alınan ürünleri okuma (Claude Haiku 5.5; `AI_LABEL_MODEL` ile Sonnet 5.5): mağaza,
+ * alış tarihi ve satırlar (ürün, marka, adet, paket boyutu, satır tutarı, hanenin katalog kalemi). Sonuç gözden
+ * geçirme ekranını doldurur; kullanıcı satırları seçip düzeltir, sonra stoğa toplu eklenir (SPEC §5.15).
+ *
+ * Etiket okumayla aynı ilkeler (lib/ai/label.ts): fotoğraf ve yanıt saklanmaz (yalnızca ai_usage), yapılandırılmış
+ * çıktı sıkı doğrulanır, okunamayan ya da akla yatmayan alan null olur. Fişte son kullanma tarihi yoktur: tarih
+ * sonra tur modunda girilir.
+ *
+ * Next.js'e bağlı değildir (testler sahte istemciyle çalıştırır).
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
+import { PACK_UNITS } from "@/lib/barcode/units";
+import { addDays, daysInMonth, isoDate } from "@/lib/dates";
+import type { ReceiptLine, ReceiptReading } from "@/lib/receipt/lines";
+import { type LabelCatalogItem, type LabelImage, LabelReadError, type LabelModel, type LabelUsage, LABEL_MODEL, labelContextText } from "./label";
+
+export const RECEIPT_MAX_LINES = 80;
+
+const lineSchema = z.object({
+  text: z.string().describe("The line exactly as printed on the receipt"),
+  name: z.string().nullable().describe("What the product is, in plain Turkish without brand or abbreviations"),
+  brand: z.string().nullable().describe("Brand only, if recognisable"),
+  count: z.number().nullable().describe("Number of packages bought (the multiplier, e.g. 3 for '3 X 12,50'); null if not printed"),
+  packSize: z.number().nullable().describe("Net quantity of one package if printed (1 for '1L', 500 for '500G'); for weighed goods the weight"),
+  packUnit: z.enum(PACK_UNITS).nullable().describe("Unit of packSize"),
+  totalPrice: z.number().nullable().describe("Line total in TL after any line discount"),
+  catalogIndex: z.number().int().nullable().describe("Number of the matching household catalog item, or null"),
+});
+
+/** Modelin doldurduğu şema (alan açıklamaları modele gider). */
+export const receiptOutputSchema = z.object({
+  isReceipt: z.boolean().describe("false if the photos do not show a shopping receipt"),
+  store: z.string().nullable().describe("Store or chain name printed at the top"),
+  purchaseYear: z.number().int().nullable(),
+  purchaseMonth: z.number().int().nullable(),
+  purchaseDay: z.number().int().nullable(),
+  lines: z.array(lineSchema).describe("Purchased product lines in printed order"),
+  note: z.string().nullable().describe("One short Turkish sentence if something needs the user's attention, else null"),
+});
+export type ReceiptOutput = z.infer<typeof receiptOutputSchema>;
+
+export const RECEIPT_SYSTEM_PROMPT = `You read photos of a shopping receipt (fiş) from a store in Turkey. A household is adding what it bought to its emergency-supply inventory. Fill the JSON fields from what is printed.
+
+Read, don't guess: when a value is not legible, return null.
+
+- lines: one entry per purchased product, in printed order. Skip totals (TOPLAM, ARA TOPLAM), VAT (KDV, TOPKDV), payment (NAKİT, KREDİ KARTI, PARA ÜSTÜ), discount-only lines (İNDİRİM), loyalty, bag fees (POŞET) and footer text. When the same product is printed on several lines, keep them separate.
+- text: the product line as printed (e.g. "PNR SUT Y.YAGLI 1L"), without the price.
+- name: what the product is in plain Turkish without brand or abbreviations, as a shopper would say it ("Yarım yağlı süt", "Nohut konservesi", "Alkalin pil AA"). brand: the brand when recognisable from the abbreviation (PNR → Pınar), else null.
+- count: the package multiplier ("3 AD X 12,50" or "3 X 12,50" on the line or the line above → 3). null when no multiplier is printed.
+- packSize + packUnit: the net quantity of one package when printed in the line (1L, 500G, 5 LT, 4'LÜ → 4 adet). For goods sold by weight ("0,742 KG X 89,90"), packSize is the weight (0.742, kg) and count is null.
+- totalPrice: the line total in TL after a discount printed directly under it. Turkish receipts use a decimal comma (12,50 → 12.5).
+- Dates on receipts are day-month-year (14.12.2026, 14/12/26). Two-digit years mean 20xx.
+- catalogIndex: the number of the household catalog item (listed in the message) this product is a stock of, or null. Most groceries (fresh bread, vegetables, cleaning sprays…) have no catalog item: return null rather than a loose match.
+- note: only for something the user should check (e.g. "Fişin alt kısmı fotoğrafta yok."); otherwise null.`;
+
+const clean = (s: string | null, max: number) => {
+  const t = s?.replace(/\s+/g, " ").trim() ?? "";
+  return t ? t.slice(0, max) : null;
+};
+
+const inRange = (n: number | null, min: number, max: number) => (n !== null && Number.isFinite(n) && n > min && n < max ? n : null);
+
+/** Model çıktısını doğrular. `today`: YYYY-AA-GG (hanenin saat dilimi). */
+export function toReceiptReading(out: ReceiptOutput, catalog: readonly LabelCatalogItem[], today: string): ReceiptReading {
+  let purchasedOn: string | null = null;
+  const { purchaseYear: y, purchaseMonth: m, purchaseDay: d } = out;
+  if (y !== null && m !== null && d !== null && m >= 1 && m <= 12 && y >= 2000 && y <= 2100 && d >= 1 && d <= daysInMonth(y, m)) {
+    const iso = isoDate(y, m, d);
+    // Gelecekteki ya da iki yıldan eski tarih: büyük olasılıkla yanlış okundu (son kullanma tarihi de olabilir)
+    if (iso <= today && iso >= addDays(today, -730)) purchasedOn = iso;
+  }
+
+  const lines: ReceiptLine[] = [];
+  for (const l of out.lines.slice(0, RECEIPT_MAX_LINES)) {
+    const text = clean(l.text, 120) ?? clean(l.name, 120);
+    if (!text) continue;
+    const count = inRange(l.count, 0, 1000);
+    const packSize = inRange(l.packSize, 0, 1_000_000);
+    const idx = l.catalogIndex;
+    const item = idx !== null && Number.isInteger(idx) && idx >= 0 && idx < catalog.length ? catalog[idx] : null;
+    lines.push({
+      text,
+      name: clean(l.name, 120),
+      brand: clean(l.brand, 80),
+      // Adet tam sayı olmalı; tartılan üründe adet 1
+      count: count !== null && Number.isInteger(count) ? count : 1,
+      packSize,
+      packUnit: packSize !== null ? l.packUnit : null,
+      totalPrice: inRange(l.totalPrice, 0, 1_000_000) ?? (l.totalPrice === 0 ? 0 : null),
+      catalogItemId: item?.id ?? null,
+    });
+  }
+
+  return { isReceipt: out.isReceipt, store: clean(out.store, 80), purchasedOn, lines, note: clean(out.note, 200) };
+}
+
+export { RECEIPT_MAX_IMAGES, type ReceiptLine, type ReceiptReading } from "@/lib/receipt/lines";
+
+export interface ReceiptReadResult extends LabelUsage {
+  reading: ReceiptReading;
+}
+
+/** Fiş fotoğraflarını okur. İstemci verilmezse ANTHROPIC_API_KEY ile oluşturulur. Hata: `LabelReadError`. */
+export async function readReceipt(opts: {
+  images: readonly LabelImage[];
+  catalog: readonly LabelCatalogItem[];
+  today: string;
+  model?: LabelModel;
+  client?: Anthropic;
+}): Promise<ReceiptReadResult> {
+  const client = opts.client ?? new Anthropic();
+  const model = opts.model ?? LABEL_MODEL;
+  const response = await client.beta.messages.parse(
+    {
+      model,
+      // Uzun fişte satır başına ~60 belirteç + düşünme payı
+      max_tokens: 16000,
+      ...(model === "claude-sonnet-5-5" ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+      // Kısaltmaları açmak ve kalemle eşleştirmek biraz düşünme ister
+      output_config: { effort: "medium", format: betaZodOutputFormat(receiptOutputSchema) },
+      system: RECEIPT_SYSTEM_PROMPT,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: labelContextText(opts.catalog, opts.today), cache_control: { type: "ephemeral" } },
+            ...opts.images.map((img) => ({
+              type: "image" as const,
+              source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
+            })),
+            { type: "text", text: opts.images.length > 1 ? "These photos are parts of one receipt, top to bottom. Read it." : "Read this receipt." },
+          ],
+        },
+      ],
+    },
+    { timeout: 90_000, maxRetries: 1 },
+  );
+
+  const usage: LabelUsage = {
+    model: response.model,
+    inputTokens:
+      response.usage.input_tokens + (response.usage.cache_creation_input_tokens ?? 0) + (response.usage.cache_read_input_tokens ?? 0),
+    outputTokens: response.usage.output_tokens,
+  };
+  if (response.stop_reason === "refusal") throw new LabelReadError("refused", usage);
+  if (response.stop_reason === "max_tokens" || !response.parsed_output) throw new LabelReadError("incomplete", usage);
+  return { reading: toReceiptReading(response.parsed_output, opts.catalog, opts.today), ...usage };
+}

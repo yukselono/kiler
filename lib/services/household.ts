@@ -11,6 +11,7 @@ import { withoutHealthData } from "@/lib/person-fields";
 import type { LocationForm, OnboardingData, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
 import { personSchema, petSchema, planSchema, locationSchema } from "@/lib/schemas";
 import { hasHealthConsent } from "./consent";
+import { drillCheckValues } from "./drill";
 import { recomputeTargets } from "./targets";
 
 export function newQrToken() {
@@ -84,6 +85,8 @@ export async function createHousehold(db: Db, userId: string, input: OnboardingD
         });
       }
     }
+
+    await tx.insert(check).values(drillCheckValues(hh.id, today));
 
     await tx.insert(plan).values({
       householdId: hh.id,

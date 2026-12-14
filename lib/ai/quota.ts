@@ -53,8 +53,8 @@ export async function checkAiQuota(db: Db, householdId: string, now: Date = new 
 
 export async function recordAiUsage(
   db: Db,
-  row: { householdId: string; userId: string; model: string; inputTokens: number; outputTokens: number; ok: boolean },
+  row: { householdId: string; userId: string; kind?: "label" | "receipt"; model: string; inputTokens: number; outputTokens: number; ok: boolean },
   now: Date = new Date(),
 ) {
-  await db.insert(aiUsage).values({ ...row, kind: "label", createdAt: now });
+  await db.insert(aiUsage).values({ ...row, kind: row.kind ?? "label", createdAt: now });
 }

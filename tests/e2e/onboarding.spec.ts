@@ -83,13 +83,26 @@ test("yeni hesap: sihirbaz → ilk öneriler → alışveriş listesi → pano",
   await expect(page.getByText("Nakit para (küçük banknot)")).toHaveCount(0);
   await expect(page.getByText("Belge fotokopileri (kimlik, tapu, sigorta)")).toHaveCount(0);
 
-  // Pano: stok yokken "Stoğunuzu girin" skorların üstünde
+  // Pano: stok yokken "Stoğunuzu girin" (İlk adımlar kartının ilk adımı) skorların üstünde
   await page.goto("/pano");
   const intro = page.getByTestId("stock-intro");
   const score = page.getByRole("region", { name: "Hazırlık skoru" });
   await expect(intro).toBeVisible();
   const [a, b] = await Promise.all([intro.boundingBox(), score.boundingBox()]);
   expect(a!.y).toBeLessThan(b!.y);
+
+  // İlk adımlar: eksikler listeye eklendi (1/6); kapatılınca kart gider, stok kartı tek başına kalır; "Geri al" geri getirir
+  const setup = page.getByTestId("setup");
+  await expect(setup).toContainText("1/6 tamam");
+  await expect(setup.getByTestId("setup-liste")).toHaveAttribute("data-done", "true");
+  await expect(setup.getByTestId("setup-aile-karti")).toHaveAttribute("data-done", "false");
+  const dismiss = page.getByTestId("setup-dismiss");
+  await waitForHydration(dismiss);
+  await dismiss.click();
+  await expect(setup).toHaveCount(0);
+  await expect(page.getByTestId("stock-intro")).toBeVisible();
+  await page.locator("[data-sonner-toast]").filter({ hasText: "İlk adımlar kapatıldı" }).getByRole("button", { name: "Geri al" }).click();
+  await expect(page.getByTestId("setup")).toBeVisible();
 
   await ctx.close();
 });

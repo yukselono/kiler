@@ -87,6 +87,7 @@ export const checkKindLabel = {
   sensor_test: "Sensör testi",
   kit_review: "Gözden geçir",
   freeze_test: "Donma testi",
+  drill: "Aile tatbikatı",
 } as const;
 
 export const orderStatusLabel = {

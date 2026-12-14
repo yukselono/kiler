@@ -4,7 +4,8 @@
  * Aile acil durum kartı: görüntüleme (herkes), düzenleme (düzenleyici ve sahip), deprem hazırlığı listesi,
  * PDF. Kart cihazda saklanır; bağlantı yokken son görülen kopya gösterilir (düzenleme bağlantı ister).
  */
-import { CheckCircle2, Circle, FileDown, IdCard, MapPinned, Pencil, Phone, Plus, Printer, Trash, WifiOff } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle, FileDown, IdCard, MapPinned, Pencil, Phone, Plus, Printer, Trash, WifiOff } from "lucide-react";
+import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { saveFamilyCardAction, setQuakeCheckAction } from "@/app/(app)/aile-karti/actions";
 import { useOnline } from "@/components/app/offline-banner";
@@ -238,6 +239,14 @@ function QuakeSection({ householdId, card, quake, canEdit }: { householdId: stri
           );
         })}
       </ul>
+      <Link
+        href="/tatbikat"
+        className="no-print flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium hover:bg-muted"
+        data-testid="drill-link"
+      >
+        <span>Aile tatbikatı: adım adım, süre tutarak prova edin</span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
     </section>
   );
 }

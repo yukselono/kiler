@@ -48,7 +48,7 @@ export type AlertLifecycleState = "open" | "notified" | "snoozed" | "acknowledge
 /** Sıralama: küçük olan önce. */
 export const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
-export type CheckKind = "recharge" | "battery_test" | "pressure" | "sensor_test" | "kit_review" | "freeze_test";
+export type CheckKind = "recharge" | "battery_test" | "pressure" | "sensor_test" | "kit_review" | "freeze_test" | "drill";
 export type OrderStatus = "placed" | "shipped" | "delivered" | "cancelled";
 
 /* ------------------------------------------------------------------ */

@@ -148,6 +148,10 @@ export const household = pgTable("household", {
   rotationAppliedMonth: text("rotation_applied_month"),
   /** Bütçeli doldurma planı için aylık bütçe (₺); null: belirlenmedi (bkz. lib/plan/budget.ts) */
   monthlyBudget: numeric("monthly_budget", { precision: 12, scale: 2, mode: "number" }),
+  /** Panodaki "İlk adımlar" kartı kapatıldı (lib/services/setup.ts) */
+  setupDismissedAt: ts("setup_dismissed_at"),
+  /** Konum QR etiketleri ilk kez yazdırıldı (GET /api/labels) */
+  labelsPrintedAt: ts("labels_printed_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -480,7 +484,7 @@ export const check = pgTable(
     catalogItemId: uuid("catalog_item_id").references(() => catalogItem.id, { onDelete: "cascade" }),
     locationId: uuid("location_id").references(() => location.id, { onDelete: "cascade" }),
     kind: text("kind", {
-      enum: ["recharge", "battery_test", "pressure", "sensor_test", "kit_review", "freeze_test"],
+      enum: ["recharge", "battery_test", "pressure", "sensor_test", "kit_review", "freeze_test", "drill"],
     }).notNull(),
     intervalDays: integer("interval_days"),
     lastDoneOn: date("last_done_on", { mode: "string" }),
@@ -708,6 +712,28 @@ export const cronState = pgTable("cron_state", {
   at: ts("at").notNull(),
 });
 
+/** Yapılan aile tatbikatları (SPEC §5.14): süre ve adım süreleri; hatırlatma `check` (kind "drill") ile. */
+export type DrillStepTime = { id: string; sec: number; skipped?: boolean };
+
+export const drill = pgTable(
+  "drill",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    scenario: text("scenario", { enum: ["deprem"] }).notNull().default("deprem"),
+    doneOn: date("done_on", { mode: "string" }).notNull(),
+    durationSec: integer("duration_sec").notNull(),
+    steps: jsonb("steps").$type<DrillStepTime[]>().notNull().default([]),
+    participants: integer("participants"),
+    note: text("note"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("drill_household_idx").on(t.householdId, t.doneOn)],
+);
+
 export const auditLog = pgTable(
   "audit_log",
   {
@@ -792,7 +818,7 @@ export const aiUsage = pgTable(
       .notNull()
       .references(() => household.id, { onDelete: "cascade" }),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    kind: text("kind", { enum: ["label"] }).notNull(),
+    kind: text("kind", { enum: ["label", "receipt"] }).notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
@@ -1021,6 +1047,7 @@ export type Product = typeof product.$inferSelect;
 export type Lot = typeof lot.$inferSelect;
 export type NewLot = typeof lot.$inferInsert;
 export type Check = typeof check.$inferSelect;
+export type Drill = typeof drill.$inferSelect;
 export type TargetRow = typeof target.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderLine = typeof orderLine.$inferSelect;

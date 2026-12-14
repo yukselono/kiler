@@ -284,6 +284,20 @@ const shapes = {
     ],
     detail: <path d="M17.5 26 L18.5 36 M24 26 V36 M30.5 26 L29.5 36" stroke={mark} strokeWidth={2.4} />,
   },
+  /** Fiş: alt kenarı tırtıklı uzun kâğıt, satırlar ve tutar */
+  fis: {
+    body: "M12 4.5 H36 A3 3 0 0 1 39 7.5 V43 L35 40 L31 43 L27 40 L23 43 L19 40 L15 43 L12 40 L9 43 V7.5 A3 3 0 0 1 12 4.5 Z",
+    waves: [
+      [c.butter, 17],
+      [c.peach, 31],
+    ],
+    detail: (
+      <>
+        <path d="M15 13 H33 M15 19.5 H27 M15 26 H30" stroke={mark} strokeWidth={2.4} />
+        <path d="M15 33.5 H21 M28 33.5 H33" stroke={mark} strokeWidth={3} />
+      </>
+    ),
+  },
 } satisfies Record<string, Shape>;
 
 export type KilerIconName = keyof typeof shapes;

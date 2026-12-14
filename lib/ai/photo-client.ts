@@ -5,6 +5,7 @@
  */
 import { thrownActionMessage } from "@/lib/actions/outcome";
 import type { LabelReading } from "@/lib/ai/label";
+import type { ReceiptReading } from "@/lib/receipt/lines";
 
 export const MAX_PHOTOS = 3;
 const MAX_EDGE = 1568;
@@ -53,10 +54,11 @@ export interface PreparedPhoto {
   thumb: string;
 }
 
-export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
+/** `maxEdge`: fiş gibi küçük yazılı belgeler için daha büyük (lib/receipt/lines.ts RECEIPT_MAX_EDGE). */
+export async function preparePhoto(file: Blob, maxEdge: number = MAX_EDGE): Promise<PreparedPhoto> {
   const img = await decode(file);
   try {
-    const big = draw(img, MAX_EDGE);
+    const big = draw(img, maxEdge);
     const blob = await new Promise<Blob>((resolve, reject) =>
       big.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.85),
     );
@@ -77,6 +79,22 @@ export async function readProductPhotos(photos: readonly Blob[], householdId: st
     const res = await fetch("/api/urun-oku", { method: "POST", body });
     const json = (await res.json().catch(() => null)) as { reading?: LabelReading; remaining?: number; error?: string } | null;
     if (!res.ok || !json?.reading) return { ok: false, error: json?.error ?? "Fotoğraf okunamadı. Bilgileri elle girebilirsiniz." };
+    return { ok: true, reading: json.reading, remaining: json.remaining ?? 0 };
+  } catch (err) {
+    return { ok: false, error: thrownActionMessage(err, navigator.onLine) };
+  }
+}
+
+export type ReceiptPhotoResult = { ok: true; reading: ReceiptReading; remaining: number } | { ok: false; error: string };
+
+export async function readReceiptPhotos(photos: readonly Blob[], householdId: string): Promise<ReceiptPhotoResult> {
+  const body = new FormData();
+  photos.forEach((p, i) => body.append("foto", p, `fis-${i + 1}.jpg`));
+  body.append("hane", householdId);
+  try {
+    const res = await fetch("/api/fis-oku", { method: "POST", body });
+    const json = (await res.json().catch(() => null)) as { reading?: ReceiptReading; remaining?: number; error?: string } | null;
+    if (!res.ok || !json?.reading) return { ok: false, error: json?.error ?? "Fiş okunamadı. Ürünleri elle ekleyebilirsiniz." };
     return { ok: true, reading: json.reading, remaining: json.remaining ?? 0 };
   } catch (err) {
     return { ok: false, error: thrownActionMessage(err, navigator.onLine) };

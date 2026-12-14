@@ -11,6 +11,7 @@ export function alertLink(a: Pick<AlertRow, "subjectType" | "subjectId" | "paylo
     case "target":
       return { href: p.planId ? `/plan?plan=${p.planId}` : "/plan", label: "Plana git" };
     case "check":
+      if (p.kind === "drill") return { href: "/tatbikat", label: "Tatbikatı başlat" };
       return p.lot?.lotId ? { href: `/envanter/${p.lot.lotId}`, label: "Lota git" } : { href: null, label: null };
     case "order":
     case "order_line":

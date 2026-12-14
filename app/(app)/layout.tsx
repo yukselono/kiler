@@ -1,5 +1,6 @@
 import { BottomNav } from "@/components/app/bottom-nav";
 import { OfflineBanner } from "@/components/app/offline-banner";
+import { SearchShortcut } from "@/components/search/search-shortcut";
 import { SyncAgent } from "@/components/tur/sync-agent";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -10,6 +11,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <BottomNav />
       {/* Tur modunda (çevrimdışı) yapılan değişiklikler her sayfadan gönderilir; tur hiç açılmadıysa bir şey yapmaz. */}
       <SyncAgent />
+      <SearchShortcut />
     </div>
   );
 }

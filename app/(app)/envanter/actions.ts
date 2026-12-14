@@ -9,6 +9,7 @@ import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import type { SettledListItem } from "@/lib/list-settle";
 import { linkBoughtItem, settleListForLot } from "@/lib/services/list";
+import { addReceiptLots, type ReceiptAddInput, type ReceiptAddResult } from "@/lib/services/receipt";
 import {
   completeCheck,
   consumeLot,
@@ -87,5 +88,15 @@ export async function completeCheckAction(checkId: string): Promise<ActionResult
     const next = await completeCheck(db, ctx.householdId, checkId, todayInTz(ctx.household.timezone));
     refresh();
     return next;
+  });
+}
+
+/** Fişten okunup gözden geçirilen satırları stoğa ekler; listeden düşen satırları döndürür (bildirim ve "Geri al"). */
+export async function addReceiptAction(input: ReceiptAddInput): Promise<ActionResult<ReceiptAddResult>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const result = await addReceiptLots(db, ctx.householdId, ctx.user.id, input, todayInTz(ctx.household.timezone));
+    refresh();
+    return result;
   });
 }

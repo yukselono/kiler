@@ -117,6 +117,11 @@ export function QuickAdd({ locations, aiLabel }: { locations: { id: string; name
                         Elle
                       </Link>
                     </div>
+                    {aiLabel ? (
+                      <Link href="/envanter/fis" className={rowClass} onClick={close} data-testid="quick-receipt">
+                        <Row icon="fis" title="Fişten toplu ekle" text="Market fişinin fotoğrafından, tek seferde" />
+                      </Link>
+                    ) : null}
                   </section>
                   <section aria-labelledby="quick-other" className="space-y-2">
                     <h3 id="quick-other" className="text-sm font-semibold text-muted-foreground">

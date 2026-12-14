@@ -29,6 +29,13 @@
       "when": 1796891894037,
       "tag": "0003_invite_codes_ai_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797253612305,
+      "tag": "0004_setup_drill_receipt",
+      "breakpoints": true
     }
   ]
 }

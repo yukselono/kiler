@@ -259,6 +259,27 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 - **Bu hafta:** Tarihi 30 gün içinde dolacaklar, zamanı gelen kontroller, kritik eksikler, mevsim kartı.
 - **Tarih zaman çizelgesi:** Önümüzdeki 12 ay için her ay kaç lotun tarihi doluyor; planlı tüketim ve yenileme için.
 - **Harcama:** Sipariş tutarlarının toplamı, kategoriye göre.
+- **İlk adımlar:** Yeni hanede panonun en üstünde altı adımlık kart (ilerleme çubuğuyla): stoğu girin, eksikleri alışveriş listesine ekleyin, aile kartını doldurun, konumlara QR etiketi yapıştırın, telefon bildirimlerini açın, hane üyesi davet edin. Her adımın tamamı veriden çıkarılır (lot var mı, liste kullanıldı mı, kart dolu mu, etiket PDF'i en az bir kez indirildi mi, bu kullanıcının anlık bildirim aboneliği var mı, haneye ikinci üye ya da davet var mı). Hepsi bitince ya da kart kapatılınca görünmez (kapatma "Geri al" ile geri alınır). İzleyicilere gösterilmez.
+
+### 5.14 Aile tatbikatı
+
+- Deprem senaryosu, yedi adım: çök-kapan-tutun (30 saniye geri sayım), yoklama, gaz/su/elektrik, acil çanta, binadan çıkış, buluşma noktası, bölge dışındaki kişiye haber.
+- Adımlar aile kartından doldurulur: vana ve sigorta yerleri, buluşma noktası, toplanma alanı, bölge dışındaki kişi; acil çantanın konumu stoktan (çantadaki lotların konumu). Kartta eksik bilgi adımda "eksik" olarak görünür ve tatbikat sonunda listelenir.
+- Toplam süre ve adım süreleri telefonda tutulur (tatbikat boyunca ekran kararmaz); adım atlanabilir, tatbikat yarıda bırakılabilir. Sonda katılan kişi sayısı ve not (ne zorladı?) isteğe bağlı girilir; kayıt tek istekle yapılır, tatbikat sırasında bağlantı gerekmez.
+- Hatırlatma yılda iki kez: hane başına bir `check` görevi (`kind = drill`, 182 gün). Yeni hanede ilki kuruluştan bir ay sonra. Zamanı gelince `CHECK_DUE` uyarısı haftalık özete girer ve panonun "Kontroller" kartında "Başlat" düğmesiyle görünür; tatbikat kaydedilince bir sonraki tarih ileri alınır ve uyarı çözülür.
+- Geçmiş: tarih, süre, katılan sayısı, not (kişisel veri dışa aktarımında da yer alır).
+
+### 5.15 Fişten toplu ekleme
+
+- Market fişinin 1–3 fotoğrafı (uzun fiş parça parça) Claude'a gönderilir (etiket okumayla aynı model, kota ve sınırlar; fotoğraf saklanmaz). Model mağazayı, alış tarihini ve ürün satırlarını (kısaltması açılmış ad, marka, adet, paket boyutu, satır tutarı, hanenin katalog kalemi) döndürür; toplam, KDV, ödeme ve indirim satırları atlanır.
+- Doğrulama: gelecekteki ya da iki yıldan eski alış tarihi atılır; adet tam sayı değilse 1; akla yatmayan paket boyutu ve tutar null olur.
+- Gözden geçirme: kalemle eşleşen satırlar seçili gelir, diğerleri için kalem seçilebilir ya da satır atlanır; miktar düzeltilebilir (paket boyutu biliniyorsa adet × boyut, o birimde; yoksa adet). Konum ve alış tarihi tüm satırlar için seçilir.
+- "Stoğa ekle" tek işlemde her satırı lot yapar (kalemin tarih türüyle, tarihsiz; fiyat ve alış günüyle; not: fişteki satır) ve alışveriş listesinden düşer (§5.6). Son kullanma tarihleri tur modunda girilir.
+
+### 5.16 Genel arama
+
+- Panodaki büyüteç (masaüstünde "/" ya da Ctrl/⌘+K) `/ara`yı açar. Tek kutuda: stoktaki lotlar, katalog kalemleri (stokta yoksa "stoğa ekle"ye gider), konumlar, açık alışveriş listesi satırları, siparişler ve uygulama sayfaları.
+- Türkçe karakter ve büyük/küçük harf farkı gözetilmez; yazılan her sözcük satırda geçmelidir. Grup başına en çok 8 sonuç. Aranan metin adreste durur (geri tuşu ve paylaşılan bağlantı aynı aramayı açar).
 
 ---
 
@@ -642,7 +663,7 @@ erDiagram
 Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Tur · Liste · Ayarlar**.
 
 1. **Karşılama (ilk kurulum):** hane adı → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → plan ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
-2. **Pano:** hazırlık skoru (genel ve yalnızca Kritik), "bu hafta" kartları (tarihi yaklaşan, kontroller, kritik eksik), mevsim kartı, tarih zaman çizelgesi.
+2. **Pano:** yeni hanede "İlk adımlar" kartı; hazırlık skoru (genel ve yalnızca Kritik), "bu hafta" kartları (tarihi yaklaşan, kontroller, kritik eksik), mevsim kartı, tarih zaman çizelgesi; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
 3. **Plan ve öneriler:** süre seçici (3 gün · 1 hafta · 2 hafta · 1 ay · 3 ay · 1 yıl), kategori grupları; her satırda hedef / mevcut / eksik / öncelik ve "neden?" açılır paneli; "listeye ekle".
 4. **Envanter:** liste ya da konuma göre görünüm; filtreler (kategori, konum, tarih durumu, öncelik); lot detayı (geçmişiyle).
 5. **Tur modu:** konum seç / QR okut → büyük kartlar → ay/yıl seçici, −/+, taşı, tüketildi; barkodla ekle; tur özeti.

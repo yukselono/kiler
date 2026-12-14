@@ -1,0 +1,136 @@
+/** Genel arama (SPEC §5.16) ve fişten toplu stoğa ekleme (SPEC §5.15). */
+import type { PGlite } from "@electric-sql/pglite";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Db } from "@/lib/db/client";
+import * as schema from "@/lib/db/schema";
+import { addToList } from "@/lib/services/list";
+import { createLot } from "@/lib/services/lots";
+import { createOrder } from "@/lib/services/orders";
+import { addReceiptLots } from "@/lib/services/receipt";
+import { matchesTerms, searchHousehold, searchTerms } from "@/lib/services/search";
+import { createImportTestDb } from "../import/db";
+import { makeUser } from "../settings/db";
+import { catalogId, onboard, TODAY } from "./helpers";
+
+let db: Db;
+let client: PGlite;
+
+beforeAll(async () => {
+  ({ db, client } = await createImportTestDb());
+}, 60_000);
+
+afterAll(async () => {
+  await client?.close();
+});
+
+const hits = async (householdId: string, q: string) =>
+  Object.fromEntries((await searchHousehold(db, householdId, q, TODAY)).map((g) => [g.id, g.hits.map((h) => h.title)]));
+
+describe("genel arama", () => {
+  it("Türkçe karakter ve büyük harf fark etmez; her sözcük geçmeli; tek harf aranmaz", () => {
+    expect(searchTerms("  İçme  SUYU ")).toEqual(["icme", "suyu"]);
+    expect(searchTerms("a")).toEqual([]);
+    expect(matchesTerms(["seker"], "Toz şeker 1 kg")).toBe(true);
+    expect(matchesTerms(["icme", "su"], "İçme suyu", "Kiler")).toBe(true);
+    expect(matchesTerms(["icme", "pil"], "İçme suyu")).toBe(false);
+  });
+
+  it("stok, kalem, konum, liste, sipariş ve sayfaları gruplar; bağlantılar doğru yere gider", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const [kiler] = await db.select().from(schema.location).where(and(eq(schema.location.householdId, id), eq(schema.location.name, "Kiler")));
+    const lot = await createLot(db, id, u.id, { catalogItemId: await catalogId(db, "icme-suyu"), quantity: 10, unit: "L", locationId: kiler.id });
+    await addToList(db, id, u.id, [{ catalogItemId: null, title: "Kibrit (uzun)", quantity: 2, unit: "kutu", store: "Bim" }]);
+    await createOrder(db, id, { site: "Hepsiburada", orderedOn: TODAY, lines: [{ title: "Powerbank 20000 mAh" }] });
+
+    const water = await searchHousehold(db, id, "ICME suyu", TODAY);
+    const stock = water.find((g) => g.id === "stok")!;
+    expect(stock.hits[0]).toMatchObject({ title: "İçme suyu", href: `/envanter/${lot.id}` });
+    expect(stock.hits[0].detail).toContain("Kiler");
+    expect(water.find((g) => g.id === "kalem")?.hits[0]).toMatchObject({ title: "İçme suyu", href: "/envanter?q=%C4%B0%C3%A7me%20suyu" });
+
+    expect(await hits(id, "kiler")).toMatchObject({ stok: ["İçme suyu"], konum: ["Kiler"] });
+    expect((await hits(id, "kibrit")).liste).toEqual(["Kibrit (uzun)"]);
+    expect((await hits(id, "bim")).liste).toEqual(["Kibrit (uzun)"]);
+    expect((await hits(id, "powerbank")).siparis).toEqual(["Hepsiburada"]);
+    expect((await hits(id, "tatbikat")).sayfa).toEqual(["Aile tatbikatı"]);
+    expect((await hits(id, "fis")).sayfa).toContain("Fişten toplu ekle");
+
+    // Stokta olmayan kalem "stoğa ekle"ye, görevler hiç çıkmaz
+    const radio = (await searchHousehold(db, id, "radyo", TODAY)).find((g) => g.id === "kalem")!;
+    expect(radio.hits[0].href).toMatch(/^\/envanter\/yeni\?kalem=/);
+    expect(await searchHousehold(db, id, "x", TODAY)).toEqual([]);
+    expect(await searchHousehold(db, id, "zzqqxx", TODAY)).toEqual([]);
+  });
+
+  it("başka hanenin verisi çıkmaz", async () => {
+    const a = await makeUser(db);
+    const b = await makeUser(db);
+    const ha = await onboard(db, a.id);
+    const hb = await onboard(db, b.id);
+    await addToList(db, ha, a.id, [{ catalogItemId: null, title: "Zümrüt kavanozu", quantity: 1, unit: "adet" }]);
+    expect((await hits(ha, "zumrut")).liste).toEqual(["Zümrüt kavanozu"]);
+    expect(await hits(hb, "zumrut")).toEqual({});
+  });
+});
+
+describe("fişten toplu ekleme", () => {
+  it("satırlar tarihsiz lot olur (kalemin tarih türüyle), fiyat ve alış günüyle; liste satırı düşer", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const water = await catalogId(db, "icme-suyu");
+    const [kiler] = await db.select().from(schema.location).where(and(eq(schema.location.householdId, id), eq(schema.location.name, "Kiler")));
+    await addToList(db, id, u.id, [{ catalogItemId: water, quantity: 10, unit: "L" }]);
+    const [item] = await db.select().from(schema.catalogItem).where(eq(schema.catalogItem.id, water));
+
+    const res = await addReceiptLots(
+      db,
+      id,
+      u.id,
+      { locationId: kiler.id, acquiredOn: "2026-12-08", store: "Migros", rows: [{ catalogItemId: water, quantity: 10, unit: "L", price: 59.9, text: "SU 5L" }] },
+      TODAY,
+    );
+    expect(res.created).toBe(1);
+    expect(res.settled).toEqual([expect.objectContaining({ done: true, before: { quantity: 10, note: null } })]);
+
+    const lots = await db.select().from(schema.lot).where(eq(schema.lot.householdId, id));
+    expect(lots).toEqual([
+      expect.objectContaining({
+        catalogItemId: water,
+        locationId: kiler.id,
+        quantity: 10,
+        unit: "L",
+        dateType: item.dateTypeDefault,
+        expiresOn: null,
+        acquiredOn: "2026-12-08",
+        price: 59.9,
+        note: "Fiş (Migros): SU 5L",
+      }),
+    ]);
+    const list = await db.select().from(schema.listItem).where(eq(schema.listItem.householdId, id));
+    expect(list[0].checked).toBe(true);
+  });
+
+  it("geçersiz ya da başka hanenin kalemi: hiçbir satır yazılmaz", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const water = await catalogId(db, "icme-suyu");
+    await expect(addReceiptLots(db, id, u.id, { rows: [] }, TODAY)).rejects.toThrow();
+    await expect(
+      addReceiptLots(
+        db,
+        id,
+        u.id,
+        {
+          rows: [
+            { catalogItemId: water, quantity: 5, unit: "L" },
+            { catalogItemId: "00000000-0000-4000-8000-000000000999", quantity: 1, unit: "adet" },
+          ],
+        },
+        TODAY,
+      ),
+    ).rejects.toThrow();
+    expect(await db.select().from(schema.lot).where(eq(schema.lot.householdId, id))).toEqual([]);
+  });
+});

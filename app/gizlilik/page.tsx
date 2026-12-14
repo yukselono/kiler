@@ -99,7 +99,8 @@ export default function PrivacyPage() {
               <strong>Hane bilgileri:</strong> hane adı, il (hava tahmini için il merkezinin yaklaşık konumu), ev
               özellikleri (kat, ısınma, pişirme, balkon, araç), mevsim tarihleri, saklama konumları, pilli cihazlar,
               stok ve son kullanma tarihleri, planlar, alışveriş listesi, siparişler (site, sipariş numarası, tutar),
-              girdiyseniz aylık hazırlık bütçesi ve kalemler için tahmini fiyatlar.
+              girdiyseniz aylık hazırlık bütçesi ve kalemler için tahmini fiyatlar, aile tatbikatı kayıtları (tarih, süre, katılan
+              kişi sayısı ve yazdığınız not).
             </li>
             <li>
               <strong>Hanedeki kişiler:</strong> takma ad (gerçek ad istenmez), doğum tarihi (yetişkinlerde ay ve yıl
@@ -120,10 +121,12 @@ export default function PrivacyPage() {
               hesabınız açılana kadar e-posta adresinize ayrılır; hesap açılınca kod hesabınızla eşleşir.
             </li>
             <li>
-              <strong>Ürün fotoğrafları (isteğe bağlı):</strong> &quot;Fotoğrafla doldur&quot;u kullanırsanız çektiğiniz
-              ürün fotoğrafları cihazınızda küçültülür (konum dahil fotoğraf bilgileri çıkarılır) ve yalnızca etiketin
-              okunması için gönderilir. Kiler fotoğrafları ve okuma sonucunu saklamaz; okunan bilgiler siz kaydedene kadar
-              yalnızca formda durur. Maliyet sınırı için her okumanın zamanı, hanesi, kullanıcısı ve işlem miktarı kaydedilir.
+              <strong>Ürün ve fiş fotoğrafları (isteğe bağlı):</strong> &quot;Fotoğrafla doldur&quot;u ya da &quot;Fişten
+              toplu ekle&quot;yi kullanırsanız çektiğiniz fotoğraflar cihazınızda küçültülür (konum dahil fotoğraf bilgileri
+              çıkarılır) ve yalnızca etiketin ya da fişin okunması için gönderilir. Fişte mağaza adresi ya da kart numarasının
+              son haneleri gibi bilgiler varsa fotoğrafla birlikte giderler; Kiler fişten yalnızca ürün satırlarını, mağaza adını
+              ve alış tarihini kullanır. Kiler fotoğrafları ve okuma sonucunu saklamaz; okunan bilgiler siz kaydedene kadar
+              yalnızca ekranda durur. Maliyet sınırı için her okumanın zamanı, hanesi, kullanıcısı ve işlem miktarı kaydedilir.
             </li>
             <li>
               <strong>Tercihler:</strong> bildirim ayarlarınız (anlık e-posta uyarıları, haftalık özet, sessiz saatler,
@@ -207,8 +210,8 @@ export default function PrivacyPage() {
               hesabınıza ya da hanenize ait bir bilgi paylaşılmaz.
             </li>
             <li>
-              <strong>Anthropic</strong> (Claude yapay zekâ modeli; ABD): yalnızca &quot;Fotoğrafla doldur&quot;u
-              kullandığınızda o fotoğraflar, hanenizin katalog kalem adları ve günün tarihi gönderilir; adınız, e-posta
+              <strong>Anthropic</strong> (Claude yapay zekâ modeli; ABD): yalnızca &quot;Fotoğrafla doldur&quot;u ya da
+              &quot;Fişten toplu ekle&quot;yi kullandığınızda o fotoğraflar, hanenizin katalog kalem adları ve günün tarihi gönderilir; adınız, e-posta
               adresiniz ve hane adınız gönderilmez. Anthropic&apos;in ticari koşullarına göre API ile gönderilen veriler
               model eğitiminde kullanılmaz; kötüye kullanım denetimi için sınırlı bir süre saklanabilir.
             </li>

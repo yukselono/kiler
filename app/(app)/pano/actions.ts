@@ -8,6 +8,7 @@ import { assertMember } from "@/lib/dal";
 import { db } from "@/lib/db/client";
 import { alert } from "@/lib/db/schema";
 import { evaluateHousehold } from "@/lib/services/alerts";
+import { dismissSetup } from "@/lib/services/setup";
 
 const SNOOZE_DAYS = [1, 7, 30] as const;
 
@@ -91,5 +92,15 @@ export async function evaluateNowAction(): Promise<ActionResult<number>> {
     const r = await evaluateHousehold(db, ctx.householdId);
     refresh();
     return r.created + r.reopened;
+  });
+}
+
+/** "İlk adımlar" kartını kapatır; `undo` ile geri açar. */
+export async function dismissSetupAction(undo = false): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    await dismissSetup(db, ctx.householdId, z.boolean().parse(undo));
+    refresh();
+    return undefined;
   });
 }

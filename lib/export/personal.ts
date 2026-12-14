@@ -21,6 +21,7 @@ import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { device, emailLog, household, location, membership, person, pet, session, user } from "@/lib/db/schema";
 import { resolveNotify, type NotifySettings } from "@/lib/notify";
+import { drillsForExport } from "@/lib/services/drill";
 import { loadFamilyCardForExport } from "@/lib/services/family-card";
 import { pushSubscriptionsForExport } from "@/lib/services/push";
 import { userAgentLabel } from "@/lib/services/sessions";
@@ -47,6 +48,8 @@ export interface AccountSection {
 export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [
   // Aile acil durum kartı: toplanma alanı, kişiler, önemli numaralar (kişisel veri içerir)
   { key: "familyCard", collect: (db, { householdId }) => loadFamilyCardForExport(db, householdId) },
+  // Aile tatbikatları: tarih, süre, katılan sayısı ve not
+  { key: "drills", collect: (db, { householdId }) => drillsForExport(db, householdId) },
 ];
 export const ACCOUNT_SECTIONS: AccountSection[] = [
   // Anlık bildirim (Web Push) alan cihazlar: cihaz etiketi ve bildirim hizmeti (uç nokta ve anahtarlar olmadan)

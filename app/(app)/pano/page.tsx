@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, CalendarClock, ListChecks, ScanLine, Snowflake, Sun, Upload, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, ListChecks, ScanLine, Search, Snowflake, Sun, Upload, Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -7,12 +7,13 @@ import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar, ScoreRing } from "@/components/app/score";
 import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
-import { alertWeather } from "@/components/dashboard/alert-link";
+import { alertLink, alertWeather } from "@/components/dashboard/alert-link";
 import { AutonomyCard } from "@/components/dashboard/autonomy-card";
 import { EmergencyCard } from "@/components/dashboard/emergency-card";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
 import { QuickAdd } from "@/components/dashboard/quick-add";
 import { RecipeSuggestions } from "@/components/dashboard/recipe-suggestions";
+import { SetupChecklist } from "@/components/dashboard/setup-checklist";
 import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { CheckDoneButton } from "@/components/inventory/lot-actions";
 import { AddGapsButton } from "@/components/plan/plan-bulk";
@@ -22,7 +23,6 @@ import type { SeasonPayload } from "@/lib/alerts";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
-import type { AlertRow } from "@/lib/db/schema";
 import { DISCLAIMER, formatNumber, seasonLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
 import { isFamilyCardEmpty } from "@/lib/family-card/types";
@@ -33,29 +33,9 @@ import { getFamilyCard } from "@/lib/services/family-card";
 import { listLocations } from "@/lib/services/inventory";
 import { suggestRecipes } from "@/lib/services/recipes";
 import { applyRotationAutopilot } from "@/lib/services/rotation-autopilot";
+import { getSetupState } from "@/lib/services/setup";
 
 export const metadata: Metadata = { title: "Pano" };
-
-function alertLink(a: AlertRow): { href: string | null; label: string | null } {
-  const p = a.payload as Record<string, unknown> & { planId?: string; lot?: { lotId?: string } | null };
-  switch (a.subjectType) {
-    case "lot":
-      return { href: `/envanter/${a.subjectId}`, label: "Lota git" };
-    case "target":
-      return { href: p.planId ? `/plan?plan=${p.planId}` : "/plan", label: "Plana git" };
-    case "check":
-      return p.lot?.lotId ? { href: `/envanter/${p.lot.lotId}`, label: "Lota git" } : { href: null, label: null };
-    case "order":
-    case "order_line":
-      return { href: "/siparisler", label: "Siparişler" };
-    case "person":
-      return { href: "/plan", label: "Hedefleri gör" };
-    case "household":
-      return p.weather === "storm" ? { href: "/kesinti", label: "Kesinti modu" } : { href: "/ayarlar/konumlar", label: "Konumlar" };
-    default:
-      return { href: null, label: null };
-  }
-}
 
 function Card({ title, icon, children, action, id }: { title: string; icon: ReactNode; children: ReactNode; action?: ReactNode; id?: string }) {
   return (
@@ -85,11 +65,12 @@ export default async function DashboardPage() {
       })
     : null;
   const d = await getDashboard(db, ctx.householdId, today);
-  const [autonomy, familyCard, recipes, locations] = await Promise.all([
+  const [autonomy, familyCard, recipes, locations, setup] = await Promise.all([
     getAutonomy(db, d.model, today),
     getFamilyCard(db, ctx.householdId),
     suggestRecipes(db, ctx.householdId, today, { limit: 2 }),
     writable ? listLocations(db, ctx.householdId) : [],
+    writable ? getSetupState(db, ctx.householdId, ctx.user.id) : null,
   ]);
   const seasonAlert = d.alerts.find((a) => a.rule === "SEASON_WINTER" || a.rule === "SEASON_SUMMER");
   const seasonPayload = seasonAlert?.payload as (SeasonPayload & { message?: string }) | undefined;
@@ -122,11 +103,24 @@ export default async function DashboardPage() {
             {formatDateTr(today)} · {d.model.people.length} kişi · {d.lotCount} lot
           </p>
         </div>
-        {writable ? <QuickAdd locations={locations.map((l) => ({ id: l.id, name: l.name }))} aiLabel={aiEnabled()} /> : null}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Link
+            href="/ara"
+            aria-label="Ara"
+            className="flex size-12 items-center justify-center rounded-2xl border bg-card text-foreground transition-colors hover:bg-muted"
+            data-testid="search-link"
+          >
+            <Search className="size-5" aria-hidden />
+          </Link>
+          {writable ? <QuickAdd locations={locations.map((l) => ({ id: l.id, name: l.name }))} aiLabel={aiEnabled()} /> : null}
+        </div>
       </header>
 
-      {/* Henüz stok yokken ilk iş stok girmek: kart skorların ve "0 gün" uyarısının üstünde durur. */}
-      {d.lotCount === 0 ? (
+      {/* Yeni hane: "İlk adımlar" kartı (stok girişi ilk adım). Kart kapatıldıysa ya da izleyiciyse ve henüz stok
+          yoksa stok kartı skorların ve "0 gün" uyarısının üstünde durur. */}
+      {setup?.visible ? (
+        <SetupChecklist state={setup} />
+      ) : d.lotCount === 0 ? (
         <section className="space-y-3 rounded-2xl border border-primary/40 bg-primary/10 p-4" data-testid="stock-intro">
           <h2 className="font-semibold">Stoğunuzu girin</h2>
           <p className="text-sm">
@@ -247,7 +241,13 @@ export default async function DashboardPage() {
                     {formatDateTr(c.nextDueOn)}
                   </div>
                 </div>
-                {writable ? <CheckDoneButton checkId={c.id} /> : null}
+                {c.kind === "drill" ? (
+                  <Button asChild size="sm" variant="outline" className="h-11 shrink-0">
+                    <Link href="/tatbikat">Başlat</Link>
+                  </Button>
+                ) : writable ? (
+                  <CheckDoneButton checkId={c.id} />
+                ) : null}
               </li>
             ))}
           </ul>
