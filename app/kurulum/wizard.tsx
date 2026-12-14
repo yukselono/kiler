@@ -18,7 +18,7 @@ import {
 } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { withoutHealthForm } from "@/lib/person-fields";
+import { autoNickname, withoutHealthForm } from "@/lib/person-fields";
 import type { LocationForm, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
 import { completeOnboarding } from "./actions";
 
@@ -29,10 +29,13 @@ const nextKey = () => `k${Date.now().toString(36)}${(keySeq++).toString(36)}`;
 
 export function OnboardingWizard({
   templates,
+  balconyTemplates,
   today,
   firstHousehold,
 }: {
   templates: LocationForm[];
+  /** Balkondaki şablon konumlar: evde balkon yoksa seçimden çıkar */
+  balconyTemplates: string[];
   today: string;
   firstHousehold: boolean;
 }) {
@@ -51,6 +54,16 @@ export function OnboardingWizard({
   const [healthConsent, setHealthConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction();
+
+  function changeHome(next: HomeForm) {
+    // Balkon yoksa balkondaki konum seçili gelmesin (ısıtılmayan konum donma testi görevi de açar); balkon eklenince geri gelir.
+    if ((next.balcony === "none") !== (home.balcony === "none")) {
+      setSelectedTemplates((sel) =>
+        next.balcony === "none" ? sel.filter((n) => !balconyTemplates.includes(n)) : [...new Set([...sel, ...balconyTemplates])],
+      );
+    }
+    setHome(next);
+  }
 
   const babies = people
     .filter((p) => {
@@ -163,7 +176,12 @@ export function OnboardingWizard({
               healthEnabled={healthConsent}
               today={today}
               babies={babies.filter((b) => b.key !== p.key)}
-              onChange={(next) => setPeople((arr) => arr.map((x) => (x.key === p.key ? next : x)))}
+              onChange={(next) => {
+                // Doğum tarihi değişince otomatik ad yaşa uyar ("Yetişkin C" → "Çocuk C"); yazılan ada dokunulmaz.
+                const fixed =
+                  next.birthDate !== p.birthDate ? { ...next, nickname: autoNickname(next.nickname, personAge(next, today).months) } : next;
+                setPeople((arr) => arr.map((x) => (x.key === p.key ? fixed : x)));
+              }}
               onRemove={people.length > 1 ? () => setPeople((arr) => arr.filter((x) => x.key !== p.key)) : undefined}
             />
           ))}
@@ -228,7 +246,7 @@ export function OnboardingWizard({
       {step === 2 ? (
         <section className="space-y-4">
           <p className="text-sm text-muted-foreground">Kesintide neyin çalışıp neyin çalışmayacağını bu bilgilerden çıkarıyoruz.</p>
-          <HomeEditor value={home} onChange={setHome} />
+          <HomeEditor value={home} onChange={changeHome} />
         </section>
       ) : null}
 

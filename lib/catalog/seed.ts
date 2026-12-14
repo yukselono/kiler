@@ -39,6 +39,8 @@ export interface LocationSeedItem {
   floor_level_open: boolean;
   child_lock: boolean;
   is_high: boolean;
+  /** Balkonda: evde balkon yoksa karşılamada seçili gelmez */
+  balcony?: boolean;
 }
 
 // Yollar statik olsun: derleyici yalnızca bu iki dosyayı sunucu paketine ekler (değişken yol tüm projeyi izletir).

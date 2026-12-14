@@ -11,11 +11,20 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { ListAddInput } from "@/lib/services/list";
 
-export function AddGapsButton({ items, label }: { items: ListAddInput[]; label: string }) {
+export function AddGapsButton({
+  items,
+  label,
+  variant,
+}: {
+  items: ListAddInput[];
+  label: string;
+  variant?: "default" | "outline";
+}) {
   const { pending, run } = useAction();
   if (!items.length) return null;
   return (
     <Button
+      variant={variant}
       className="h-12 w-full"
       disabled={pending}
       data-testid="add-gaps"

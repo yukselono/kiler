@@ -36,6 +36,24 @@ describe("MISSING_CRITICAL ve BELOW_TARGET", () => {
     expect(only(cs, "MISSING_CRITICAL")[0].payload).toMatchObject({ gap: 52.5, percent: 50, thresholdPercent: 100 });
   });
 
+  it("yeni hanede kritik eksik kuruluştan sonraki 3. gün 08:00'e kadar bekletilir; özet uyarıları beklemez", () => {
+    const state = (createdOn: string | null) =>
+      makeState({
+        household: { seasonWinterStart: "10-15", seasonSummerStart: "05-15", timezone: TZ, createdOn },
+        stockLines: [line("icme-suyu", "kritik", 0), line("a", "onemli", 0)],
+      });
+    const nb = (createdOn: string | null, today = TODAY) => evaluate(state(createdOn), today).map((c) => [c.rule, c.notBefore ?? null]);
+    expect(nb("2026-12-09")).toEqual([
+      ["MISSING_CRITICAL", { date: "2026-12-12", hour: 8 }],
+      ["BELOW_TARGET", null],
+    ]);
+    expect(nb("2026-12-07")[0]).toEqual(["MISSING_CRITICAL", { date: "2026-12-10", hour: 8 }]);
+    // 3 gün geçti, kuruluş günü bilinmiyor ya da bugünden sonra (saat farkı): bekletme yok
+    expect(nb("2026-12-06")[0]).toEqual(["MISSING_CRITICAL", null]);
+    expect(nb(null)[0]).toEqual(["MISSING_CRITICAL", null]);
+    expect(nb("2026-12-10")[0]).toEqual(["MISSING_CRITICAL", null]);
+  });
+
   it("önemli / iyi olur kalem %80'in altında → düşük, özet; doktora sor kalemi uyarı üretmez", () => {
     const cs = evaluate(
       makeState({

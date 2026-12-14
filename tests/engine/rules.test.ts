@@ -151,9 +151,15 @@ describe("Kesinti ve ev özellikleri", () => {
     expect(t["co-dedektoru"]).toMatchObject({ quantity: 1, priority: "kritik" });
   });
 
-  it("kamp ocağı, asıl ocak çalışıyorsa 'Önemli'", () => {
+  it("kamp ocağı ve kartuşu, asıl ocak çalışıyorsa 'Önemli'", () => {
     const r = computeTargets(fixtureInput({ plan: { outages: ["water"] } }));
     expect(target(r, "kamp-ocagi").priority).toBe("onemli");
+    expect(target(r, "kamp-ocagi-kartus").priority).toBe("onemli");
+    expect(target(r, "kamp-ocagi-kartus").reason).toMatch(/^Yedek pişirme \(asıl ocak bu senaryoda çalışır\): /);
+    // Asıl ocak çalışmıyorsa ikisi de Kritik
+    const off = computeTargets(fixtureInput());
+    expect(target(off, "kamp-ocagi").priority).toBe("kritik");
+    expect(target(off, "kamp-ocagi-kartus").priority).toBe("kritik");
   });
 
   it("yeniden şarj kaynağı 7 günden kısa planda önerilmez; araç yoksa araç şarj cihazı yok", () => {

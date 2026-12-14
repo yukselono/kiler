@@ -125,6 +125,28 @@ export default async function DashboardPage() {
         {writable ? <QuickAdd locations={locations.map((l) => ({ id: l.id, name: l.name }))} aiLabel={aiEnabled()} /> : null}
       </header>
 
+      {/* Henüz stok yokken ilk iş stok girmek: kart skorların ve "0 gün" uyarısının üstünde durur. */}
+      {d.lotCount === 0 ? (
+        <section className="space-y-3 rounded-2xl border border-primary/40 bg-primary/10 p-4" data-testid="stock-intro">
+          <h2 className="font-semibold">Stoğunuzu girin</h2>
+          <p className="text-sm">
+            Skor, elinizdeki ürünlerle hedefler karşılaştırılarak hesaplanır. Evde dolaşırken tur modunu kullanın ya da mevcut tablonuzu içe aktarın.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button asChild className="h-12">
+              <Link href="/tur">
+                <ScanLine /> Tura başla
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="h-12">
+              <Link href="/ayarlar/aktar">
+                <Upload /> İçe aktar
+              </Link>
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       {ps ? (
         <section className="kiler-hero space-y-3 rounded-2xl border p-4 shadow-sm" aria-label="Hazırlık skoru">
           <div className="flex items-center justify-around">
@@ -165,26 +187,6 @@ export default async function DashboardPage() {
       <EmergencyWarmup householdId={ctx.householdId} userId={ctx.user.id} />
       <InstallCard placement="pano" />
 
-      {d.lotCount === 0 ? (
-        <section className="space-y-3 rounded-2xl border border-dashed p-4">
-          <h2 className="font-semibold">Stoğunuzu girin</h2>
-          <p className="text-sm text-muted-foreground">
-            Skor, elinizdeki ürünlerle hedefler karşılaştırılarak hesaplanır. Evde dolaşırken tur modunu kullanın ya da mevcut tablonuzu içe aktarın.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button asChild className="h-12">
-              <Link href="/tur">
-                <ScanLine /> Tura başla
-              </Link>
-            </Button>
-            <Button asChild variant="outline" className="h-12">
-              <Link href="/ayarlar/aktar">
-                <Upload /> İçe aktar
-              </Link>
-            </Button>
-          </div>
-        </section>
-      ) : null}
 
       <h2 className="pt-1 text-lg font-semibold">Bu hafta</h2>
 
@@ -283,7 +285,7 @@ export default async function DashboardPage() {
             {writable ? (
               <AddGapsButton
                 label="Kritik eksikleri listeye ekle"
-                items={d.criticalGaps.map((g) => gapToListInput(g))}
+                items={d.criticalGaps.filter((g) => g.buyable).map((g) => gapToListInput(g))}
               />
             ) : null}
           </>

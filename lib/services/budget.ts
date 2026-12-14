@@ -12,6 +12,7 @@ import type { Db } from "@/lib/db/client";
 import { catalogPref, household, orderLine, orders, type Plan } from "@/lib/db/schema";
 import type { PackInfo } from "@/lib/engine/types";
 import { convertUnit } from "@/lib/engine/units";
+import { isBuyable } from "@/lib/catalog/buyable";
 import { formatNumber } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
 import { type BudgetLine, type BudgetMonth, type BudgetPlan, planBudget } from "@/lib/plan/budget";
@@ -19,10 +20,6 @@ import type { ListAddInput } from "./list";
 import type { HouseholdModel } from "./model";
 import { getPlanStock, type PlanStock } from "./targets";
 
-/** Listeye eklenemeyen (yapılacak işler) ya da hekime danışılacak kalemler bütçe planına girmez. */
-export function isBuyable(category: string, priority: string): boolean {
-  return category !== "Yapılacak" && priority !== "doktora";
-}
 
 export interface BuyUnit {
   /** Hedef birimindeki büyüklük */
@@ -97,7 +94,7 @@ export async function getBudgetPlan(db: Db, model: HouseholdModel, p: Plan, toda
   const stock = await getPlanStock(db, model, p, today);
   const candidates = stock.lines.filter((l) => {
     const entry = model.byId.get(l.catalogItemId);
-    return entry && isBuyable(entry.item.category, l.target.priority) && l.gap > 0;
+    return entry && isBuyable(entry.item, l.target.priority) && l.gap > 0;
   });
   const lastLines = await lastOrderLines(
     db,
@@ -108,7 +105,7 @@ export async function getBudgetPlan(db: Db, model: HouseholdModel, p: Plan, toda
   const lines: BudgetLine[] = stock.lines.flatMap((l) => {
     const entry = model.byId.get(l.catalogItemId);
     if (!entry) return [];
-    const buyable = isBuyable(entry.item.category, l.target.priority);
+    const buyable = isBuyable(entry.item, l.target.priority);
     const buy = buyUnitOf(l.target.unit, l.target.pack);
     const fromOrder = buyable && l.gap > 0 ? lastLines.get(l.catalogItemId) : undefined;
     const orderPrice = fromOrder ? orderLineUnitPrice(fromOrder, l.target.unit, buy) : null;

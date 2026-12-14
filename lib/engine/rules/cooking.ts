@@ -23,7 +23,10 @@ export const campStove: Rule = (ctx) => {
   };
 };
 
-/** Gaz kartuşu: (taban + kişi başı × kişi) g/gün × gün ÷ kartuş boyutu. */
+/**
+ * Gaz kartuşu: (taban + kişi başı × kişi) g/gün × gün ÷ kartuş boyutu. Önceliği kamp ocağınınkiyle aynı: asıl ocak bu
+ * kesintilerde çalışıyorsa yedek (Önemli), çalışmıyorsa tek pişirme yolu (Kritik).
+ */
 export const cookingGas: Rule = (ctx, item) => {
   if (ctx.evacuation || !ctx.plan.campStove) return null;
   const c = ctx.params.cooking;
@@ -35,7 +38,9 @@ export const cookingGas: Rule = (ctx, item) => {
   return {
     quantity,
     unit: "adet",
+    priority: ctx.primaryCookingWorks ? "onemli" : "kritik",
     reason:
+      (ctx.primaryCookingWorks ? "Yedek pişirme (asıl ocak bu senaryoda çalışır): " : "") +
       `(${pv(ctx, c.gasBaseGPerDay, "", "cooking.gasBaseGPerDay")} + ${pv(ctx, c.gasPerPersonGPerDay, "", "cooking.gasPerPersonGPerDay")} × ${ctx.persons})` +
       ` × ${ctx.days} = ${fmt(grams)} g → ${fmt(quantity)} kartuş (${fmt(size.sizeG)} g).`,
     trace: [

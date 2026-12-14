@@ -88,6 +88,20 @@ interface HealthRowLike {
   dietNote?: string | null;
 }
 
+/** Karşılamada otomatik verilen takma ad: "Yetişkin B", "Çocuk C", "Bebek D". */
+const AUTO_NICKNAME = /^(Yetişkin|Çocuk|Bebek) ([A-Z])$/;
+
+/**
+ * Otomatik takma ad yaşa uymuyorsa düzeltir (doğum yılı değişince "Yetişkin C" → "Çocuk C"). Kullanıcının yazdığı
+ * ad ve yaşı bilinmeyen kişi olduğu gibi kalır. `months`: ay olarak yaş (bilinmiyorsa negatif).
+ */
+export function autoNickname(nickname: string, months: number): string {
+  const m = AUTO_NICKNAME.exec(nickname);
+  if (!m || months < 0) return nickname;
+  const label = months < 36 ? "Bebek" : months < 18 * 12 ? "Çocuk" : "Yetişkin";
+  return `${label} ${m[2]}`;
+}
+
 export function formHasHealthData(p: HealthFormLike): boolean {
   return !!(p.pregnancyDue || p.breastfeedingForKey || p.hasRegularMeds || p.medsPlanDiscussed || p.dietNote?.trim());
 }

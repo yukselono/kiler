@@ -5,7 +5,7 @@
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { catalogItem, catalogPref, type ListItem, listItem, type Lot, lot, plan, product } from "@/lib/db/schema";
+import { type CatalogItem, catalogItem, catalogPref, type ListItem, listItem, type Lot, lot, plan, product } from "@/lib/db/schema";
 import { STORE_NAME_MAX } from "@/lib/i18n/tr";
 import { listTitleMatches, noteForQuantity, remainingAfter, type SettledListItem } from "@/lib/list-settle";
 import { isHttpUrl } from "@/lib/security/url";
@@ -211,7 +211,14 @@ export async function listPageRows(db: Db, householdId: string) {
     db
       .select({
         li: listItem,
-        priority: catalogItem.defaultPriority,
+        // Plandaki öncelik (senaryo ve hane tercihi uygulanmış): önce satırın planı, yoksa ana plan; plan hedefi yoksa
+        // hanenin öncelik tercihi, o da yoksa katalog varsayılanı.
+        priority: sql<CatalogItem["defaultPriority"] | null>`coalesce(
+          (select t.priority from target t join plan p on p.id = t.plan_id
+            where p.household_id = ${listItem.householdId} and t.catalog_item_id = ${listItem.catalogItemId}
+            order by (t.plan_id = ${listItem.planId}) is true desc, p.evacuation, p.active desc, p.sort
+            limit 1),
+          ${catalogPref.priority}, ${catalogItem.defaultPriority})`,
         // Alındıktan sonra aynı kalemden lot eklendiyse satır stoğa girmiştir ("Stoğa ekle" yeniden önerilmez)
         stocked: sql<boolean>`${listItem.checked} and exists (
           select 1 from ${lot}
@@ -221,6 +228,7 @@ export async function listPageRows(db: Db, householdId: string) {
       })
       .from(listItem)
       .leftJoin(catalogItem, eq(catalogItem.id, listItem.catalogItemId))
+      .leftJoin(catalogPref, and(eq(catalogPref.catalogItemId, listItem.catalogItemId), eq(catalogPref.householdId, householdId)))
       .where(and(eq(listItem.householdId, householdId), eq(listItem.checked, checked)));
   const [open, bought] = await Promise.all([
     select(false),

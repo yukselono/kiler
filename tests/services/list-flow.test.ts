@@ -9,7 +9,7 @@ import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { gapToListInput } from "@/lib/list-input";
 import { createLot } from "@/lib/services/lots";
-import { addToList, groupByStore, listItems } from "@/lib/services/list";
+import { addToList, groupByStore, listItems, listPageRows } from "@/lib/services/list";
 import { loadHouseholdModel, primaryPlan } from "@/lib/services/model";
 import { getPlanStock } from "@/lib/services/targets";
 import { createImportTestDb } from "../import/db";
@@ -124,6 +124,30 @@ describe("alışveriş listesi akışı", () => {
     expect(after.current).toBeCloseTo(before.current + w.quantity, 3);
     expect(after.gap).toBe(0);
     expect(after.ratio).toBe(1);
+  });
+
+  it("satırın önceliği plandan gelir: senaryoda yedek olan kamp ocağı katalogda Kritik olsa da Önemli görünür", async () => {
+    const stove = await catalogId(db, "kamp-ocagi");
+    const gas = await catalogId(db, "kamp-ocagi-kartus");
+    const model = await loadHouseholdModel(db, householdId);
+    const p = primaryPlan(model)!;
+    expect(model.byId.get(stove)!.item.defaultPriority).toBe("kritik");
+    // Planın satırı (planId) ve plansız elle eklenen satır: ikisi de ana planın önceliğini alır
+    await addToList(db, householdId, userId, [
+      { catalogItemId: stove, planId: p.id, quantity: 1, unit: "adet" },
+      { catalogItemId: gas, quantity: 2, unit: "adet" },
+    ]);
+    const prio = async (id: string) => (await listPageRows(db, householdId)).open.find((r) => r.li.catalogItemId === id)?.priority;
+    expect(await prio(stove)).toBe("onemli");
+    expect(await prio(gas)).toBe("onemli");
+
+    // Hiçbir planda hedefi olmayan kalem: hanenin öncelik tercihi, o da yoksa katalog varsayılanı
+    const targeted = new Set((await db.select().from(schema.target)).map((t) => t.catalogItemId));
+    const free = model.catalog.find((c) => !targeted.has(c.item.id) && c.item.category !== "Yapılacak" && c.item.defaultPriority !== "kritik")!;
+    await addToList(db, householdId, userId, [{ catalogItemId: free.item.id, quantity: 1, unit: free.item.unit }]);
+    expect(await prio(free.item.id)).toBe(free.item.defaultPriority);
+    await db.insert(schema.catalogPref).values({ householdId, catalogItemId: free.item.id, priority: "kritik" });
+    expect(await prio(free.item.id)).toBe("kritik");
   });
 
   it("başka hanenin listesi görünmez; başka hanenin planına bağlı ekleme reddedilir", async () => {

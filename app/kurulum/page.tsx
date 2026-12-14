@@ -36,5 +36,15 @@ async function Onboarding({ searchParams }: { searchParams: PageProps<"/kurulum"
     childLock: t.child_lock,
     isHigh: t.is_high,
   }));
-  return <OnboardingWizard templates={templates} today={todayInTz(env.defaultTz)} firstHousehold={memberships.length === 0} />;
+  const balconyTemplates = loadLocationTemplates()
+    .filter((t) => t.balcony)
+    .map((t) => t.name);
+  return (
+    <OnboardingWizard
+      templates={templates}
+      balconyTemplates={balconyTemplates}
+      today={todayInTz(env.defaultTz)}
+      firstHousehold={memberships.length === 0}
+    />
+  );
 }

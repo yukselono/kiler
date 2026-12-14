@@ -159,6 +159,8 @@ export interface AlertHousehold {
   seasonSummerStart: string;
   /** IANA saat dilimi, varsayılan 'Europe/Istanbul' (evaluate kullanmaz; zamanlama fonksiyonlarına verilir) */
   timezone: string;
+  /** Hanenin kurulduğu gün (YYYY-MM-DD, hane saat diliminde): yeni hanede kritik eksik bildirimi bekletilir */
+  createdOn?: string | null;
 }
 
 /** Günlük hava tahmini (Open-Meteo, yaklaşık konum); değerler bilinmiyorsa null. */

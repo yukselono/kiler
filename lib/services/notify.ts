@@ -375,7 +375,9 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
 
         // --- Haftalık özet ---
         if (isDigestDue(now, settings, m.lastDigestAt, tz)) {
-          const digest = await buildDigest(db, hh, u, alerts, now, settingsUrl, opts.globalCatalog);
+          // Gönderim zamanı gelmemiş uyarılar (ör. yeni hanenin ilk günlerindeki kritik eksikler) özete de girmez.
+          const due = alerts.filter((a) => !a.sendAfter || a.sendAfter <= now);
+          const digest = await buildDigest(db, hh, u, due, now, settingsUrl, opts.globalCatalog);
           // Özet dilimi e-postadan önce işaretlenir: gönderimden sonra çökme özeti yeniden göndermez.
           // (Önceki davranış korunur: gönderilemeyen özet bir sonraki haftaya kalır.)
           await db.transaction(async (tx) => {

@@ -357,6 +357,7 @@ Kurallar:
 | Günlük gaz tüketimi | `100 g + 25 g × kişi sayısı` (yaklaşık 1 saat ocak/gün: sıcak su + 1–2 öğün) |
 | Kartuş boyutu | ürüne göre (227 g, 450 g…) |
 | Ocak | 1 adet; kartuş ve ocak valf tipi eşleşmeli (katalogda `valve_type`) |
+| Öncelik | Asıl ocak senaryoda çalışmıyorsa kamp ocağı ve kartuş Kritik; çalışıyorsa yedek olarak Önemli |
 | Çakmak | 3 adet; kibrit 2 kutu |
 | Manuel konserve açacağı | 2 adet (kolay açılır kapaklı olmayan konserve varsa Kritik) |
 
@@ -416,7 +417,7 @@ Hane: **Yetişkin A** (erkek, 40), **Yetişkin B** (kadın, 35, emziriyor), **Be
 | `EXPIRED_STT` | STT geçti | 0 gün | Kritik | Anlık: "tüketmeyin, atın" |
 | `EXPIRED_TETT` | TETT geçti | 0 gün | Orta | Özet: "kalite düşmüş olabilir; kontrol edip tüketin ya da yenileyin" |
 | `EXPIRED_SKT` | Gıda dışı SKT geçti (ilaç, CO sensörü, yangın tüpü) | 0 gün | Kritik | Anlık |
-| `MISSING_CRITICAL` | Kritik kalem hedefin altında | %100'ün altı | Yüksek | Anlık (günde en fazla bir), sonra özet |
+| `MISSING_CRITICAL` | Kritik kalem hedefin altında | %100'ün altı | Yüksek | Anlık (günde en fazla bir), sonra özet. Yeni hanede ilk 3 gün e-posta ve bildirim gitmez (uygulamada görünür) |
 | `BELOW_TARGET` | Diğer kalemler hedefin altında | %80'in altı | Düşük | Özet |
 | `NO_DATE` | Tarih gerektiren kalemin lotunda tarih yok | 7 gün sonra | Düşük | Özet: "tur modunda tamamla" |
 | `CHECK_DUE` | Bakım zamanı | Powerbank şarjı 90 gün · pil testi 180 gün · yangın tüpü basıncı 365 gün · CO dedektörü testi 30 gün, pili 365 gün · ilk yardım çantası 365 gün | Orta | Özet |
@@ -452,7 +453,7 @@ flowchart TD
 ```
 
 - Türkiye 2016'dan beri kalıcı olarak UTC+3. Zamanlayıcılar (Vercel Cron, GitHub Actions) UTC ile çalışır: 08:00 TR = `0 5 * * *`.
-- **Haftalık özet:** varsayılan Pazar 10:00 (kullanıcı değiştirebilir).
+- **Haftalık özet:** varsayılan Pazar 10:00 (kullanıcı değiştirebilir). Gönderim zamanı gelmemiş uyarılar özete girmez.
 - **Sessiz saatler:** 22:00–08:00. Bu aralıkta tetiklenen anlık uyarılar 08:00'de gönderilir.
 
 ### 7.4 E-posta içeriği

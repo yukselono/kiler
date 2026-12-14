@@ -2,6 +2,7 @@
 # heated: ısıtılan alan mı · winter_min_c / summer_max_c: bilinmiyorsa boş (kışın donma testi görevi açılır)
 # sunlight: güneş alıyor mu · humidity: normal|humid · floor_level_open: yere yakın ve kapaksız/kilitsiz
 # child_lock: çocuk kilidi var mı · is_high: üst dolap (ağır ürünler depremde düşebilir)
+# balcony: balkonda (evde balkon yoksa karşılama ekranında seçili gelmez)
 
 - name: Mutfak dolabı
   heated: true
@@ -44,6 +45,7 @@
   is_high: false
 
 - name: Kapalı balkon dolabı
+  balcony: true
   heated: false
   winter_min_c: null
   summer_max_c: 40

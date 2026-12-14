@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { onboardingSchema } from "@/lib/schemas";
+import { getDashboard } from "@/lib/services/dashboard";
 import { BAG_PLAN_NAME, homePlanName } from "@/lib/services/household";
 import { createImportTestDb } from "../import/db";
 import { makeUser } from "../settings/db";
@@ -148,6 +149,23 @@ describe("createHousehold (karşılama)", () => {
     expect(() => onboardingSchema.parse(onboardingInput({ plan: { days: 0 } }))).toThrow(/En az 1 gün/);
     const parsed = onboardingSchema.parse({ ...onboardingInput(), pets: undefined, locations: undefined, createBagPlan: undefined });
     expect(parsed).toMatchObject({ pets: [], locations: [], createBagPlan: true, healthConsent: false });
+  });
+
+  it("yeni hanenin panosu: kritik eksikler görünür; nakit ve belge kopyası listeye eklenecekler arasında değil", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const d = await getDashboard(db, id, TODAY);
+    expect(d.lotCount).toBe(0);
+    const gap = async (slug: string) => {
+      const itemId = await catalogId(db, slug);
+      return d.criticalGaps.find((g) => g.catalogItemId === itemId);
+    };
+    expect(await gap("icme-suyu")).toMatchObject({ buyable: true });
+    expect(await gap("nakit-para")).toMatchObject({ buyable: false });
+    expect(await gap("belge-kopyalari")).toMatchObject({ buyable: false });
+    // Doğalgazlı ocak elektrik + su kesintisinde çalışır: kamp ocağı ve kartuş yedek, Kritik eksiklerde yok
+    expect(await gap("kamp-ocagi")).toBeUndefined();
+    expect(await gap("kamp-ocagi-kartus")).toBeUndefined();
   });
 
   it("aynı kullanıcı ikinci hane kurabilir; haneler birbirine karışmaz", async () => {

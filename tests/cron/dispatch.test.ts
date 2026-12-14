@@ -205,3 +205,34 @@ describe("dispatchHousehold: e-posta içeriği", () => {
     expect(instantMails()).toHaveLength(0);
   });
 });
+
+describe("dispatchHousehold: yeni hane", () => {
+  it("kritik eksikler ilk 3 gün e-postayla gitmez (özete de girmez); 3. gün 08:00'den sonra gider", async () => {
+    const ctx = await makeAlertingHousehold(db);
+    // Hane dün kuruldu (TR saatiyle 8 Aralık)
+    await db.update(schema.household).set({ createdAt: new Date(NOW.getTime() - DAY) }).where(eq(schema.household.id, ctx.householdId));
+    await evaluateHousehold(db, ctx.householdId, { now: NOW });
+    const alerts = await db.select().from(schema.alert).where(eq(schema.alert.householdId, ctx.householdId));
+    const critical = new Set(alerts.filter((a) => a.rule === "MISSING_CRITICAL").map((a) => a.id));
+    expect(critical.size).toBeGreaterThan(0);
+    for (const a of alerts.filter((x) => critical.has(x.id))) expect(a.sendAfter).toEqual(new Date("2026-12-11T05:00:00Z"));
+    // Diğer anlık uyarılar (tarihi geçmiş pil) beklemez
+    expect(alerts.find((a) => a.rule === "EXPIRED_SKT")!.sendAfter!.getTime()).toBeLessThanOrEqual(NOW.getTime());
+
+    const first = await dispatchHousehold(db, ctx.householdId, NOW);
+    expect(first).toMatchObject({ instantEmails: 1, digestEmails: 1 });
+    const sentEarly = await deliveriesFor(db, ctx.userId);
+    expect(sentEarly.some((d) => critical.has(d.alertId))).toBe(false);
+
+    // 10 Aralık: hâlâ bekliyor
+    await dispatchHousehold(db, ctx.householdId, new Date("2026-12-10T05:30:00Z"));
+    expect((await deliveriesFor(db, ctx.userId)).some((d) => critical.has(d.alertId))).toBe(false);
+
+    // 11 Aralık 08:00 TR sonrası: kritik eksikler tek e-postada
+    mail.sent = [];
+    await dispatchHousehold(db, ctx.householdId, new Date("2026-12-11T05:30:00Z"));
+    expect(instantMails()).toHaveLength(1);
+    const sent = (await deliveriesFor(db, ctx.userId)).filter((d) => critical.has(d.alertId) && d.channel === "instant");
+    expect(sent.length).toBe(critical.size);
+  });
+});

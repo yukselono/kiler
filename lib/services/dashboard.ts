@@ -1,5 +1,6 @@
 /** Pano verisi (SPEC §5.13): skorlar, "bu hafta" kartları, mevsim, 12 aylık tarih çizelgesi, harcama. */
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { isBuyable } from "@/lib/catalog/buyable";
 import { addDays, annualDate, monthKey, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { catalogItem, check, location, lot, orderLine, orders, product, scoreSnapshot } from "@/lib/db/schema";
@@ -127,6 +128,11 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
     .filter((l) => l.target.priority === "kritik" && l.gap > 0)
     .map((l) => ({
       catalogItemId: l.catalogItemId,
+      // Nakit, belge kopyası gibi hazırlanan kalemler eksik görünür ama listeye eklenmez
+      buyable: (() => {
+        const item = model.byId.get(l.catalogItemId)?.item;
+        return item ? isBuyable(item, l.target.priority) : false;
+      })(),
       planId: primaryStock!.plan.id,
       name: model.bySlug.get(l.slug)?.item.name ?? l.slug,
       category: model.bySlug.get(l.slug)?.item.category ?? "",

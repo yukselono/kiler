@@ -9,6 +9,7 @@ import type { PrefDrawerData } from "@/components/plan/pref-drawer";
 import { TargetRow, type TargetRowData } from "@/components/plan/target-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isBuyable, TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
@@ -27,7 +28,6 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = { title: "Plan ve öneriler" };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? undefined;
-const TASK_CATEGORY = "Yapılacak";
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
 function toSummary(p: Plan): PlanSummary {
@@ -126,7 +126,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         trace: l.target.trace,
         note: l.target.note ?? null,
         onList: onList.has(l.catalogItemId),
-        listable: entry.item.category !== TASK_CATEGORY && l.target.priority !== "doktora",
+        listable: isBuyable(entry.item, l.target.priority),
         stockNote: l.stockNote ?? null,
         prefs: writable && entry.item.category !== TASK_CATEGORY ? prefsFor(entry) : null,
         category: entry.item.category,
@@ -155,6 +155,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
     .map((c) => ({ id: c.item.id, name: c.item.name, category: c.item.category, unit: c.item.unit }))
     .sort((a, b) => order(a.category) - order(b.category) || a.name.localeCompare(b.name, "tr"));
   const filterHref = (g: string) => `/plan?plan=${current.id}${g === "hepsi" ? "" : `&goster=${g}`}`;
+  const welcome = one(sp.ilk) === "1";
 
   return (
     <div className="space-y-6">
@@ -164,12 +165,13 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         action={writable ? <NewPlanButton home={home} /> : null}
       />
 
-      {one(sp.ilk) === "1" ? (
+      {welcome ? (
         <section className="space-y-3 rounded-2xl border border-primary/40 bg-primary/10 p-4" data-testid="welcome">
           <h2 className="font-semibold">İlk önerileriniz hazır</h2>
           <p className="text-sm">
-            Haneniz için {rows.length} kalemlik bir hedef listesi hesaplandı. Şimdi elinizdeki stoğu girin: evde dolaşırken tur modunu kullanın ya da
-            mevcut tablonuzu içe aktarın.
+            {model.people.length} kişi ve {durationLabel(current.days)} için {rows.length} kalemlik bir hedef listesi hesaplandı. Şimdi elinizdeki
+            stoğu girin: evde dolaşırken tur modunu kullanın ya da mevcut tablonuzu içe aktarın. Eksikleri tek dokunuşla alışveriş listesine de
+            ekleyebilirsiniz.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <Button asChild className="h-12">
@@ -183,6 +185,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               </Link>
             </Button>
           </div>
+          {writable ? <AddGapsButton items={gaps} variant="outline" label={`Eksikleri alışveriş listesine ekle (${gaps.length})`} /> : null}
         </section>
       ) : null}
 
@@ -269,7 +272,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         ) : null}
       </section>
 
-      {writable ? <AddGapsButton items={gaps} label={`Tüm eksikleri listeye ekle (${gaps.length})`} /> : null}
+      {writable && !welcome ? <AddGapsButton items={gaps} label={`Tüm eksikleri listeye ekle (${gaps.length})`} /> : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Filtre" className="flex gap-2">

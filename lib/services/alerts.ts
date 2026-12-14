@@ -142,7 +142,12 @@ export async function buildAlertState(
 
   const forecast = await forecastPromise;
   return {
-    household: { seasonWinterStart: hh.seasonWinterStart, seasonSummerStart: hh.seasonSummerStart, timezone: hh.timezone },
+    household: {
+      seasonWinterStart: hh.seasonWinterStart,
+      seasonSummerStart: hh.seasonSummerStart,
+      timezone: hh.timezone,
+      createdOn: todayInTz(hh.timezone, hh.createdAt),
+    },
     weather: forecast ? { days: forecast.days, place: findProvince(hh.city)?.name ?? null } : null,
     people: model.people.map((p) => ({
       id: p.id,
