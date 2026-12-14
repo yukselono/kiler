@@ -13,6 +13,13 @@ updates:
     groups:
       kucuk-guncellemeler:
         update-types: [minor, patch]
+    ignore:
+      # TypeScript 7: typescript-eslint desteklemiyor (CI'da lint kırılır). Destek gelince bu kural kaldırılır.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Tür tanımları çalışma ortamının Node sürümünü izler (package.json "engines": 24.x). Node yükseltilince kaldırılır.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "Bağımlılık"
 
