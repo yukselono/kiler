@@ -43,19 +43,27 @@ jobs:
         if: steps.cfg.outputs.enabled == 'true'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common age
+          sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
           sudo apt-get install -y -qq postgresql-client-18
+          # age 1.4: kuantum sonrası (age1pq1…) alıcıları açar; Ubuntu paketindeki eski sürüm açamaz.
+          # go install, indirdiğini Go'nun sağlama toplamı veritabanıyla (sum.golang.org) doğrular.
+          GOTOOLCHAIN=auto go install filippo.io/age/cmd/age@v1.4.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Döküm al, doğrula, şifrele
         if: steps.cfg.outputs.enabled == 'true'
         run: |
           set -euo pipefail
           umask 077
+          age --version
           STAMP=$(date -u +%Y%m%dT%H%M%SZ)
           PLAIN="$RUNNER_TEMP/kiler.dump"
           OUT="kiler-$STAMP.dump.age"
+          # Yalnızca uygulamanın şemaları: Neon'un kendi şemaları (ör. neon_auth) yedek rolüyle okunamaz
+          # ve uygulama tarafından kullanılmaz.
           /usr/lib/postgresql/18/bin/pg_dump --format=custom --compress=9 --no-owner --no-privileges \
+            --schema=public --schema=drizzle \
             --dbname="$BACKUP_DATABASE_URL" --file="$PLAIN"
           TABLES=$(/usr/lib/postgresql/18/bin/pg_restore --list "$PLAIN" | grep -c " TABLE DATA " || true)
           if [ "$TABLES" -lt 10 ]; then

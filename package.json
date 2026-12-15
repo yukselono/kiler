@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:migrate": "tsx scripts/migrate.ts",
+    "db:yedek-baglantisi": "tsx scripts/yedek-baglantisi.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "cron:daily": "tsx scripts/cron-daily.ts",
