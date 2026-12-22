@@ -45,8 +45,9 @@ async function HouseholdSettings() {
           winterStart: parseMonthDay(h.seasonWinterStart, DEFAULT_WINTER_START),
           summerStart: parseMonthDay(h.seasonSummerStart, DEFAULT_SUMMER_START),
         }}
-      />
-      <StoveValveSection household={h} writable={writable} />
+      >
+        <StoveValveSection household={h} writable={writable} />
+      </HouseholdForm>
     </>
   );
 }

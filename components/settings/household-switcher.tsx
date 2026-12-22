@@ -16,7 +16,7 @@ export interface HouseholdOption {
 export function HouseholdSwitcher({ households, currentId }: { households: HouseholdOption[]; currentId: string }) {
   const { pending, run } = useAction();
   return (
-    <div role="radiogroup" aria-label="Etkin hane" aria-busy={pending} className="overflow-hidden rounded-2xl border bg-card">
+    <div role="radiogroup" aria-label="Etkin hane" aria-busy={pending} className="overflow-hidden rounded-[1.375rem] bg-card dark:border">
       {households.map((h, i) => {
         const active = h.id === currentId;
         return (
@@ -46,7 +46,7 @@ export function HouseholdSwitcher({ households, currentId }: { households: House
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{h.name}</span>
-              <span className="block text-xs text-muted-foreground">{roleLabel[h.role]}</span>
+              <span className="block text-sm text-muted-foreground">{roleLabel[h.role]}</span>
             </span>
             {active ? <Check className="size-5 text-primary" aria-label="Etkin" /> : null}
           </button>

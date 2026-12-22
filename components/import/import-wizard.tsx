@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, RotateCcw, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
@@ -8,8 +8,9 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatLotDate } from "@/lib/dates";
-import { dateTypeLabel, formatMoney, formatNumber, lotStatusLabel, orderStatusLabel, priorityLabel } from "@/lib/i18n/tr";
+import { dateTypeHelp, dateTypeLabel, formatMoney, formatNumber, lotStatusLabel, orderStatusLabel, priorityLabel } from "@/lib/i18n/tr";
 import type { ImportPlan, ImportReport, PlannedLot, PlannedRow, RowOverride } from "@/lib/import/types";
+import { SectionTitle, settingsCard } from "@/components/settings/settings-header";
 import { cn } from "@/lib/utils";
 
 export interface ImportPlanOption {
@@ -109,111 +110,112 @@ export function ImportWizard({
 
   if (report) return <ReportView report={report} planId={planId} onReset={reset} />;
 
+  // Geniş ekranda form sağ sütunda kalır; önizleme ve sonuç bütün genişliğe yayılır (settingsColumns ızgarası).
   return (
-    <div className="space-y-4">
-      <section className="space-y-4 rounded-xl border bg-card p-4" aria-labelledby="import-file-heading">
-        <h2 id="import-file-heading" className="flex items-center gap-2 text-lg font-semibold">
-          <Upload className="size-5" aria-hidden /> Tablodan içe aktar
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Google Sheets&apos;te <strong>Dosya → İndir → Microsoft Excel (.xlsx)</strong> ile indirin. &quot;Liste&quot; sayfasındaki her satır bir katalog
-          kalemine eşlenir ya da yeni kalem olur; &quot;Siparişler&quot; sayfası varsa siparişler, Kiler&apos;den dışa aktarılan dosyadaki &quot;Lotlar&quot; sayfası varsa lotlar
-          da (konum, tarih ve durumuyla) alınır. Önce önizleme gösterilir, onaylamadan
-          hiçbir şey kaydedilmez.
-        </p>
-
-        <div className="space-y-2">
-          <p className="text-sm font-medium">Dosya (.xlsx ya da .csv)</p>
-          <div className="flex items-center gap-3">
-            <input
-              ref={inputRef}
-              id="import-file"
-              type="file"
-              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-              className="peer sr-only"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null);
-                setPreview(null);
-                setOverrides({});
-                setError(null);
-              }}
-              data-testid="import-file"
-            />
-            <label
-              htmlFor="import-file"
-              className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border bg-secondary px-4 font-medium text-secondary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
-            >
-              <FileSpreadsheet className="size-4" aria-hidden /> {file ? "Değiştir" : "Dosya seç"}
-            </label>
-            <span className="min-w-0 truncate text-sm text-muted-foreground">{file ? file.name : "Dosya seçilmedi"}</span>
-          </div>
-        </div>
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Gıdalardaki tarih türü</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {(["TETT", "STT"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={foodDateType === t}
-                onClick={() => {
-                  setFoodDateType(t);
-                  if (preview) void send(true, { dateType: t });
-                }}
-                className={cn(
-                  "min-h-12 rounded-lg border px-3 py-2 text-left text-sm",
-                  foodDateType === t ? "border-primary bg-primary/10 font-semibold" : "bg-background",
-                )}
-              >
-                {t} <span className="block text-xs font-normal text-muted-foreground">{dateTypeLabel[t]}</span>
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">Gıda dışı ürünlerin tarihleri SKT olarak kaydedilir; lot ayrıntısından tek tek değiştirebilirsiniz.</p>
-        </fieldset>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="import-plan" className="text-sm font-medium">
-              Tablodaki miktarlar hangi planın hedefi olsun?
-            </label>
-            <select id="import-plan" className={selectClass} value={planId} onChange={(e) => setPlanId(e.target.value)}>
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="import-location" className="text-sm font-medium">
-              Yeni lotların konumu
-            </label>
-            <select id="import-location" className={selectClass} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-              <option value="">Konumsuz (sonra tur modunda atayın)</option>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {error ? (
-          <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {error}
+    <div className="space-y-4 lg:contents">
+      <section aria-labelledby="import-file-heading" className="min-w-0">
+        <SectionTitle id="import-file-heading">Tablodan içe aktar</SectionTitle>
+        <div className={cn(settingsCard, "space-y-4")}>
+          <p className="text-sm text-muted-foreground">
+            Google Sheets&apos;te <strong>Dosya → İndir → Microsoft Excel (.xlsx)</strong> ile indirin. &quot;Liste&quot; sayfasındaki her satır bir katalog
+            kalemine eşlenir ya da yeni kalem olur; &quot;Siparişler&quot; sayfası varsa siparişler, Kiler&apos;den dışa aktarılan dosyadaki &quot;Lotlar&quot; sayfası varsa lotlar
+            da (konum, tarih ve durumuyla) alınır. Önce önizleme gösterilir, onaylamadan
+            hiçbir şey kaydedilmez.
           </p>
-        ) : null}
 
-        {!preview ? (
-          <Button className="h-12 w-full text-base" disabled={!file || busy !== null || !planId} onClick={() => void send(true)} data-testid="import-preview">
-            {busy === "preview" ? <Loader2 className="animate-spin" aria-hidden /> : <FileSpreadsheet aria-hidden />}
-            Önizle
-          </Button>
-        ) : null}
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Dosya (.xlsx ya da .csv)</p>
+            <div className="flex items-center gap-3">
+              <input
+                ref={inputRef}
+                id="import-file"
+                type="file"
+                accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                className="peer sr-only"
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null);
+                  setPreview(null);
+                  setOverrides({});
+                  setError(null);
+                }}
+                data-testid="import-file"
+              />
+              <label
+                htmlFor="import-file"
+                className="inline-flex h-12 shrink-0 cursor-pointer items-center gap-2 rounded-lg border bg-secondary px-4 font-medium text-secondary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+              >
+                <FileSpreadsheet className="size-4" aria-hidden /> {file ? "Değiştir" : "Dosya seç"}
+              </label>
+              <span className="min-w-0 truncate text-sm text-muted-foreground">{file ? file.name : "Dosya seçilmedi"}</span>
+            </div>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Gıdalardaki tarih türü</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(["TETT", "STT"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={foodDateType === t}
+                  onClick={() => {
+                    setFoodDateType(t);
+                    if (preview) void send(true, { dateType: t });
+                  }}
+                  className={cn(
+                    "min-h-12 rounded-xl border px-4 py-2.5 text-left text-sm font-medium",
+                    foodDateType === t ? "border-primary bg-primary/10 ring-1 ring-primary" : "bg-background",
+                  )}
+                >
+                  {t} <span className="block text-sm font-normal text-muted-foreground">{dateTypeHelp[t].split(":")[0]}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground">Gıda dışı ürünlerin tarihleri SKT olarak kaydedilir; lot ayrıntısından tek tek değiştirebilirsiniz.</p>
+          </fieldset>
+
+          <div className="grid gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="import-plan" className="text-sm font-medium">
+                Tablodaki miktarlar hangi planın hedefi olsun?
+              </label>
+              <select id="import-plan" className={selectClass} value={planId} onChange={(e) => setPlanId(e.target.value)}>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="import-location" className="text-sm font-medium">
+                Yeni lotların konumu
+              </label>
+              <select id="import-location" className={selectClass} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                <option value="">Konumsuz (sonra tur modunda atayın)</option>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {error ? (
+            <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {error}
+            </p>
+          ) : null}
+
+          {!preview ? (
+            <Button className="h-12 w-full text-base" disabled={!file || busy !== null || !planId} onClick={() => void send(true)} data-testid="import-preview">
+              {busy === "preview" ? <Loader2 className="animate-spin" aria-hidden /> : <FileSpreadsheet aria-hidden />}
+              Önizle
+            </Button>
+          ) : null}
+        </div>
       </section>
 
       {preview ? (
@@ -237,7 +239,7 @@ function Stat({ label, value, tone }: { label: string; value: string | number; t
   return (
     <div className="rounded-lg border bg-background p-3">
       <div className={cn("text-xl font-semibold tabular-nums", tone === "warn" && "text-warning-foreground dark:text-warning", tone === "ok" && "text-success")}>{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-sm text-muted-foreground">{label}</div>
     </div>
   );
 }
@@ -284,9 +286,9 @@ function PreviewView({
   ];
 
   return (
-    <section className="space-y-4" aria-labelledby="import-preview-heading" data-testid="import-preview-result">
-      <div className="space-y-3 rounded-xl border bg-card p-4">
-        <h2 id="import-preview-heading" className="text-lg font-semibold">
+    <section className="min-w-0 space-y-4 lg:col-span-2 lg:mt-5" aria-labelledby="import-preview-heading" data-testid="import-preview-result">
+      <div className={cn(settingsCard, "space-y-3")}>
+        <h2 id="import-preview-heading" className="text-[1.1875rem] leading-tight font-semibold tracking-tight">
           Önizleme
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -346,7 +348,7 @@ function PreviewView({
         ))}
       </div>
 
-      <ul className={cn("space-y-2", busy === "preview" && "opacity-60")} aria-busy={busy === "preview"}>
+      <ul className={cn("grid gap-2 lg:grid-cols-2 lg:gap-x-5", busy === "preview" && "opacity-60")} aria-busy={busy === "preview"}>
         {rows.map((r) => (
           <RowCard key={r.rowNumber} row={r} override={overrides[r.rowNumber]} disabled={busy !== null} onOverride={onOverride} />
         ))}
@@ -354,7 +356,7 @@ function PreviewView({
       </ul>
 
       {plan.ignored.length ? (
-        <details className="rounded-xl border bg-card p-4">
+        <details className="rounded-[1.375rem] bg-card p-4 dark:border lg:px-6">
           <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Alınmayan {plan.ignored.length} satır (başlık, açıklama, toplam)</summary>
           <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
             {plan.ignored.map((g) => (
@@ -370,7 +372,7 @@ function PreviewView({
       {plan.lots?.length ? <SheetLotsView lots={plan.lots} /> : null}
 
       {plan.orders.length ? (
-        <details className="rounded-xl border bg-card p-4">
+        <details className="rounded-[1.375rem] bg-card p-4 dark:border lg:px-6">
           <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Siparişler ({plan.orders.length})</summary>
           <ul className="mt-2 space-y-2 text-sm">
             {plan.orders.map((o) => (
@@ -406,7 +408,7 @@ function PreviewView({
 function SheetLotsView({ lots }: { lots: PlannedLot[] }) {
   const skipped = lots.filter((l) => l.action === "skip").length;
   return (
-    <details className="rounded-xl border bg-card p-4" open={skipped > 0} data-testid="import-sheet-lots">
+    <details className="rounded-[1.375rem] bg-card p-4 dark:border lg:px-6" open={skipped > 0} data-testid="import-sheet-lots">
       <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
         Lotlar ({lots.length - skipped}
         {skipped ? `, ${skipped} atlanacak` : ""})
@@ -419,7 +421,7 @@ function SheetLotsView({ lots }: { lots: PlannedLot[] }) {
                 {l.matchedName ?? l.itemName}
                 {l.matchedName && l.matchedName !== l.itemName ? <span className="font-normal text-muted-foreground"> ← {l.itemName}</span> : null}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">{l.rowNumber}. satır</span>
+              <span className="shrink-0 text-sm text-muted-foreground">{l.rowNumber}. satır</span>
             </div>
             {l.action === "skip" ? (
               <p className="text-warning-foreground dark:text-warning">Atlanacak: {l.reason}</p>
@@ -459,14 +461,14 @@ function RowCard({
   const value = override?.action ?? (override?.catalogSlug ? `slug:${override.catalogSlug}` : "");
   const target = row.quantity.target;
   return (
-    <li className="space-y-2 rounded-xl border bg-card p-3" data-testid="import-row" data-action={row.action}>
+    <li className="space-y-2 rounded-[1.375rem] bg-card p-4 dark:border lg:px-6" data-testid="import-row" data-action={row.action}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-medium">
-            <span className="mr-1 text-xs tabular-nums text-muted-foreground">{row.rowNumber}.</span>
+            <span className="mr-1 text-sm tabular-nums text-muted-foreground">{row.rowNumber}.</span>
             {row.name || "(adsız)"}
           </div>
-          <div className="text-xs text-muted-foreground">
+          <div className="text-sm text-muted-foreground">
             {row.category ?? "Kategori yok"}
             {row.priority ? ` · ${priorityLabel[row.priority]}` : ""}
           </div>
@@ -556,9 +558,9 @@ function ReportView({ report, planId, onReset }: { report: ImportReport; planId:
   const warnings = report.messages.filter((m) => m.level === "warning");
   const infos = report.messages.filter((m) => m.level === "info");
   return (
-    <section className="space-y-4" aria-labelledby="import-report-heading" data-testid="import-report">
-      <div className="space-y-3 rounded-xl border bg-card p-4">
-        <h2 id="import-report-heading" className="flex items-center gap-2 text-lg font-semibold">
+    <section className="min-w-0 space-y-4 lg:col-span-2 lg:mt-5" aria-labelledby="import-report-heading" data-testid="import-report">
+      <div className={cn(settingsCard, "space-y-3")}>
+        <h2 id="import-report-heading" className="flex items-center gap-2 text-[1.1875rem] leading-tight font-semibold tracking-tight">
           <CheckCircle2 className="size-5 text-success" aria-hidden /> İçe aktarma tamamlandı
         </h2>
         <div className="grid grid-cols-3 gap-2">
@@ -584,7 +586,7 @@ function ReportView({ report, planId, onReset }: { report: ImportReport; planId:
       </div>
 
       {warnings.length || infos.length ? (
-        <details className="rounded-xl border bg-card p-4" open={warnings.length > 0 && warnings.length <= 10}>
+        <details className="rounded-[1.375rem] bg-card p-4 dark:border lg:px-6" open={warnings.length > 0 && warnings.length <= 10}>
           <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">
             Notlar ({warnings.length} uyarı, {infos.length} bilgi)
           </summary>

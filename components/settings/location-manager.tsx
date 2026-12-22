@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { AddButton, EditorActions, EntityCard, SummaryRow } from "./entity-ui";
 import { openLabels, PrintLabelsLink } from "./print-labels";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsCard, settingsColumns, settingsEmpty, settingsList } from "./settings-header";
 import { useAction } from "@/components/app/use-action";
 
 export interface LocationRow {
@@ -100,93 +100,95 @@ export function LocationManager({
   const selectedIds = locations.filter((l) => selected.has(l.id)).map((l) => l.id);
 
   return (
-    <div className="space-y-2">
-      <section aria-labelledby="labels-title" className="space-y-3 rounded-2xl border bg-card p-4">
-        <h2 id="labels-title" className="text-lg font-semibold">
-          QR etiketleri
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          A4 kâğıda yazdırın (sayfada 12 etiket), kesin ve dolaplara yapıştırın. Telefon kamerasıyla okutunca o konumdaki
-          ürünler açılır; etiket tek başına bilgi göstermez, giriş gerekir.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <PrintLabelsLink variant="default" className="min-w-48 flex-1" disabled={locations.length === 0}>
-            Tüm etiketleri yazdır
-          </PrintLabelsLink>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-12 flex-1"
-            aria-pressed={selecting}
-            disabled={locations.length === 0}
-            onClick={() => {
-              setSelecting((s) => !s);
-              setSelected(new Set());
-            }}
-          >
-            {selecting ? "Seçimi kapat" : "Seçerek yazdır"}
-          </Button>
-        </div>
-      </section>
-
-      <section aria-labelledby="locations-title">
-        <SectionTitle id="locations-title">Konumlar ({locations.length})</SectionTitle>
-        {selecting ? (
-          <p className="mb-3 text-sm text-muted-foreground" aria-live="polite">
-            Yazdırılacak konumlara dokunun. {selectedIds.length} konum seçildi.
-          </p>
-        ) : (
-          <p className="mb-3 text-sm text-muted-foreground">
-            Sıcaklık, güneş ve nem bilgisi mevsim uyarılarında kullanılır (ör. kışın donan balkon dolabındaki su).
-          </p>
-        )}
-        {locations.length === 0 && drafts.length === 0 ? (
-          <p className="mb-3 rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">
-            Henüz konum yok. Ürünleri sakladığınız yerleri ekleyin: mutfak dolabı, kiler, merdiven altı, balkon dolabı…
-          </p>
-        ) : null}
-        <ul className="space-y-3">
-          {locations.map((l) =>
-            selecting ? (
-              <SelectableLocation
-                key={l.id}
-                row={l}
-                selected={selected.has(l.id)}
-                onToggle={() => toggleSelected(l.id)}
-              />
-            ) : (
-              <LocationItem
-                key={l.id}
-                householdId={householdId}
-                row={l}
-                writable={writable}
-                open={openIds.has(l.id)}
-                onOpenChange={(o) => setOpen(l.id, o)}
-              />
-            ),
-          )}
-          {!selecting
-            ? drafts.map((d) => (
-                <LocationItem
-                  key={d.key}
-                  householdId={householdId}
-                  row={{ id: "", form: d.value, activeLots: 0, freezeTestPending: false }}
-                  isNew
-                  writable={writable}
-                  open
-                  onOpenChange={() => setDrafts((arr) => arr.filter((x) => x.key !== d.key))}
-                />
-              ))
-            : null}
-        </ul>
-        {writable && !selecting ? (
-          <div className="mt-3">
-            <AddButton onClick={() => setDrafts((arr) => [...arr, { key: `yeni-${++draftSeq}`, value: { ...EMPTY_LOCATION } }])}>
-              Konum ekle
-            </AddButton>
+    <div>
+      <div className={settingsColumns}>
+        <section aria-labelledby="labels-title">
+          <SectionTitle id="labels-title">QR etiketleri</SectionTitle>
+          <div className={cn(settingsCard, "space-y-4")}>
+            <p className="text-sm text-muted-foreground">
+              A4 kâğıda yazdırın (sayfada 12 etiket), kesin ve dolaplara yapıştırın. Telefon kamerasıyla okutunca o konumdaki
+              ürünler açılır; etiket tek başına bilgi göstermez, giriş gerekir.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <PrintLabelsLink variant="default" className="min-w-48 flex-1" disabled={locations.length === 0}>
+                Tüm etiketleri yazdır
+              </PrintLabelsLink>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 flex-1"
+                aria-pressed={selecting}
+                disabled={locations.length === 0}
+                onClick={() => {
+                  setSelecting((s) => !s);
+                  setSelected(new Set());
+                }}
+              >
+                {selecting ? "Seçimi kapat" : "Seçerek yazdır"}
+              </Button>
+            </div>
           </div>
-        ) : null}
-      </section>
+        </section>
+
+        <section aria-labelledby="locations-title">
+          <SectionTitle id="locations-title">Konumlar ({locations.length})</SectionTitle>
+          {selecting ? (
+            <p className="mb-3 px-1 text-sm text-muted-foreground" aria-live="polite">
+              Yazdırılacak konumlara dokunun. {selectedIds.length} konum seçildi.
+            </p>
+          ) : (
+            <p className="mb-3 px-1 text-sm text-muted-foreground">
+              Sıcaklık, güneş ve nem bilgisi mevsim uyarılarında kullanılır (ör. kışın donan balkon dolabındaki su).
+            </p>
+          )}
+          {locations.length === 0 && drafts.length === 0 ? (
+            <p className={settingsEmpty}>
+              Henüz konum yok. Ürünleri sakladığınız yerleri ekleyin: mutfak dolabı, kiler, merdiven altı, balkon dolabı…
+            </p>
+          ) : null}
+          <ul className={settingsList}>
+            {locations.map((l) =>
+              selecting ? (
+                <SelectableLocation
+                  key={l.id}
+                  row={l}
+                  selected={selected.has(l.id)}
+                  onToggle={() => toggleSelected(l.id)}
+                />
+              ) : (
+                <LocationItem
+                  key={l.id}
+                  householdId={householdId}
+                  row={l}
+                  writable={writable}
+                  open={openIds.has(l.id)}
+                  onOpenChange={(o) => setOpen(l.id, o)}
+                />
+              ),
+            )}
+            {!selecting
+              ? drafts.map((d) => (
+                  <LocationItem
+                    key={d.key}
+                    householdId={householdId}
+                    row={{ id: "", form: d.value, activeLots: 0, freezeTestPending: false }}
+                    isNew
+                    writable={writable}
+                    open
+                    onOpenChange={() => setDrafts((arr) => arr.filter((x) => x.key !== d.key))}
+                  />
+                ))
+              : null}
+          </ul>
+          {writable && !selecting ? (
+            <div className="mt-3">
+              <AddButton onClick={() => setDrafts((arr) => [...arr, { key: `yeni-${++draftSeq}`, value: { ...EMPTY_LOCATION } }])}>
+                Konum ekle
+              </AddButton>
+            </div>
+          ) : null}
+        </section>
+      </div>
 
       {selecting ? (
         <StickyActions>
@@ -218,8 +220,8 @@ function SelectableLocation({ row, selected, onToggle }: { row: LocationRow; sel
         aria-checked={selected}
         onClick={onToggle}
         className={cn(
-          "flex min-h-16 w-full items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/60",
-          selected && "border-primary ring-1 ring-primary/40",
+          "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2 lg:px-6",
+          selected && "bg-primary/10 hover:bg-primary/10",
         )}
       >
         <span
@@ -299,9 +301,9 @@ function LocationItem({
   return (
     <EntityCard highlight={open}>
       {isNew ? (
-        <div className="flex min-h-14 items-center gap-3 px-4 pt-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-            <MapPin className="size-5" aria-hidden />
+        <div className="flex min-h-14 items-center gap-3 px-4 pt-3 lg:px-6">
+          <span className="shrink-0 text-muted-foreground">
+            <MapPin className="size-6" aria-hidden />
           </span>
           <span className="font-medium">Yeni konum</span>
         </div>
@@ -336,7 +338,7 @@ function LocationItem({
       {open ? (
         <form
           noValidate
-          className="space-y-5 border-t p-4"
+          className="space-y-5 border-t p-4 lg:p-6"
           onSubmit={(e) => {
             e.preventDefault();
             if (writable) submit();
@@ -435,7 +437,7 @@ function FreezeTest({
   const record = (froze: boolean) =>
     run(() => recordFreezeTestAction(householdId, locationId, froze), { success: (d) => d.message });
   return (
-    <div className={cn("space-y-2", inline ? "rounded-xl bg-muted/50 p-3" : "border-t bg-muted/30 px-4 py-3")}>
+    <div className={cn("space-y-2", inline ? "rounded-xl bg-muted/50 p-3" : "px-4 pb-4 lg:px-6")}>
       <p className="flex items-start gap-2 text-sm">
         <Snowflake className="mt-0.5 size-4 shrink-0 text-chart-4" aria-hidden />
         <span>

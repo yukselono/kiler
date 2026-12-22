@@ -55,7 +55,7 @@ export function SeasonDateField({
           }}
         />
       </div>
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
         {hint ? <span>{hint}</span> : null}
         {isDefault ? (
           <span>Varsayılan.</span>
@@ -70,7 +70,7 @@ export function SeasonDateField({
         )}
       </p>
       {error ? (
-        <p role="alert" className="text-xs font-medium text-destructive">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

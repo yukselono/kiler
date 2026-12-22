@@ -14,7 +14,8 @@ import { toast } from "sonner";
 import { removePushSubscriptionAction, savePushSubscriptionAction, sendTestPushAction } from "@/app/(app)/ayarlar/bildirimler/actions";
 import { SwitchRow } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsCard } from "./settings-header";
+import { cn } from "@/lib/utils";
 
 type Support =
   | { kind: "checking" }
@@ -148,72 +149,74 @@ export function PushSettings({ householdId, publicKey, devices: initialDevices }
   const configured = !!publicKey;
 
   return (
-    <section className="space-y-3" aria-labelledby="push-title">
+    <section aria-labelledby="push-title">
       <SectionTitle id="push-title">Anlık bildirim (bu cihaz)</SectionTitle>
+      <div className={cn(settingsCard, "space-y-4")}>
 
-      {!configured ? (
-        <Notice icon={<Info className="size-4" aria-hidden />}>Anlık bildirimler bu sunucuda henüz yapılandırılmadı; uyarılar yalnızca e-postayla gelir.</Notice>
-      ) : null}
+        {!configured ? (
+          <Notice icon={<Info className="size-4" aria-hidden />}>Anlık bildirimler bu sunucuda henüz yapılandırılmadı; uyarılar yalnızca e-postayla gelir.</Notice>
+        ) : null}
 
-      {support.kind === "ios-browser" ? (
-        <Notice icon={<Smartphone className="size-4" aria-hidden />}>
-          iPhone ve iPad&apos;de anlık bildirimler yalnızca Kiler ana ekrana eklendiğinde çalışır: Safari&apos;de Paylaş → &quot;Ana Ekrana Ekle&quot;
-          seçin, sonra Kiler&apos;i ana ekrandaki simgeden açıp bu sayfaya dönün (iOS 16.4 ve sonrası).
-        </Notice>
-      ) : support.kind === "unsupported" ? (
-        <Notice icon={<Info className="size-4" aria-hidden />}>Bu tarayıcı anlık bildirimleri desteklemiyor.</Notice>
-      ) : support.kind === "no-worker" ? (
-        <Notice icon={<Info className="size-4" aria-hidden />}>
-          Service worker etkin değil (yalnızca yayındaki sürümde çalışır). Sayfayı yenileyip tekrar deneyin.
-        </Notice>
-      ) : support.kind === "denied" ? (
-        <Notice icon={<Info className="size-4" aria-hidden />}>
-          Bu site için bildirim izni engellenmiş. Tarayıcının site ayarlarından bildirimlere izin verip sayfayı yenileyin.
-        </Notice>
-      ) : null}
+        {support.kind === "ios-browser" ? (
+          <Notice icon={<Smartphone className="size-4" aria-hidden />}>
+            iPhone ve iPad&apos;de anlık bildirimler yalnızca Kiler ana ekrana eklendiğinde çalışır: Safari&apos;de Paylaş → &quot;Ana Ekrana Ekle&quot;
+            seçin, sonra Kiler&apos;i ana ekrandaki simgeden açıp bu sayfaya dönün (iOS 16.4 ve sonrası).
+          </Notice>
+        ) : support.kind === "unsupported" ? (
+          <Notice icon={<Info className="size-4" aria-hidden />}>Bu tarayıcı anlık bildirimleri desteklemiyor.</Notice>
+        ) : support.kind === "no-worker" ? (
+          <Notice icon={<Info className="size-4" aria-hidden />}>
+            Service worker etkin değil (yalnızca yayındaki sürümde çalışır). Sayfayı yenileyip tekrar deneyin.
+          </Notice>
+        ) : support.kind === "denied" ? (
+          <Notice icon={<Info className="size-4" aria-hidden />}>
+            Bu site için bildirim izni engellenmiş. Tarayıcının site ayarlarından bildirimlere izin verip sayfayı yenileyin.
+          </Notice>
+        ) : null}
 
-      <SwitchRow
-        label={
-          <span className="inline-flex items-center gap-2">
-            {busy || support.kind === "checking" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
-            Bu cihaza anlık bildirim gönder
-          </span>
-        }
-        description="Kritik uyarılar (tarihi geçen ürün, kritik eksik, don ve fırtına uyarısı) e-postaya ek olarak bu cihazda bildirim olarak görünür. Sessiz saatlere uyulur."
-        checked={!!endpoint}
-        disabled={!configured || busy || support.kind !== "ready"}
-        onCheckedChange={(on) => void guarded(() => (on ? enable() : disable(endpoint!)))}
-      />
-
-      {endpoint ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 w-full"
-          disabled={busy}
-          onClick={() =>
-            void guarded(async () => {
-              const res = await sendTestPushAction(endpoint);
-              if (res.ok) toast.success("Deneme bildirimi gönderildi.");
-              else toast.error(res.error);
-            })
+        <SwitchRow
+          label={
+            <span className="inline-flex items-center gap-2">
+              {busy || support.kind === "checking" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
+              Bu cihaza anlık bildirim gönder
+            </span>
           }
-        >
-          <Send aria-hidden /> Deneme bildirimi gönder
-        </Button>
-      ) : null}
+          description="Kritik uyarılar (tarihi geçen ürün, kritik eksik, don ve fırtına uyarısı) e-postaya ek olarak bu cihazda bildirim olarak görünür. Sessiz saatlere uyulur."
+          checked={!!endpoint}
+          disabled={!configured || busy || support.kind !== "ready"}
+          onCheckedChange={(on) => void guarded(() => (on ? enable() : disable(endpoint!)))}
+        />
 
-      <p className="text-xs text-muted-foreground">
-        {devices > 0 ? `Hesabınızda anlık bildirim alan ${devices} cihaz kayıtlı. ` : ""}
-        Bildirim içeriği şifreli olarak tarayıcınızın bildirim hizmeti (Google, Apple, Mozilla ya da Microsoft) üzerinden iletilir.
-      </p>
+        {endpoint ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 w-full"
+            disabled={busy}
+            onClick={() =>
+              void guarded(async () => {
+                const res = await sendTestPushAction(endpoint);
+                if (res.ok) toast.success("Deneme bildirimi gönderildi.");
+                else toast.error(res.error);
+              })
+            }
+          >
+            <Send aria-hidden /> Deneme bildirimi gönder
+          </Button>
+        ) : null}
+
+        <p className="text-sm text-muted-foreground">
+          {devices > 0 ? `Hesabınızda anlık bildirim alan ${devices} cihaz kayıtlı. ` : ""}
+          Bildirim içeriği şifreli olarak tarayıcınızın bildirim hizmeti (Google, Apple, Mozilla ya da Microsoft) üzerinden iletilir.
+        </p>
+      </div>
     </section>
   );
 }
 
 function Notice({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 rounded-xl border bg-muted/40 p-3 text-sm">
+    <p className="flex items-start gap-2 rounded-xl bg-muted p-3 text-sm">
       <span className="mt-0.5 shrink-0">{icon}</span>
       <span>{children}</span>
     </p>

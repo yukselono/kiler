@@ -31,6 +31,7 @@ import {
   validateParamsConsistency,
 } from "./param-fields";
 import { useAction } from "@/components/app/use-action";
+import { settingsCard, settingsList } from "./settings-header";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -109,7 +110,7 @@ export function ParamsEditor({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2 rounded-2xl border bg-card p-4 text-sm">
+      <div className={cn(settingsCard, "space-y-2 text-sm")}>
         <p>
           Katsayılar tüm öneri hesaplarında kullanılır. Değiştirdiğiniz değerler <Badge variant="outline">elle</Badge>{" "}
           olarak işaretlenir ve plan gerekçelerinde görünür. Emin değilseniz varsayılanları kullanın.
@@ -126,7 +127,7 @@ export function ParamsEditor({
         </p>
       ) : null}
 
-      <fieldset disabled={!writable || save.pending || resetAll.pending} className="min-w-0 space-y-3">
+      <fieldset disabled={!writable || save.pending || resetAll.pending} className={cn(settingsList, "min-w-0")}>
         <legend className="sr-only">Katsayılar</legend>
         {PARAM_SECTIONS.map((section) => {
           const fields = section.groups.flatMap((g) => g.fields);
@@ -137,10 +138,10 @@ export function ParamsEditor({
           const changed =
             fields.some((f) => states.get(f.path)?.changed) || (section.complex ?? []).some((c) => resets.has(c.path));
           return (
-            <details key={section.id} className="group rounded-2xl border bg-card">
-              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+            <details key={section.id} className="group">
+              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-muted/60 focus-visible:-outline-offset-2 lg:px-6 [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{section.title}</span>
+                  <span className="block font-medium">{section.title}</span>
                   <span className="block text-sm text-muted-foreground">{section.description}</span>
                   <span className="mt-1 flex flex-wrap gap-1">
                     {overriddenCount ? <Badge variant="secondary">{overriddenCount} elle</Badge> : null}
@@ -150,7 +151,7 @@ export function ParamsEditor({
                 </span>
                 <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
               </summary>
-              <div className="space-y-6 border-t p-4">
+              <div className="space-y-8 border-t p-4 lg:p-6">
                 {section.groups.map((group) => (
                   <Group key={group.id} group={group} states={states} inputs={inputs} onInput={setInput} />
                 ))}
@@ -183,7 +184,7 @@ export function ParamsEditor({
           <Button
             type="button"
             variant="destructive"
-            className="h-12 w-full"
+            className="h-12 w-full lg:w-auto"
             disabled={totalOverridden === 0 || resetAll.pending || save.pending}
             onClick={() => setConfirmReset(true)}
           >
@@ -255,10 +256,10 @@ function Group({
       {group.title ? (
         <div>
           <h3 className="font-semibold">{group.title}</h3>
-          {group.description ? <div className="text-xs text-muted-foreground">{group.description}</div> : null}
+          {group.description ? <div className="text-sm text-muted-foreground">{group.description}</div> : null}
         </div>
       ) : null}
-      <div className="space-y-3">
+      <div className="grid gap-x-5 gap-y-5 lg:grid-cols-2">
         {group.fields.map((f) => (
           <FieldRow key={f.path} field={f} state={states.get(f.path)!} raw={inputs[f.path] ?? ""} onInput={onInput} />
         ))}
@@ -307,7 +308,7 @@ function FieldRow({
   ) : null;
 
   return (
-    <div className={cn("rounded-xl border p-3", state.overridden && "border-primary/40 bg-primary/5")}>
+    <div className={cn("min-w-0", state.overridden && "rounded-xl bg-primary/5 p-3")}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 space-y-2">
           <LabelTag
@@ -340,12 +341,12 @@ function FieldRow({
               {unit ? <span className="text-sm text-muted-foreground">{unit}</span> : null}
             </div>
           )}
-          <p id={`${id}-help`} className="text-xs text-muted-foreground">
+          <p id={`${id}-help`} className="text-sm text-muted-foreground">
             Varsayılan: {formatParamValue(field, state.def)}
             {field.hint ? ` · ${field.hint}` : ""}
           </p>
           {error ? (
-            <p role="alert" className="text-xs font-medium text-destructive">
+            <p role="alert" className="text-sm font-medium text-destructive">
               {error}
             </p>
           ) : null}
@@ -373,18 +374,18 @@ function ComplexTable({
 }) {
   const source = pendingReset ? DEFAULT_PARAMS : saved;
   return (
-    <section className="space-y-2 rounded-xl border p-3" aria-label={param.title}>
+    <section className="space-y-2" aria-label={param.title}>
       <div className="flex flex-wrap items-center gap-1.5">
         <h3 className="font-semibold">{param.title}</h3>
         {overridden && !pendingReset ? <Badge variant="secondary">elle</Badge> : null}
         {pendingReset ? <Badge variant="outline">kaydedince varsayılana döner</Badge> : null}
       </div>
-      <p className="text-xs text-muted-foreground">{param.description} Bu tablo buradan değiştirilemez.</p>
+      <p className="text-sm text-muted-foreground">{param.description} Bu tablo buradan değiştirilemez.</p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           {param.path === "food.kcalTable" ? (
             <>
-              <thead className="text-left text-xs text-muted-foreground">
+              <thead className="text-left text-sm text-muted-foreground">
                 <tr>
                   <th className="py-1 pr-3 font-medium">Yaş (ve üstü)</th>
                   <th className="py-1 pr-3 font-medium">Kadın</th>
@@ -403,7 +404,7 @@ function ComplexTable({
             </>
           ) : param.path === "hygiene.diaperBands" ? (
             <>
-              <thead className="text-left text-xs text-muted-foreground">
+              <thead className="text-left text-sm text-muted-foreground">
                 <tr>
                   <th className="py-1 pr-3 font-medium">Yaş</th>
                   <th className="py-1 font-medium">Bez / gün</th>
@@ -424,7 +425,7 @@ function ComplexTable({
             </>
           ) : (
             <>
-              <thead className="text-left text-xs text-muted-foreground">
+              <thead className="text-left text-sm text-muted-foreground">
                 <tr>
                   <th className="py-1 pr-3 font-medium">Cihaz</th>
                   <th className="py-1 pr-3 font-medium">Pil</th>
@@ -436,7 +437,7 @@ function ComplexTable({
                   <tr key={i} className="border-t align-top">
                     <td className="py-1.5 pr-3">
                       {d.name}
-                      <span className="block text-xs text-muted-foreground">
+                      <span className="block text-sm text-muted-foreground">
                         {d.per === "adult" ? "yetişkin başına 1" : `${d.per} adet`}
                       </span>
                     </td>

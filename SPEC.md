@@ -688,7 +688,7 @@ Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Li
 5. **Tur modu:** konum seç / QR okut → büyük kartlar → ay/yıl seçici, −/+, taşı, tüketildi; barkodla ekle; tur özeti.
 6. **Alışveriş listesi:** mağazaya göre gruplar (geniş ekranda iki sütun), miktar sağda; "Elle ekle" ve "Paylaş" açıkta, siparişler ve alınanlar "⋯" menüsünde; mağazanın "⋯" menüsünde "Sipariş verdim" ve ad değiştirme; "alındı".
 7. **Siparişler:** sipariş listesi, teslim günü rozetleri, "teslim alındı → tarihleri gir".
-8. **Ayarlar:** hane ve kişiler, konumlar ve QR etiketleri, cihazlar (pilli), katsayılar, mevsim tarihleri, bildirimler, üyeler ve davet, içe/dışa aktarma, hesap.
+8. **Ayarlar:** hane ve kişiler, konumlar ve QR etiketleri, cihazlar (pilli), katsayılar, mevsim tarihleri, bildirimler, üyeler ve davet, içe/dışa aktarma, hesap. Alt sayfalarda alanlar başlıklı kartlarda, kayıtlar (kişi, konum, cihaz) tek çizgili listede; geniş ekranda iki sütun. Kalıcı silme işlemleri Hesap sayfasının en sonundadır.
 
 ---
 

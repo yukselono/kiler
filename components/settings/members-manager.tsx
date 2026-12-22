@@ -17,7 +17,7 @@ import { roleLabel } from "@/lib/i18n/tr";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { ROLE_DESCRIPTION, type RoleKey } from "./roles";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsCard, settingsColumns, settingsEmpty, settingsList, settingsNote } from "./settings-header";
 import { useAction } from "@/components/app/use-action";
 
 type Role = RoleKey;
@@ -69,114 +69,115 @@ export function MembersManager({
   }
 
   return (
-    <div className="space-y-2">
-      <section aria-labelledby="members-title">
-        <SectionTitle id="members-title">Üyeler ({members.length})</SectionTitle>
-        <ul className="overflow-hidden rounded-2xl border bg-card" aria-busy={act.pending}>
-          {members.map((m, i) => {
-            const soleOwner = m.role === "owner" && ownerCount <= 1;
-            return (
-              <li key={m.userId} className={cn("space-y-3 px-4 py-3", i > 0 && "border-t")}>
-                <div className="flex items-center gap-3">
-                  <span
-                    aria-hidden
-                    className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold uppercase"
-                  >
-                    {(m.name || m.email).slice(0, 1)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
-                      {m.name || m.email}
-                      {m.isSelf ? <span className="font-normal text-muted-foreground"> (siz)</span> : null}
-                    </span>
-                    {m.name ? <span className="block truncate text-sm text-muted-foreground">{m.email}</span> : null}
-                  </span>
-                  {!isOwner ? <Badge variant={m.role === "owner" ? "default" : "secondary"}>{roleLabel[m.role]}</Badge> : null}
-                  {isOwner && !m.isSelf ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="size-12 shrink-0"
-                      aria-label={`${m.name || m.email}: haneden çıkar`}
-                      disabled={act.pending || soleOwner}
-                      onClick={() => setPending({ kind: "remove", member: m })}
+    <div className={settingsColumns}>
+      <div>
+        <section aria-labelledby="members-title">
+          <SectionTitle id="members-title">Üyeler ({members.length})</SectionTitle>
+          <ul className={settingsList} aria-busy={act.pending}>
+            {members.map((m) => {
+              const soleOwner = m.role === "owner" && ownerCount <= 1;
+              return (
+                <li key={m.userId} className="space-y-3 px-4 py-4 lg:px-6">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden
+                      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold uppercase"
                     >
-                      <UserMinus className="size-5" />
-                    </Button>
-                  ) : null}
-                </div>
-                {isOwner ? (
-                  <div className="space-y-1">
-                    <NativeSelect
-                      aria-label={`${m.name || m.email}: rol`}
-                      options={(Object.keys(roleLabel) as Role[]).map((r) => ({ value: r, label: roleLabel[r] }))}
-                      value={m.role}
-                      disabled={act.pending || soleOwner}
-                      onChange={(e) => requestRole(m, e.target.value as Role)}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {soleOwner ? "Hanenin tek sahibi. Hanede en az bir sahip olmalı." : ROLE_DESCRIPTION[m.role]}
-                    </p>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      {isOwner ? (
-        <>
-          <InviteForm householdId={householdId} householdName={householdName} />
-
-          <section aria-labelledby="invites-title">
-            <SectionTitle id="invites-title">Bekleyen davetler ({invites.length})</SectionTitle>
-            {invites.length === 0 ? (
-              <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">Bekleyen davet yok.</p>
-            ) : (
-              <ul className="overflow-hidden rounded-2xl border bg-card">
-                {invites.map((inv, i) => (
-                  <li key={inv.id} className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}>
-                    <Mail className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                      {(m.name || m.email).slice(0, 1)}
+                    </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{inv.email}</span>
-                      <span className="block text-sm text-muted-foreground">
-                        {roleLabel[inv.role]} · {inv.expiresLabel}
-                        {inv.invitedBy ? ` · ${inv.invitedBy}` : ""}
+                      <span className="block truncate font-medium">
+                        {m.name || m.email}
+                        {m.isSelf ? <span className="font-normal text-muted-foreground"> (siz)</span> : null}
                       </span>
+                      {m.name ? <span className="block truncate text-sm text-muted-foreground">{m.email}</span> : null}
                     </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-12 shrink-0"
-                      disabled={act.pending}
-                      onClick={() => setPending({ kind: "revoke", invite: inv })}
-                    >
-                      İptal et
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      ) : (
-        <p className="mt-4 rounded-xl border bg-muted/40 p-3 text-sm text-muted-foreground">
-          Üye davet etmek ve rolleri değiştirmek için hane sahibi olmalısınız.
-        </p>
-      )}
+                    {!isOwner ? <Badge variant={m.role === "owner" ? "default" : "secondary"}>{roleLabel[m.role]}</Badge> : null}
+                    {isOwner && !m.isSelf ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="size-12 shrink-0"
+                        aria-label={`${m.name || m.email}: haneden çıkar`}
+                        disabled={act.pending || soleOwner}
+                        onClick={() => setPending({ kind: "remove", member: m })}
+                      >
+                        <UserMinus className="size-5" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  {isOwner ? (
+                    <div className="space-y-1">
+                      <NativeSelect
+                        aria-label={`${m.name || m.email}: rol`}
+                        options={(Object.keys(roleLabel) as Role[]).map((r) => ({ value: r, label: roleLabel[r] }))}
+                        value={m.role}
+                        disabled={act.pending || soleOwner}
+                        onChange={(e) => requestRole(m, e.target.value as Role)}
+                      />
+                      <p className="text-sm text-muted-foreground">
+                        {soleOwner ? "Hanenin tek sahibi. Hanede en az bir sahip olmalı." : ROLE_DESCRIPTION[m.role]}
+                      </p>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-      <section aria-labelledby="roles-title">
-        <SectionTitle id="roles-title">Roller</SectionTitle>
-        <dl className="space-y-2 rounded-2xl border bg-card p-4 text-sm">
-          {(Object.keys(roleLabel) as Role[]).map((r) => (
-            <div key={r}>
-              <dt className="font-medium">{roleLabel[r]}</dt>
-              <dd className="text-muted-foreground">{ROLE_DESCRIPTION[r]}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+        {isOwner ? (
+            <section aria-labelledby="invites-title">
+              <SectionTitle id="invites-title">Bekleyen davetler ({invites.length})</SectionTitle>
+              {invites.length === 0 ? (
+                <p className={settingsEmpty}>Bekleyen davet yok.</p>
+              ) : (
+                <ul className={settingsList}>
+                  {invites.map((inv) => (
+                    <li key={inv.id} className="flex items-center gap-3 px-4 py-3 lg:px-6">
+                      <Mail className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{inv.email}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {roleLabel[inv.role]} · {inv.expiresLabel}
+                          {inv.invitedBy ? ` · ${inv.invitedBy}` : ""}
+                        </span>
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 shrink-0"
+                        disabled={act.pending}
+                        onClick={() => setPending({ kind: "revoke", invite: inv })}
+                      >
+                        İptal et
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+        ) : (
+          <p className={cn(settingsNote, "mt-6")}>
+            Üye davet etmek ve rolleri değiştirmek için hane sahibi olmalısınız.
+          </p>
+        )}
+
+      </div>
+      <div>
+        {isOwner ? <InviteForm householdId={householdId} householdName={householdName} /> : null}
+        <section aria-labelledby="roles-title">
+          <SectionTitle id="roles-title">Roller</SectionTitle>
+          <dl className={cn(settingsCard, "space-y-3 text-sm")}>
+            {(Object.keys(roleLabel) as Role[]).map((r) => (
+              <div key={r}>
+                <dt className="font-medium">{roleLabel[r]}</dt>
+                <dd className="text-muted-foreground">{ROLE_DESCRIPTION[r]}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
 
       <ConfirmDialog
         open={pending?.kind === "remove"}
@@ -273,11 +274,11 @@ function InviteForm({ householdId, householdName }: { householdId: string; house
   }
 
   return (
-    <section aria-labelledby="invite-title" className="pt-2">
+    <section aria-labelledby="invite-title">
       <SectionTitle id="invite-title">Üye davet et</SectionTitle>
       <form
         noValidate
-        className="space-y-4 rounded-2xl border bg-card p-4"
+        className={cn(settingsCard, "space-y-4")}
         onSubmit={(e) => {
           e.preventDefault();
           if (!validEmail) return;
@@ -330,13 +331,13 @@ function InviteForm({ householdId, householdName }: { householdId: string; house
       </form>
 
       {result ? (
-        <div role="status" className="mt-3 space-y-3 rounded-2xl border border-primary/40 bg-primary/5 p-4 text-sm">
+        <div role="status" className="mt-3 space-y-3 rounded-[1.375rem] bg-card p-4 text-sm ring-2 ring-primary/40 ring-inset lg:p-6">
           <p>
             <span className="font-medium">{result.email}</span> için davet bağlantısı (7 gün geçerli). Bu bağlantıyı
             yalnızca davet ettiğiniz kişiyle paylaşın.
           </p>
           {result.delivery !== "sent" ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               E-posta gönderilmedi; bağlantıyı kendiniz iletin.
               {result.devMailboxVisible ? (
                 <>

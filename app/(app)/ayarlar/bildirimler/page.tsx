@@ -32,8 +32,9 @@ async function Notifications() {
         householdName={ctx.household.name}
         email={ctx.user.email}
         initial={ctx.notify}
-      />
-      <PushSettings householdId={ctx.householdId} publicKey={pushPublicKey()} devices={devices} />
+      >
+        <PushSettings householdId={ctx.householdId} publicKey={pushPublicKey()} devices={devices} />
+      </NotifyForm>
     </>
   );
 }

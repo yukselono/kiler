@@ -17,7 +17,8 @@ import { Field, TextInput } from "@/components/app/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsCard } from "./settings-header";
+import { cn } from "@/lib/utils";
 import { SignOutButton } from "./sign-out-button";
 import { useAction } from "@/components/app/use-action";
 
@@ -46,7 +47,7 @@ export function HouseholdDangerZone({
   return (
     <section aria-labelledby="danger-title">
       <SectionTitle id="danger-title">Hane: {householdName}</SectionTitle>
-      <div className="space-y-4 rounded-2xl border border-destructive/30 bg-card p-4">
+      <div className={cn(settingsCard, "space-y-4 border border-destructive/30")}>
         <div className="space-y-2">
           <p className="text-sm">
             <span className="font-medium">Haneden ayrıl.</span> Bu haneye erişiminiz sona erer; hane ve verisi diğer
@@ -164,19 +165,19 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
   return (
     <section aria-labelledby="sessions-title">
       <SectionTitle id="sessions-title">Oturumlar</SectionTitle>
-      <div className="space-y-3 rounded-2xl border bg-card p-4">
+      <div className={cn(settingsCard, "space-y-4")}>
         <p className="text-sm text-muted-foreground">
           Hesabınızla giriş yapılmış cihazlar. Oturumlar son kullanımdan sonra en çok 30 gün açık kalır. Tanımadığınız
           bir cihaz görürseniz kapatın.
         </p>
-        <ul className="divide-y rounded-xl border" data-testid="session-list">
+        <ul className="divide-y border-y" data-testid="session-list">
           {sessions.map((s) => {
             const Icon = deviceIcon[s.device ?? "desktop"];
             return (
-              <li key={s.id} className="space-y-3 p-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-                    <Icon className="size-5" aria-hidden />
+              <li key={s.id} className="space-y-3 py-4 sm:flex sm:items-center sm:gap-3 sm:space-y-0">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <span className="shrink-0 text-muted-foreground">
+                    <Icon className="size-6" aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -188,12 +189,12 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
                   </div>
                 </div>
                 {s.current ? (
-                  <SignOutButton label="Bu oturumu kapat" />
+                  <SignOutButton label="Bu oturumu kapat" className="sm:w-auto" />
                 ) : (
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-12 w-full gap-2"
+                    className="h-12 w-full gap-2 sm:w-auto"
                     disabled={revoke.pending || revokeOthers.pending}
                     aria-busy={revoke.pending && pendingId === s.id}
                     onClick={() => setConfirming({ kind: "one", session: s })}
@@ -216,7 +217,7 @@ export function SessionList({ sessions }: { sessions: SessionRow[] }) {
             {revokeOthers.pending ? "Kapatılıyor…" : `Diğer tüm oturumları kapat (${others})`}
           </Button>
         ) : null}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Kapatılan bir oturumun o cihazda tamamen sona ermesi birkaç dakika sürebilir.
         </p>
       </div>
@@ -317,7 +318,7 @@ export function AccountDeletion({
   return (
     <section aria-labelledby="delete-account-title">
       <SectionTitle id="delete-account-title">Hesabı sil</SectionTitle>
-      <div className="space-y-3 rounded-2xl border border-destructive/30 bg-card p-4 text-sm">
+      <div className={cn(settingsCard, "space-y-4 border border-destructive/30 text-sm")}>
         <p>
           Hesabınız ve kişisel verileriniz kalıcı olarak silinir: oturumlar, bildirim ayarları, size gönderilen
           e-postaların kayıtları ve üyelikleriniz. Bu işlem geri alınamaz; önce verinizi indirmek isteyebilirsiniz.
