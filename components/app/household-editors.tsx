@@ -463,7 +463,14 @@ export function HomeEditor({ value, onChange }: { value: HomeForm; onChange: (ne
         />
       </Field>
       <Field label="Pişirme (ocak)">
-        <ChoiceChips ariaLabel="Pişirme" options={opts(cookingLabel)} value={value.cooking} onChange={(v) => set({ cooking: v as HomeForm["cooking"] })} />
+        {/* Ayarlar'da telefonda üç eşit sütun: dar ekranda da tek satırda kalır */}
+        <ChoiceChips
+          ariaLabel="Pişirme"
+          className="in-data-settings:max-sm:grid in-data-settings:max-sm:grid-cols-3 in-data-settings:max-sm:[&>button]:justify-center in-data-settings:max-sm:[&>button]:px-1"
+          options={opts(cookingLabel)}
+          value={value.cooking}
+          onChange={(v) => set({ cooking: v as HomeForm["cooking"] })}
+        />
       </Field>
       <Field label="Balkon">
         <ChoiceChips ariaLabel="Balkon" options={opts(balconyLabel)} value={value.balcony} onChange={(v) => set({ balcony: v as HomeForm["balcony"] })} />
