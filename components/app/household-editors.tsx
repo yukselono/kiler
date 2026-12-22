@@ -453,7 +453,14 @@ export function HomeEditor({ value, onChange }: { value: HomeForm; onChange: (ne
         onCheckedChange={(v) => set({ hasBoosterPump: v })}
       />
       <Field label="Isınma">
-        <ChoiceChips ariaLabel="Isınma" options={opts(heatingLabel)} value={value.heating} onChange={(v) => set({ heating: v as HomeForm["heating"] })} />
+        {/* Ayarlar'da telefonda 2×2: dördüncü seçenek alt satırda tek başına kalmaz */}
+        <ChoiceChips
+          ariaLabel="Isınma"
+          className="in-data-settings:max-sm:grid in-data-settings:max-sm:grid-cols-2 in-data-settings:max-sm:[&>button]:justify-center"
+          options={opts(heatingLabel)}
+          value={value.heating}
+          onChange={(v) => set({ heating: v as HomeForm["heating"] })}
+        />
       </Field>
       <Field label="Pişirme (ocak)">
         <ChoiceChips ariaLabel="Pişirme" options={opts(cookingLabel)} value={value.cooking} onChange={(v) => set({ cooking: v as HomeForm["cooking"] })} />
