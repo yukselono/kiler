@@ -4,7 +4,7 @@
  * Kamp ocağı valf tipi (SPEC §6.4): kartuş hedefinde yalnızca ocağa uyan kartuşlar sayılır.
  * Hane bilgileri sayfasında kendi bölümü; seçim hemen kaydedilir.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { saveStoveValveAction } from "@/app/(app)/ayarlar/hane/stove-actions";
 import { ChoiceChips } from "@/components/app/form";
 import { VALVE_TYPES, type ValveType, valveTypeHelp, valveTypeLabel } from "@/lib/engine/valve";
@@ -28,7 +28,15 @@ export function StoveValveForm({
   writable: boolean;
 }) {
   const [value, setValue] = useState<Choice>(isValve(initial) ? initial : UNKNOWN);
+  const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLFieldSetElement>(null);
   const { pending, run } = useAction();
+
+  /** Düğme kaybolunca klavye odağı seçili seçeneğe geçer. */
+  function expand() {
+    setOpen(true);
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
+  }
 
   function choose(next: Choice) {
     if (next === value) return;
@@ -50,23 +58,42 @@ export function StoveValveForm({
     },
   ];
 
+  const current = options.find((o) => o.value === value);
+
   return (
     <section aria-labelledby="hh-stove-valve">
       <SectionTitle id="hh-stove-valve">Kamp ocağı valf tipi</SectionTitle>
       <div className={cn(settingsCard, "space-y-4")}>
         <p className="text-sm text-muted-foreground">
-          Kartuş ve ocak valf tipi eşleşmeli. Stokta yalnızca ocağınıza uyan kartuşlar sayılır; uymayanlar için uyarı
-          gösterilir. Tipi ocağın üzerinden ya da kutusundan öğrenebilirsiniz. Seçiminiz hemen kaydedilir.
+          Stokta yalnızca ocağınıza uyan kartuşlar sayılır. Tip, ocağın üzerinde ya da kutusunda yazar. Seçiminiz hemen
+          kaydedilir.
         </p>
-        <fieldset disabled={!writable || pending} className="min-w-0">
-          <legend className="sr-only">Kamp ocağı valf tipi</legend>
-          <ChoiceChips<Choice>
-            ariaLabel="Kamp ocağı valf tipi"
-            options={options}
-            value={value}
-            onChange={(v) => choose(v as Choice)}
-          />
-        </fieldset>
+        {/* Telefonda beş seçenek yerine seçili olan görünür; dokununca hepsi açılır. */}
+        <div>
+          {!open ? (
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={expand}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl border bg-background px-4 py-2.5 text-left hover:bg-muted lg:hidden"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{current?.label}</span>
+                <span className="block text-sm text-muted-foreground">{current?.description}</span>
+              </span>
+              <span className="shrink-0 text-sm font-medium text-primary">{writable ? "Değiştir" : "Tümünü gör"}</span>
+            </button>
+          ) : null}
+          <fieldset ref={listRef} disabled={!writable || pending} className={cn("min-w-0", !open && "max-lg:hidden")}>
+            <legend className="sr-only">Kamp ocağı valf tipi</legend>
+            <ChoiceChips<Choice>
+              ariaLabel="Kamp ocağı valf tipi"
+              options={options}
+              value={value}
+              onChange={(v) => choose(v as Choice)}
+            />
+          </fieldset>
+        </div>
       </div>
     </section>
   );

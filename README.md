@@ -278,7 +278,7 @@ tablosuna iki sütun ekler; dağıtımdan önce `pnpm db:migrate` çalıştırı
   eklenmiş uygulamada çalışır (iOS 16.4+). Service worker yalnızca üretim derlemesinde olduğundan yerelde
   `pnpm build && pnpm start` ile deneyin.
 - Günlük iş, anlık kanaldaki uyarıları e-postaya ek olarak bildirim olarak da gönderir: aynı tekrar ve sessiz saat
-  kuralları, üye başına "Kritik uyarıları anlık bildirimle de gönder" ayarı, alıcı başına tek bildirim (aynı etiketle
+  kuralları, üye başına "Kritik uyarıları gönder" ayarı, alıcı başına tek bildirim (aynı etiketle
   öncekinin yerine geçer), TTL 24 saat, yük en çok 3000 bayt. 404/410 dönen abonelik silinir, diğer hatalar sayacı
   artırır ve gönderim bir sonraki dilimde yeniden denenir.
 

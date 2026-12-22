@@ -188,7 +188,7 @@ export function LotForm({
       <Field label="Kalem" htmlFor="lot-item" hint={item ? `Birim: ${item.unit}${item.packSize ? ` · paket ${item.packSize} ${item.packUnit ?? ""}` : ""}` : "Ne ekliyorsunuz?"}>
         <select
           id="lot-item"
-          className={cn(inputClass, "appearance-auto")}
+          className={inputClass}
           value={v.catalogItemId}
           onChange={(e) => chooseItem(e.target.value)}
         >

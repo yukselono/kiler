@@ -60,7 +60,7 @@ export function NativeSelect({
   placeholder?: string;
 }) {
   return (
-    <select className={cn(inputClass, "appearance-auto pr-2", className)} {...props}>
+    <select className={cn(inputClass, className)} {...props}>
       {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
       {options.map((o) => (
         <option key={o.value} value={o.value}>

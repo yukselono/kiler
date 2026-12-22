@@ -181,7 +181,7 @@ export function PushSettings({ householdId, publicKey, devices: initialDevices }
               Bu cihaza anlık bildirim gönder
             </span>
           }
-          description="Kritik uyarılar (tarihi geçen ürün, kritik eksik, don ve fırtına uyarısı) e-postaya ek olarak bu cihazda bildirim olarak görünür. Sessiz saatlere uyulur."
+          description="Tarihi geçen ürün, kritik eksik, don ve fırtına uyarıları bu cihazda da görünür."
           checked={!!endpoint}
           disabled={!configured || busy || support.kind !== "ready"}
           onCheckedChange={(on) => void guarded(() => (on ? enable() : disable(endpoint!)))}
@@ -207,7 +207,7 @@ export function PushSettings({ householdId, publicKey, devices: initialDevices }
 
         <p className="text-sm text-muted-foreground">
           {devices > 0 ? `Hesabınızda anlık bildirim alan ${devices} cihaz kayıtlı. ` : ""}
-          Bildirim içeriği şifreli olarak tarayıcınızın bildirim hizmeti (Google, Apple, Mozilla ya da Microsoft) üzerinden iletilir.
+          İçerik, tarayıcınızın bildirim hizmetinden (Google, Apple, Mozilla, Microsoft) şifreli geçer.
         </p>
       </div>
     </section>

@@ -90,8 +90,7 @@ export function HouseholdForm({ initial, writable, children }: { initial: Househ
               <SectionTitle id="hh-season">Mevsim hazırlığı</SectionTitle>
               <div className={cn(settingsCard, "space-y-4")}>
                 <p className="text-sm text-muted-foreground">
-                  Kış ve yaz hazırlığı hatırlatmaları bu tarihlerde açılır; konum uyarıları da buna göre kış ya da yaz
-                  profilini kullanır. Varsayılanlar Ankara içindir.
+                  Hatırlatmalar bu tarihlerde açılır; konum uyarıları da kış ya da yaz profiline buna göre geçer. Varsayılanlar Ankara içindir.
                 </p>
                 <SeasonDateField
                   idPrefix="hh-winter"

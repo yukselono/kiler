@@ -54,9 +54,8 @@ export function NotifyForm({
       }}
     >
       <p className={settingsNote}>
-        Bu ayarlar yalnızca sizin içindir ve yalnızca <span className="font-medium text-foreground">{householdName}</span>{" "}
-        hanesi için geçerlidir. E-postalar <span className="font-medium text-foreground">{email}</span> adresine gider.
-        Hanedeki diğer üyeler kendi tercihlerini seçer.
+        Yalnızca sizin için ve <span className="font-medium text-foreground">{householdName}</span> hanesinde geçerlidir;
+        diğer üyeler kendi seçer. E-postalar <span className="font-medium text-foreground">{email}</span> adresine gider.
       </p>
 
       <div className={settingsColumns}>
@@ -64,26 +63,21 @@ export function NotifyForm({
           <legend className="sr-only">E-posta ayarları</legend>
           <section aria-labelledby="notify-email">
             <SectionTitle id="notify-email">E-posta</SectionTitle>
-            <div className={settingsCard}>
+            <div className={cn(settingsCard, "space-y-4")}>
               <SwitchRow
-          label="Tüm e-postaları durdur"
-          description="Anlık uyarılar ve haftalık özet gönderilmez. Uygulamadaki uyarılar görünmeye devam eder."
-          checked={form.unsubscribed}
-          onCheckedChange={(unsubscribed) => set({ unsubscribed })}
-        />
-            </div>
-          </section>
-          <div className={cn(off && "opacity-50")} aria-disabled={off || undefined}>
-            <section aria-labelledby="notify-instant">
-              <SectionTitle id="notify-instant">Anlık e-posta</SectionTitle>
-              <div className={cn(settingsCard, "space-y-4")}>
+                label="Tüm e-postaları durdur"
+                description="Uygulamadaki uyarılar görünmeye devam eder."
+                checked={form.unsubscribed}
+                onCheckedChange={(unsubscribed) => set({ unsubscribed })}
+              />
+              <div className={cn("space-y-4 border-t pt-4", off && "opacity-50")} aria-disabled={off || undefined}>
                 <SwitchRow
-            label="Anlık uyarılar"
-            description="Kritik eksik, tarihi çok yaklaşan ürün, donma riski gibi önemli durumlarda hemen e-posta."
-            checked={form.instant}
-            disabled={off}
-            onCheckedChange={(instant) => set({ instant })}
-          />
+                  label="Anlık uyarılar"
+                  description="Kritik eksik, çok yaklaşan tarih, donma riski gibi durumlarda hemen."
+                  checked={form.instant}
+                  disabled={off}
+                  onCheckedChange={(instant) => set({ instant })}
+                />
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Sessiz saat başlangıcı" htmlFor="quiet-start">
                     <NativeSelect
@@ -104,19 +98,16 @@ export function NotifyForm({
                     />
                   </Field>
                 </div>
-                <p className="text-sm text-muted-foreground">{quietSummary(form)} Başlangıç ve bitiş aynıysa sessiz saat yoktur.</p>
+                <p className="text-sm text-muted-foreground">{quietSummary(form)} Saatler aynıysa sessiz saat yoktur.</p>
               </div>
-            </section>
-            <section aria-labelledby="notify-digest">
-              <SectionTitle id="notify-digest">Haftalık özet</SectionTitle>
-              <div className={cn(settingsCard, "space-y-4")}>
+              <div className={cn("space-y-4 border-t pt-4", off && "opacity-50")} aria-disabled={off || undefined}>
                 <SwitchRow
-            label="Haftalık özet"
-            description="Tarihi yaklaşanlar, eksikler, bakım görevleri ve hazırlık skoru tek e-postada."
-            checked={form.digest}
-            disabled={off}
-            onCheckedChange={(digest) => set({ digest })}
-          />
+                  label="Haftalık özet"
+                  description="Tarihi yaklaşanlar, eksikler, bakım görevleri ve hazırlık skoru tek e-postada."
+                  checked={form.digest}
+                  disabled={off}
+                  onCheckedChange={(digest) => set({ digest })}
+                />
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="Gün" htmlFor="digest-day">
                     <NativeSelect
@@ -138,12 +129,11 @@ export function NotifyForm({
                   </Field>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Anlık e-postayı kapatırsanız önemli uyarılar da yalnızca özette gelir. Saatler hanenin saat dilimine
-                  göredir.
+                  Anlık e-posta kapalıyken önemli uyarılar yalnızca özette gelir. Saatler hanenin saat dilimindedir.
                 </p>
               </div>
-            </section>
-          </div>
+            </div>
+          </section>
         </fieldset>
 
         <div>
@@ -153,17 +143,17 @@ export function NotifyForm({
               <SectionTitle id="notify-push">Anlık bildirim</SectionTitle>
               <div className={cn(settingsCard, "space-y-4")}>
                 <SwitchRow
-          label="Kritik uyarıları anlık bildirimle de gönder"
-          description="Bu hanenin anlık uyarıları, bildirim açtığınız cihazlara da gelir (e-posta ayarlarından bağımsız; sessiz saatler geçerli). Cihazı aşağıdan ekleyin."
-          checked={form.push}
-          onCheckedChange={(push) => set({ push })}
-        />
+                  label="Kritik uyarıları gönder"
+                  description="Bildirim açtığınız cihazlara gelir; e-posta ayarından bağımsızdır, sessiz saatlere uyar."
+                  checked={form.push}
+                  onCheckedChange={(push) => set({ push })}
+                />
                 <SwitchRow
-          label="Yakında deprem olursa bildir"
-          description="Hanenin iline yakın, hissedilecek büyüklükte bir deprem olunca (AFAD verisi) anlık bildirim ve deprem sonrası kontrol listesi. Sessiz saatlerde de gelir."
-          checked={form.quake}
-          onCheckedChange={(quake) => set({ quake })}
-        />
+                  label="Yakında deprem olursa bildir"
+                  description="İlinize yakın, hissedilir bir depremde (AFAD verisi) bildirim ve kontrol listesi. Sessiz saatlerde de gelir."
+                  checked={form.quake}
+                  onCheckedChange={(quake) => set({ quake })}
+                />
               </div>
             </section>
           </fieldset>

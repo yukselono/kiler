@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Bildirimler" };
 export default function NotificationSettingsPage() {
   return (
     <>
-      <SettingsHeader title="Bildirimler" description="E-posta uyarıları, haftalık özet ve anlık bildirimler için kişisel tercihleriniz." />
+      <SettingsHeader title="Bildirimler" description="E-posta ve anlık bildirim tercihleriniz." />
       <Suspense fallback={<SettingsSkeleton rows={5} />}>
         <Notifications />
       </Suspense>

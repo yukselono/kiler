@@ -31,6 +31,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-text: var(--destructive-text);
   --color-emergency: var(--emergency);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -71,6 +72,7 @@
   --accent: oklch(0.945 0.04 50);
   --accent-foreground: oklch(0.35 0.08 40);
   --destructive: oklch(0.5 0.19 20);
+  --destructive-text: var(--destructive);
   /* Kesinti düğmesi ve şeridi: beyaz metinle iki temada da ≥ 6:1 */
   --emergency: oklch(0.5 0.19 20);
   --success: oklch(0.5 0.1 165);
@@ -124,6 +126,8 @@
   --accent: oklch(0.33 0.05 310);
   --accent-foreground: oklch(0.96 0.012 300);
   --destructive: oklch(0.72 0.16 18);
+  /* Kırmızımsı zemin üstündeki yazı (silme düğmesi, rozet): zeminle 5,5:1, üzerine gelince 4,6:1 */
+  --destructive-text: oklch(0.78 0.13 18);
   --emergency: oklch(0.5 0.18 18);
   --success: oklch(0.8 0.12 165);
   --success-foreground: oklch(0.22 0.05 165);
@@ -250,8 +254,8 @@
   background-image: linear-gradient(135deg, var(--hero-1), var(--hero-2) 55%, var(--hero-3));
 }
 
-/* Ayarlar: açılır listelerin oku uygulamanın ince oku olur ve metnin sol boşluğuyla eşit içeride durur. */
-[data-settings] select {
+/* Açılır listelerin oku uygulamanın ince oku olur ve metnin sol boşluğuyla eşit içeride durur. */
+select {
   appearance: none;
   padding-right: 2rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23857fa0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
