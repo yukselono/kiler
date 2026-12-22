@@ -1,10 +1,11 @@
-import { ArrowLeftRight, BatteryMedium, Bell, CalendarRange, CalendarSync, ChevronRight, FileText, Home, IdCard, type LucideIcon, MapPin, Plus, Repeat, ShieldCheck, SlidersHorizontal, TicketPlus, UserPlus, Users } from "lucide-react";
+import { ArrowLeftRight, BatteryMedium, Bell, CalendarRange, CalendarSync, FileText, Home, IdCard, type LucideIcon, MapPin, Plus, Repeat, ShieldCheck, SlidersHorizontal, TicketPlus, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { InstallCard } from "@/components/app/install-card";
 import { ProjectLinks } from "@/components/app/project-links";
 import { PageHeader } from "@/components/app/page-header";
+import { MoreLink } from "@/components/dashboard/more-list";
 import { HouseholdSwitcher } from "@/components/settings/household-switcher";
 import { SectionTitle } from "@/components/settings/settings-header";
 import { SignOutButton } from "@/components/settings/sign-out-button";
@@ -33,7 +34,7 @@ export default function SettingsPage() {
 
 function MenuSkeleton() {
   return (
-    <div className="space-y-3" aria-busy="true">
+    <div className="space-y-3" aria-busy="true" data-wide>
       <Skeleton className="h-5 w-48" />
       {Array.from({ length: 6 }, (_, i) => (
         <Skeleton key={i} className="h-16 w-full rounded-2xl" />
@@ -53,20 +54,9 @@ function MenuGroup({ title, items }: { title: string; items: MenuItem[] }) {
   return (
     <section aria-label={title}>
       <SectionTitle>{title}</SectionTitle>
-      <ul className="overflow-hidden rounded-2xl border bg-card">
-        {items.map(({ href, title: t, subtitle, icon: Icon }, i) => (
-          <li key={href} className={i > 0 ? "border-t" : undefined}>
-            <Link href={href} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted focus-visible:-outline-offset-2">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
-                <Icon className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{t}</span>
-                {subtitle ? <span className="block truncate text-sm text-muted-foreground">{subtitle}</span> : null}
-              </span>
-              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-            </Link>
-          </li>
+      <ul className="divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border">
+        {items.map((i) => (
+          <MoreLink key={i.href} href={i.href} icon={i.icon} title={i.title} note={i.subtitle} />
         ))}
       </ul>
     </section>
@@ -147,38 +137,44 @@ async function SettingsMenu() {
   ];
 
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">
+    <div data-wide>
+      <p className="px-1 text-sm text-muted-foreground">
         <span className="font-medium text-foreground">{ctx.household.name}</span> · {roleLabel[ctx.role]}
       </p>
 
-      {memberships.length > 1 ? (
-        <section aria-label="Haneler">
-          <SectionTitle>Haneler</SectionTitle>
-          <HouseholdSwitcher
-            currentId={ctx.householdId}
-            households={memberships.map((m) => ({ id: m.household.id, name: m.household.name, role: m.membership.role }))}
-          />
-        </section>
-      ) : null}
-
-      <MenuGroup title="Hane" items={household} />
-      <MenuGroup title="Paylaşım ve bildirimler" items={sharing} />
-      <section aria-label="Görünüm">
-        <SectionTitle>Görünüm</SectionTitle>
-        <div className="space-y-2 rounded-2xl border bg-card p-3">
-          <ThemePicker />
-          <p className="px-1 text-xs text-muted-foreground">Bu cihazda saklanır. “Sistem”, telefonunuzun ya da bilgisayarınızın ayarını izler.</p>
+      {/* Telefonda tek sütun; geniş ekranda solda hane, sağda paylaşım, görünüm ve hesap. */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5">
+        <div>
+          {memberships.length > 1 ? (
+            <section aria-label="Haneler">
+              <SectionTitle>Haneler</SectionTitle>
+              <HouseholdSwitcher
+                currentId={ctx.householdId}
+                households={memberships.map((m) => ({ id: m.household.id, name: m.household.name, role: m.membership.role }))}
+              />
+            </section>
+          ) : null}
+          <MenuGroup title="Hane" items={household} />
         </div>
-      </section>
-      {admin.length > 0 ? <MenuGroup title="Yönetim" items={admin} /> : null}
-      <MenuGroup title="Veri ve hesap" items={data} />
+        <div>
+          <MenuGroup title="Paylaşım ve bildirimler" items={sharing} />
+          <section aria-label="Görünüm">
+            <SectionTitle>Görünüm</SectionTitle>
+            <div className="space-y-2 rounded-[1.375rem] bg-card p-4 dark:border lg:p-6">
+              <ThemePicker />
+              <p className="text-sm text-muted-foreground">Bu cihazda saklanır. “Sistem”, telefonunuzun ya da bilgisayarınızın ayarını izler.</p>
+            </div>
+          </section>
+          {admin.length > 0 ? <MenuGroup title="Yönetim" items={admin} /> : null}
+          <MenuGroup title="Veri ve hesap" items={data} />
+        </div>
+      </div>
       <InstallCard placement="ayarlar" className="mt-6" />
 
-      <div className="space-y-2 pt-6">
+      <div className="grid gap-2 pt-6 lg:grid-cols-2 lg:gap-5">
         <Link
           href="/kurulum?yeni=1"
-          className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-dashed px-4 text-sm font-medium hover:bg-muted"
+          className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-dashed px-4 text-sm font-medium hover:bg-muted"
         >
           <Plus className="size-4" aria-hidden />
           Yeni hane oluştur
@@ -186,9 +182,9 @@ async function SettingsMenu() {
         <SignOutButton />
       </div>
 
-      <ProjectLinks className="pt-6" />
+      <ProjectLinks className="pt-6 lg:gap-5" />
 
-      <p className="pt-4 text-xs leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
+      <p className="max-w-prose px-1 pt-4 text-xs leading-relaxed text-muted-foreground">{DISCLAIMER}</p>
     </div>
   );
 }

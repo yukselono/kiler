@@ -18,3 +18,7 @@ allowBuilds:
 overrides:
   "exceljs>unzipper": ^0.12.4
   "exceljs>uuid": ^11.1.1
+  # drizzle-kit'in kullandığı, artık bakılmayan esbuild-kit eski esbuild'e bağlı (GHSA-67mh-4wv8-2f99); drizzle-kit'in sürümüne eşitlenir.
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
+  # Yalnızca derlemede (GHSA-rfgr-cjwv-66j6)
+  "@serwist/turbopack>semver": ^7.8.6

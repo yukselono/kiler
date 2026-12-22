@@ -68,7 +68,8 @@ test.describe("Alınan kalem", () => {
 
   test("listeden verilen siparişte elle yazılan satır teslim alınınca stoğa girer", async ({ page }) => {
     await addByHand(page, "radyo pilli");
-    await page.getByRole("button", { name: "Sipariş verdim" }).last().click();
+    await page.getByTestId("store-menu").last().click();
+    await page.getByRole("menuitem", { name: "Sipariş verdim" }).click();
     const order = page.getByRole("dialog").filter({ hasText: "Sipariş verdim" });
     await order.getByLabel("Site / mağaza").fill("E2E Market");
     await order.getByRole("button", { name: "Siparişi kaydet" }).click();
@@ -97,7 +98,8 @@ test.describe("Alınan kalem", () => {
 
   test("siparişe dönüşen kalem listeden stoğa eklenince sipariş de teslim alınır", async ({ page }) => {
     await addByHand(page, "iş eldiveni");
-    await page.getByRole("button", { name: "Sipariş verdim" }).last().click();
+    await page.getByTestId("store-menu").last().click();
+    await page.getByRole("menuitem", { name: "Sipariş verdim" }).click();
     const order = page.getByRole("dialog").filter({ hasText: "Sipariş verdim" });
     await order.getByLabel("Site / mağaza").fill("Eldiven Evi");
     await order.getByRole("button", { name: "Siparişi kaydet" }).click();

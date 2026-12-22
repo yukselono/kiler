@@ -49,7 +49,7 @@ export default async function ListPage() {
     };
   });
   return (
-    <div>
+    <div data-wide>
       <PageHeader title="Alışveriş listesi" description={open.length ? `${open.length} kalem alınacak · hane üyeleriyle ortak` : "Hane üyeleriyle ortak liste"} />
       {autopilot && autopilot.added + autopilot.updated > 0 ? (
         <p role="status" className="mb-3 rounded-xl border bg-muted p-3 text-sm">

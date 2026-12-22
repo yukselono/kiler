@@ -679,14 +679,14 @@ erDiagram
 
 ## 11. Ekranlar
 
-Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano ve kesinti modu iki sütun olur.
+Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano, kesinti modu, plan, liste ve ayarlar iki sütun olur.
 
 1. **Karşılama (ilk kurulum):** hane adı → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → plan ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
 2. **Pano:** yeni hanede "İlk adımlar" kartı; su ve gıdanın kaç gün yeteceği (kavanozlar) ile hazırlık skoru (genel ve yalnızca Kritik); "Bugün" (tarihi geçenler, zamanı gelen kontroller, önemli uyarılar), "Yakında tüketin" ve kritik eksik kartları; "Daha fazlası" listesinde uyarılar, aile kartı, tarifler, hesabın gerekçesi, mevsim ve tarih çizelgesi; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
 3. **Plan ve öneriler:** üstte tek cümle ("58 kalemin 9'u tamam"), altında kritik eksikler (su ve gıda önce), sonra kapalı gelen kategoriler; filtreli bağlantıda (`?goster=kritik|eksik`) kategoriler açıktır. Satırda mevcut / hedef ve eksik; dokununca gerekçe, hesap, "Listeye ekle", hedefi değiştirme ve tercihler açılır. Süre (3 gün · 1 hafta · 2 hafta · 1 ay · 3 ay · 1 yıl · özel) ve senaryo "Planı düzenle" çekmecesindedir. Bütçe, hesabın dayandığı bilgiler ve döner kiler takvimi "Daha fazlası"nda.
 4. **Envanter:** arama ve tek "Filtrele" düğmesi (gruplama: kategori ya da konum; kategori, konum, tarih durumu, öncelik, tüketilenler); açık filtreler dokununca kalkan etiketlerdir. Satırda solda ad, miktar ve yer, sağda kalan süre ve tarih; geniş ekranda sütunlu tablo. Lot detayı (geçmişiyle).
 5. **Tur modu:** konum seç / QR okut → büyük kartlar → ay/yıl seçici, −/+, taşı, tüketildi; barkodla ekle; tur özeti.
-6. **Alışveriş listesi:** mağazaya göre gruplar, paylaş, "alındı".
+6. **Alışveriş listesi:** mağazaya göre gruplar (geniş ekranda iki sütun), miktar sağda; "Elle ekle" ve "Paylaş" açıkta, siparişler ve alınanlar "⋯" menüsünde; mağazanın "⋯" menüsünde "Sipariş verdim" ve ad değiştirme; "alındı".
 7. **Siparişler:** sipariş listesi, teslim günü rozetleri, "teslim alındı → tarihleri gir".
 8. **Ayarlar:** hane ve kişiler, konumlar ve QR etiketleri, cihazlar (pilli), katsayılar, mevsim tarihleri, bildirimler, üyeler ve davet, içe/dışa aktarma, hesap.
 
