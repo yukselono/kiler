@@ -1,3 +1,4 @@
+import { BottomGapFix } from "@/components/app/bottom-gap-fix";
 import { BottomNav, SideNav } from "@/components/app/main-nav";
 import { OfflineBanner } from "@/components/app/offline-banner";
 import { SearchShortcut } from "@/components/search/search-shortcut";
@@ -16,6 +17,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <main className="pt-safe-3 flex-1 px-4 pb-28 lg:px-8 lg:pt-7 lg:pb-14">{children}</main>
       </div>
       <BottomNav />
+      <BottomGapFix />
       {/* Tur modunda (çevrimdışı) yapılan değişiklikler her sayfadan gönderilir; tur hiç açılmadıysa bir şey yapmaz. */}
       <SyncAgent />
       <SearchShortcut />

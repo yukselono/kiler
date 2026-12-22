@@ -48,7 +48,7 @@ function BottomTab({ tab: { href, label, icon: Icon }, pathname }: { tab: Tab } 
 /** Kesinti düğmesi düz `<a>`: çevrimdışıyken tam sayfa açılır ve service worker önbellekteki sayfayı verir (app/sw.ts). */
 function BottomBar({ pathname }: NavProps) {
   return (
-    <nav aria-label="Ana menü" className="kiler-main-nav no-print fixed inset-x-0 bottom-0 z-40 border-t bg-card lg:hidden">
+    <nav aria-label="Ana menü" className="kiler-main-nav no-print fixed inset-x-0 bottom-(--alt-kenar) z-40 border-t bg-card lg:hidden">
       <ul className="pb-safe mx-auto grid max-w-2xl grid-cols-[1fr_1fr_1.25fr_1fr_1fr]">
         <BottomTab tab={PANO} pathname={pathname} />
         <BottomTab tab={ENVANTER} pathname={pathname} />

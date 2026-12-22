@@ -55,7 +55,7 @@ export function OutagePicker({
           );
         })}
       </div>
-      <div className="no-print pb-safe fixed inset-x-0 bottom-0 z-40 border-t bg-card lg:static lg:border-0 lg:bg-transparent">
+      <div className="no-print pb-safe fixed inset-x-0 bottom-(--alt-kenar) z-40 border-t bg-card lg:static lg:border-0 lg:bg-transparent">
         <div className="mx-auto grid max-w-2xl grid-cols-[1fr_2fr] gap-2 p-3 lg:mx-0 lg:max-w-md lg:p-0">
           {editing ? (
             <button type="button" onClick={onCancel} className={cn(bar, "border bg-card hover:bg-muted")}>

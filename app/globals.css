@@ -264,13 +264,19 @@ select {
   background-repeat: no-repeat;
 }
 
+/* Alta sabitlenen çubukların kenarı: normalde 0; iOS'ta klavyeden sonra pencere kısa kalırsa eksi değer alır
+   (components/app/bottom-gap-fix.tsx). */
+:root {
+  --alt-kenar: 0px;
+}
+
 /* Alt menünün hemen üstüne yapışan çubuklar: menü 68 px + 1 px çizgi + çentik payı; geniş ekranda alt menü yok. */
 .kiler-above-nav {
-  bottom: calc(4.25rem + 1px + env(safe-area-inset-bottom));
+  bottom: calc(4.25rem + 1px + env(safe-area-inset-bottom) + var(--alt-kenar));
 }
 @media (width >= 64rem) {
   .kiler-above-nav {
-    bottom: 0;
+    bottom: var(--alt-kenar);
   }
 }
 /* Kesinti modunun kendi alt çubuğu varken ana menü gizlenir (iki çubuk üst üste binmesin); kesinti sürerken

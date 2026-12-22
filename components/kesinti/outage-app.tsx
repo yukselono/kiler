@@ -330,7 +330,7 @@ export function OutageApp({
         </div>
       </div>
 
-      <nav aria-label="Kesinti bölümleri" className="no-print pb-safe fixed inset-x-0 bottom-0 z-40 border-t bg-card lg:hidden">
+      <nav aria-label="Kesinti bölümleri" className="no-print pb-safe fixed inset-x-0 bottom-(--alt-kenar) z-40 border-t bg-card lg:hidden">
         <div className="mx-auto grid max-w-2xl grid-cols-[1fr_1.1fr_1.1fr_1fr] gap-1.5 p-2">
           {TABS.map(({ key, label, icon: Icon }) => (
             <button

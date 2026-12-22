@@ -18,7 +18,6 @@ import { formatLotDate } from "@/lib/dates";
 import { STOVE_RULE, VALVE_CONSUMABLE_RULES } from "@/lib/engine/valve";
 import { dateTypeHelp, dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
 import type { SettledListItem } from "@/lib/list-settle";
-import { cn } from "@/lib/utils";
 import { EMPTY_PRODUCT, ProductEditDrawer, ProductFields, productFieldsFrom, productPayload } from "./product-editor";
 
 export interface CatalogOption {
