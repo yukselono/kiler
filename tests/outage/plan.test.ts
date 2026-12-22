@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { autonomyNeeds, computeAutonomy } from "@/lib/engine/autonomy";
 import { DEFAULT_PARAMS } from "@/lib/engine/params";
 import type { OfflineLot } from "@/lib/offline/db";
-import { checklistProgress, outageChecklist } from "@/lib/outage/checklist";
+import { outageChecklist, outageSteps, outageTitle } from "@/lib/outage/checklist";
 import { eatFirst, kitItems, offlineLotsToInputs, powerbankBudget, rationGuide } from "@/lib/outage/plan";
 import { toEngineOutages } from "@/lib/outage/types";
 import { CATALOG, fixtureInput, HOUSEHOLD, TODAY } from "../engine/fixtures";
@@ -39,17 +39,40 @@ describe("outageChecklist", () => {
   it("aile kartındaki yerler metne eklenir", () => {
     const card = { gasValve: "Mutfak, ocağın arkası", assemblyArea: "Merkez Parkı", outOfAreaName: "Ayşe teyze", fuseBox: "Antre" };
     const quake = outageChecklist(["deprem"], H, card)[0].items;
-    expect(quake.find((i) => i.id === "deprem-gaz")?.text).toBe("Doğalgaz vanasını kapatın (Mutfak, ocağın arkası).");
-    expect(quake.find((i) => i.id === "deprem-toplanma")?.text).toContain("Merkez Parkı");
-    expect(quake.find((i) => i.id === "deprem-haber")?.text).toContain("Ayşe teyze");
+    expect(quake.find((i) => i.id === "deprem-gaz")).toMatchObject({ text: "Doğalgaz vanasını kapatın", detail: "Mutfak, ocağın arkası." });
+    expect(quake.find((i) => i.id === "deprem-toplanma")?.detail).toContain("Merkez Parkı");
+    expect(quake.find((i) => i.id === "deprem-haber")?.detail).toContain("Ayşe teyze");
     expect(outageChecklist(["elektrik"], H, card)[0].items.map((i) => i.id)).toContain("elektrik-sigorta");
     // Kart boşsa yönlendirme
-    expect(outageChecklist(["deprem"], H)[0].items.find((i) => i.id === "deprem-toplanma")?.text).toContain("e-Devlet");
+    expect(outageChecklist(["deprem"], H)[0].items.find((i) => i.id === "deprem-toplanma")?.detail).toContain("e-Devlet");
   });
 
-  it("ilerleme yalnızca görünen maddeleri sayar", () => {
-    const s = outageChecklist(["su"], H);
-    expect(checklistProgress(s, ["su-doldur", "gaz-koku"])).toEqual({ done: 1, total: s[0].items.length });
+  it("adımlar: acil olanlar ayrı; aynı işi söyleyen maddeler birleşir ve işaret hepsini kapsar", () => {
+    const types = ["elektrik", "su", "iletisim"] as const;
+    const s = outageChecklist(types, { ...H, hasBoosterPump: true });
+    const { now, later } = outageSteps(s, ["elektrik-hidrofor", "gaz-koku"]);
+    expect(now.map((x) => x.id)).toEqual(["su-doldur", "elektrik-buzdolabi"]);
+    // Yalnızca elektrik varken işaretlenmişti; su da eklenince iş yapılmış sayılır
+    expect(now[0]).toMatchObject({ done: true, ids: ["su-doldur", "elektrik-hidrofor"] });
+    expect(later.filter((x) => x.id.endsWith("radyo"))).toHaveLength(1);
+    const shown = [...now, ...later].flatMap((x) => x.ids).sort();
+    expect(shown).toEqual(s.flatMap((x) => x.items.map((i) => i.id)).sort());
+  });
+
+  it("her kesinti türü birleşiminde hiçbir madde kaybolmaz ve tekrar etmez", () => {
+    const all = ["elektrik", "su", "dogalgaz", "iletisim", "deprem"] as const;
+    for (let mask = 1; mask < 32; mask++) {
+      const s = outageChecklist(all.filter((_, i) => mask & (1 << i)), { ...H, cooking: "gas", hasBoosterPump: true });
+      const { now, later } = outageSteps(s, []);
+      expect([...now, ...later].flatMap((x) => x.ids).sort()).toEqual(s.flatMap((x) => x.items.map((i) => i.id)).sort());
+    }
+  });
+
+  it("başlık", () => {
+    expect(outageTitle(["su", "elektrik"])).toBe("Elektrik ve su kesik");
+    expect(outageTitle(["iletisim"])).toBe("İletişim kesik");
+    expect(outageTitle(["deprem"])).toBe("Deprem / tahliye");
+    expect(outageTitle(["deprem", "su", "iletisim"])).toBe("Deprem / tahliye, su ve iletişim kesik");
   });
 
   it("kesinti türü → motor kesintileri (deprem: hepsi)", () => {

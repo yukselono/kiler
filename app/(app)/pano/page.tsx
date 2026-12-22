@@ -1,33 +1,32 @@
-import { Activity, AlertTriangle, ArrowRight, CalendarClock, ListChecks, ScanLine, Search, Snowflake, Sun, Upload, Wrench } from "lucide-react";
+import { Activity, ArrowRight, Bell, CalendarClock, ChefHat, Hourglass, IdCard, ListChecks, Printer, ReceiptText, ScanLine, Search, Settings, Snowflake, Sun, Upload } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { DateBadge } from "@/components/app/date-badge";
+import { AppBadge } from "@/components/app/app-badge";
 import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
-import { ProgressBar, ScoreRing } from "@/components/app/score";
-import { AlertItem, type AlertItemData } from "@/components/dashboard/alert-item";
-import { AppBadge } from "@/components/app/app-badge";
-import { badgeCount } from "@/lib/alerts/badge";
-import { alertLink, alertWeather } from "@/components/dashboard/alert-link";
-import { AutonomyCard } from "@/components/dashboard/autonomy-card";
-import { EmergencyCard } from "@/components/dashboard/emergency-card";
-import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
-import { QuickAdd } from "@/components/dashboard/quick-add";
-import { RecipeSuggestions } from "@/components/dashboard/recipe-suggestions";
-import { SetupChecklist } from "@/components/dashboard/setup-checklist";
+import { ProgressBar } from "@/components/app/score";
+import { alertLink } from "@/components/dashboard/alert-link";
+import { AutonomyDetails } from "@/components/dashboard/autonomy-card";
 import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
-import { CheckDoneButton } from "@/components/inventory/lot-actions";
+import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
+import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
+import { CardHead, headLink, PanoCard } from "@/components/dashboard/pano-card";
+import { QuickAdd } from "@/components/dashboard/quick-add";
+import { SetupChecklist } from "@/components/dashboard/setup-checklist";
+import { SupplyHero } from "@/components/dashboard/supply-hero";
+import { TodayCard } from "@/components/dashboard/today-card";
 import { AddGapsButton } from "@/components/plan/plan-bulk";
 import { Button } from "@/components/ui/button";
 import { aiEnabled } from "@/lib/ai/quota";
-import type { SeasonPayload } from "@/lib/alerts";
+import type { AlertRule, SeasonPayload } from "@/lib/alerts";
+import { badgeCount } from "@/lib/alerts/badge";
 import { canWrite, requireMember } from "@/lib/dal";
-import { formatDateTr, todayInTz } from "@/lib/dates";
+import { todoItems } from "@/lib/dashboard/today";
+import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
+import { isFamilyCardEmpty } from "@/lib/family-card/types";
 import { DISCLAIMER, formatNumber, seasonLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
-import { isFamilyCardEmpty } from "@/lib/family-card/types";
 import { ensureEvaluatedToday } from "@/lib/services/alerts";
 import { getAutonomy } from "@/lib/services/autonomy";
 import { getDashboard } from "@/lib/services/dashboard";
@@ -39,20 +38,30 @@ import { getSetupState } from "@/lib/services/setup";
 
 export const metadata: Metadata = { title: "Pano" };
 
-function Card({ title, icon, children, action, id }: { title: string; icon: ReactNode; children: ReactNode; action?: ReactNode; id?: string }) {
-  return (
-    <section id={id} className="space-y-3 rounded-2xl border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-semibold">
-          {icon}
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
+const STOCK: AlertRule[] = ["MISSING_CRITICAL", "BELOW_TARGET"];
+const OWN_PLACE: AlertRule[] = [
+  "EXPIRY_SOON",
+  "EXPIRED_STT",
+  "EXPIRED_TETT",
+  "EXPIRED_SKT",
+  "NO_DATE",
+  "CHECK_DUE",
+  "SEASON_WINTER",
+  "SEASON_SUMMER",
+  "QUAKE_NEARBY",
+];
+const STOCK_RULES = new Set<string>(STOCK);
+/** "Bugün" kartında ayrıca satır açılmayan kurallar: panoda kendi yeri var ya da yalnızca Uyarılar sayfasında durur. */
+const NOT_TODAY = new Set<string>([...STOCK, ...OWN_PLACE]);
+
+/** "22 Aralık Salı" */
+const dayText = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const part = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("tr-TR", { timeZone: "UTC", ...o });
+  return `${part({ day: "numeric", month: "long" })} ${part({ weekday: "long" })}`;
+};
+
+const iconButton = "flex size-12 shrink-0 items-center justify-center rounded-lg border bg-card text-foreground transition-colors hover:bg-muted";
 
 export default async function DashboardPage() {
   const ctx = await requireMember("/pano");
@@ -76,47 +85,39 @@ export default async function DashboardPage() {
   ]);
   const seasonAlert = d.alerts.find((a) => a.rule === "SEASON_WINTER" || a.rule === "SEASON_SUMMER");
   const seasonPayload = seasonAlert?.payload as (SeasonPayload & { message?: string }) | undefined;
-  // Stok uyarıları "Kritik eksikler" kartında ve plan sayfasında zaten görünüyor; listede yalnızca sayısı.
-  const STOCK_RULES = new Set(["MISSING_CRITICAL", "BELOW_TARGET"]);
   const stockAlertCount = d.alerts.filter((a) => STOCK_RULES.has(a.rule)).length;
   // Yakın deprem: en üstte ayrı şerit (en yenisi; uyarılar listesinde de görünür)
   const quakeAlert = d.alerts
     .filter((a) => a.rule === "QUAKE_NEARBY")
     .sort((x, y) => String((y.payload as { occurredAt?: string }).occurredAt).localeCompare(String((x.payload as { occurredAt?: string }).occurredAt)))[0];
-  const otherAlerts = d.alerts.filter((a) => a !== seasonAlert && !STOCK_RULES.has(a.rule));
-  const alertItems: AlertItemData[] = otherAlerts.slice(0, 8).map((a) => {
-    const link = alertLink(a);
-    return {
-      id: a.id,
-      title: a.title,
-      message: typeof a.payload.message === "string" ? a.payload.message : null,
-      severity: a.severity,
-      href: link.href,
-      hrefLabel: link.label,
-      weather: alertWeather(a),
-    };
+  const { due, upcoming } = todoItems({
+    today,
+    alerts: d.alerts
+      .filter((a) => !NOT_TODAY.has(a.rule) && (a.severity === "critical" || a.severity === "high"))
+      .map((a) => ({ id: a.id, title: a.title, href: alertLink(a).href })),
+    expired: d.expired,
+    checks: d.checks,
   });
   const ps = d.primaryStock;
+  const mainAutonomy = autonomy.find((r) => r.plan.id === ps?.plan.id) ?? null;
+  // Büyük başlığı "kaç gün yeter" kartı taşır; plan yoksa hane adı
+  const HouseholdName = ps ? "p" : "h1";
   const SeasonIcon = (seasonPayload?.season ?? d.season.next) === "winter" ? Snowflake : Sun;
 
   return (
-    <div className="space-y-5">
-      <header className="flex items-center gap-3">
-        <LogoMark className="h-12 w-auto" />
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{d.model.household.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {formatDateTr(today)} · {d.model.people.length} kişi · {d.lotCount} lot
-          </p>
+    <div className="space-y-3 lg:space-y-5" data-wide>
+      <header className="mb-4 flex min-h-12 items-center gap-2.5 lg:mb-5">
+        <LogoMark className="h-10 w-auto lg:hidden" />
+        <div className="min-w-0 flex-1">
+          <HouseholdName className="line-clamp-2 text-lg leading-tight font-semibold break-words lg:text-2xl">{d.model.household.name}</HouseholdName>
+          <p className="text-sm text-muted-foreground">{dayText(today)}</p>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Link
-            href="/ara"
-            aria-label="Ara"
-            className="flex size-12 items-center justify-center rounded-2xl border bg-card text-foreground transition-colors hover:bg-muted"
-            data-testid="search-link"
-          >
+        <div className="flex shrink-0 items-center gap-2">
+          <Link href="/ara" aria-label="Ara" className={iconButton} data-testid="search-link">
             <Search className="size-5" aria-hidden />
+          </Link>
+          <Link href="/ayarlar" aria-label="Ayarlar" className={`${iconButton} lg:hidden`}>
+            <Settings className="size-5" aria-hidden />
           </Link>
           {writable ? <QuickAdd locations={locations.map((l) => ({ id: l.id, name: l.name }))} aiLabel={aiEnabled()} /> : null}
           <AppBadge count={badgeCount(d.alerts)} />
@@ -126,7 +127,7 @@ export default async function DashboardPage() {
       {quakeAlert ? (
         <Link
           href={alertLink(quakeAlert).href ?? "/deprem"}
-          className="flex min-h-16 items-center gap-3 rounded-2xl border-2 border-destructive/50 bg-destructive/10 p-4 hover:bg-destructive/15"
+          className="flex min-h-16 items-center gap-3 rounded-lg border-2 border-destructive/50 bg-destructive/10 p-4 hover:bg-destructive/15"
           data-testid="quake-banner"
         >
           <Activity className="size-6 shrink-0 text-destructive" aria-hidden />
@@ -143,7 +144,7 @@ export default async function DashboardPage() {
       {setup?.visible ? (
         <SetupChecklist state={setup} />
       ) : d.lotCount === 0 ? (
-        <section className="space-y-3 rounded-2xl border border-primary/40 bg-primary/10 p-4" data-testid="stock-intro">
+        <section className="space-y-3 rounded-lg border border-primary/40 bg-primary/10 p-4" data-testid="stock-intro">
           <h2 className="font-semibold">Stoğunuzu girin</h2>
           <p className="text-sm">
             Skor, elinizdeki ürünlerle hedefler karşılaştırılarak hesaplanır. Evde dolaşırken tur modunu kullanın ya da mevcut tablonuzu içe aktarın.
@@ -163,33 +164,8 @@ export default async function DashboardPage() {
         </section>
       ) : null}
 
-      {ps ? (
-        <section className="kiler-hero space-y-3 rounded-2xl border p-4 shadow-sm" aria-label="Hazırlık skoru">
-          <div className="flex items-center justify-around">
-            <ScoreRing value={ps.score.score} label="Hazırlık" />
-            <ScoreRing value={ps.score.criticalScore} label="Yalnızca Kritik" />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-foreground/75">{ps.plan.name}</span>
-            <Sparkline values={d.history.map((h) => h.score)} />
-            <Link href={`/plan?plan=${ps.plan.id}`} className="inline-flex min-h-11 items-center gap-1 font-medium text-primary">
-              Plan <ArrowRight className="size-4" />
-            </Link>
-          </div>
-          {d.otherStocks.map((s) => (
-            <Link key={s.plan.id} href={`/plan?plan=${s.plan.id}`} className="block min-h-11 space-y-1 rounded-lg p-1.5 hover:bg-muted">
-              <div className="flex justify-between text-sm">
-                <span>{s.plan.name}</span>
-                <span className="tabular-nums">%{Math.round(s.score.score * 100)}</span>
-              </div>
-              <ProgressBar value={s.score.score} />
-            </Link>
-          ))}
-        </section>
-      ) : null}
-
       {autopilot && (autopilot.added > 0 || autopilot.updated > 0) ? (
-        <p role="status" className="rounded-xl border bg-muted p-3 text-sm">
+        <p role="status" className="rounded-lg border bg-muted p-3 text-sm">
           Döner kiler: bu ayın yenileme miktarları alışveriş listesine eklendi ({autopilot.added + autopilot.updated} kalem).{" "}
           <Link href="/liste" className="font-medium text-primary underline-offset-2 hover:underline">
             Listeye git
@@ -197,124 +173,138 @@ export default async function DashboardPage() {
         </p>
       ) : null}
 
-      <AutonomyCard rows={autonomy} />
+      {/* Telefonda tek sütun ve öncelik sırası (kaç gün → bugün → yakında → eksik); geniş ekranda iki sütun. */}
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[7fr_5fr] lg:items-start lg:gap-5">
+        <div className="contents lg:grid lg:gap-5">
+          {ps ? <SupplyHero autonomy={mainAutonomy} plan={ps.plan} score={ps.score} /> : null}
 
-      <EmergencyCard cardFilled={!isFamilyCardEmpty(familyCard)} />
-      <EmergencyWarmup householdId={ctx.householdId} userId={ctx.user.id} />
-      <InstallCard placement="pano" />
+          <PanoCard labelledBy="yakinda" className="order-3">
+            <CardHead
+              id="yakinda"
+              title="Yakında tüketin"
+              action={
+                d.expiring.length > 4 ? (
+                  <Link href="/envanter?tarih=soon" className={headLink}>
+                    Tümü ({d.expiring.length})
+                  </Link>
+                ) : null
+              }
+            />
+            {d.expiring.length === 0 ? (
+              <p className="text-muted-foreground">Önümüzdeki 30 günde tarihi dolan ürün yok.</p>
+            ) : (
+              <ul className="divide-y">
+                {d.expiring.slice(0, 4).map((l) => (
+                  <li key={l.id}>
+                    <Link href={`/envanter/${l.id}`} className="flex min-h-16 items-center justify-between gap-3 py-2.5">
+                      <span className="min-w-0">
+                        <span className="block leading-snug font-medium break-words">{l.title}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {formatNumber(l.quantity, 2)} {l.unit}
+                          {l.locationName ? ` · ${l.locationName}` : ""}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right whitespace-nowrap">
+                        <span className="block font-medium tabular-nums">{l.daysLeft === 0 ? "bugün" : `${l.daysLeft} gün`}</span>
+                        <span className="block text-sm text-muted-foreground">{formatLotDate(l.expiry, l.datePrecision)}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanoCard>
+        </div>
 
+        <div className="contents lg:grid lg:gap-5">
+          <TodayCard due={due} upcoming={upcoming} writable={writable} className="order-2" />
 
-      <h2 className="pt-1 text-lg font-semibold">Bu hafta</h2>
-
-      <Card
-        title="Tarihi yaklaşanlar"
-        icon={<CalendarClock className="size-5 text-warning" />}
-        action={
-          d.expiring.length > 5 ? (
-            <Link href="/envanter?tarih=soon" className="inline-flex min-h-11 items-center text-sm font-medium text-primary">
-              Tümü ({d.expiring.length})
-            </Link>
-          ) : null
-        }
-      >
-        {d.expiring.length === 0 && d.expired.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Önümüzdeki 30 günde tarihi dolan ürün yok.</p>
-        ) : (
-          <ul className="divide-y">
-            {[...d.expired.slice(0, 3), ...d.expiring.slice(0, 5)].map((l) => (
-              <li key={l.id}>
-                <Link href={`/envanter/${l.id}`} className="flex min-h-12 items-center justify-between gap-2 py-2">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{l.title}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {formatNumber(l.quantity, 2)} {l.unit}
-                      {l.locationName ? ` · ${l.locationName}` : ""}
-                    </span>
-                  </span>
-                  <DateBadge status={l.dateStatus} iso={l.expiry} precision={l.datePrecision} dateType={l.dateType} daysLeft={l.daysLeft} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {d.expired.length > 3 ? (
-          <Link href="/envanter?tarih=expired" className="inline-flex min-h-11 items-center text-sm font-medium text-destructive">
-            Tarihi geçmiş {d.expired.length} lot var →
-          </Link>
-        ) : null}
-      </Card>
-
-      <RecipeSuggestions recipes={recipes} />
-
-      <Card title="Kontroller" icon={<Wrench className="size-5" />} id="kontroller">
-        {d.checks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Bu hafta zamanı gelen kontrol yok.</p>
-        ) : (
-          <ul className="space-y-2">
-            {d.checks.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-2 rounded-xl border p-3">
-                <div className="min-w-0 text-sm">
-                  <div className="font-medium">
-                    {c.label}
-                    {c.subject ? `: ${c.subject}` : ""}
+          <PanoCard labelledBy="kritik-eksik" className="order-4">
+            <CardHead
+              id="kritik-eksik"
+              title={d.criticalGaps.length ? `${d.criticalGaps.length} kritik eksik` : "Kritik eksik yok"}
+              action={
+                d.criticalGaps.length ? (
+                  <Link href={`/plan?plan=${ps?.plan.id ?? ""}&goster=kritik`} className={headLink}>
+                    Tümü
+                  </Link>
+                ) : null
+              }
+            />
+            {d.criticalGaps.length === 0 ? (
+              <p className="text-muted-foreground">{ps ? "Kritik kalemlerin hepsi tamam." : "Henüz plan yok."}</p>
+            ) : (
+              <>
+                <ul className="divide-y">
+                  {d.criticalGaps.slice(0, 3).map((g) => (
+                    <li key={g.catalogItemId} className="flex min-h-12 items-center justify-between gap-3 py-2">
+                      <span className="min-w-0 break-words">{g.name}</span>
+                      <span className="shrink-0 font-medium tabular-nums">
+                        {formatNumber(g.gap, 2)} {g.unit}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {writable ? (
+                  <div className="mt-2">
+                    <AddGapsButton label="Hepsini listeye ekle" items={d.criticalGaps.filter((g) => g.buyable).map((g) => gapToListInput(g))} />
                   </div>
-                  <div className={c.overdue ? "text-destructive" : "text-muted-foreground"}>
-                    {c.overdue ? "Gecikti · " : ""}
-                    {formatDateTr(c.nextDueOn)}
-                  </div>
-                </div>
-                {c.kind === "drill" ? (
-                  <Button asChild size="sm" variant="outline" className="h-11 shrink-0">
-                    <Link href="/tatbikat">Başlat</Link>
-                  </Button>
-                ) : writable ? (
-                  <CheckDoneButton checkId={c.id} />
                 ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+              </>
+            )}
+          </PanoCard>
+        </div>
+      </div>
 
-      <Card
-        title="Kritik eksikler"
-        icon={<AlertTriangle className="size-5 text-destructive" />}
-        action={
-          d.criticalGaps.length ? (
-            <Link href={`/plan?plan=${ps?.plan.id ?? ""}&goster=kritik`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary">
-              Tümü ({d.criticalGaps.length})
-            </Link>
-          ) : null
-        }
-      >
-        {d.criticalGaps.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{ps ? "Kritik kalemlerin hepsi tamam." : "Henüz plan yok."}</p>
-        ) : (
-          <>
-            <ul className="space-y-2">
-              {d.criticalGaps.slice(0, 5).map((g) => (
-                <li key={g.catalogItemId} className="space-y-1">
-                  <div className="flex justify-between gap-2 text-sm">
-                    <span className="font-medium">{g.name}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      eksik {formatNumber(g.gap, 2)} {g.unit}
-                    </span>
+      <InstallCard placement="pano" />
+      <EmergencyWarmup householdId={ctx.householdId} userId={ctx.user.id} />
+
+      <div className="pt-4">
+        <MoreList>
+          {d.alerts.length ? (
+            <MoreLink
+              href="/uyarilar"
+              icon={Bell}
+              title={`Uyarılar (${d.alerts.length})`}
+              note={stockAlertCount ? `${stockAlertCount} tanesi hedefin altındaki kalemler` : null}
+            />
+          ) : null}
+          <MoreLink
+            href="/aile-karti"
+            plain
+            icon={IdCard}
+            title="Aile kartı"
+            note={isFamilyCardEmpty(familyCard) ? "Henüz boş: buluşma yeri, vanalar, telefonlar" : "Buluşma yeri, vanalar, telefonlar"}
+          />
+          <MoreLink href="/api/yazdir?tur=canta" plain icon={Printer} title="Çanta listesi" note="Yazdırılabilir" />
+          <MoreLink href="/tarifler" icon={ChefHat} title="Bu hafta ne pişirsek?" note={recipes.map((r) => r.recipe.name).join(", ") || "Kilerdeki ürünlerle tarifler"} />
+          {ps ? (
+            <MoreDetails icon={Hourglass} title="Kaç gün dayanırız?" note="Hesabın gerekçesi ve planlar">
+              <div className="space-y-4">
+                <AutonomyDetails rows={autonomy} />
+                {d.history.length > 1 ? (
+                  <div className="flex items-center justify-between gap-3 border-t pt-3">
+                    <span>Hazırlık skorunun gidişi</span>
+                    <Sparkline values={d.history.map((h) => h.score)} />
                   </div>
-                  <ProgressBar value={g.ratio} />
-                </li>
-              ))}
-            </ul>
-            {writable ? (
-              <AddGapsButton
-                label="Kritik eksikleri listeye ekle"
-                items={d.criticalGaps.filter((g) => g.buyable).map((g) => gapToListInput(g))}
-              />
-            ) : null}
-          </>
-        )}
-      </Card>
-
-      <Card title={seasonPayload ? (seasonAlert?.title ?? "Mevsim") : `Mevsim: ${seasonLabel[d.season.current]}`} icon={<SeasonIcon className="size-5" />}>
+                ) : null}
+                {d.otherStocks.map((s) => (
+                  <Link key={s.plan.id} href={`/plan?plan=${s.plan.id}`} className="block min-h-12 space-y-1.5">
+                    <span className="flex justify-between gap-3">
+                      <span>{s.plan.name} hazırlığı</span>
+                      <span className="tabular-nums">%{Math.round(s.score.score * 100)}</span>
+                    </span>
+                    <ProgressBar value={s.score.score} />
+                  </Link>
+                ))}
+              </div>
+            </MoreDetails>
+          ) : null}
+          <MoreDetails
+            icon={SeasonIcon}
+            title={seasonPayload ? (seasonAlert?.title ?? "Mevsim") : `Mevsim: ${seasonLabel[d.season.current]}`}
+            note={seasonPayload ? "Yapılacaklar ve riskli konumlar" : `${seasonLabel[d.season.next]} hazırlığı ${d.season.daysToNext} gün sonra`}
+          >
         {seasonPayload ? (
           <div className="space-y-2 text-sm">
             {seasonPayload.message ? <p className="whitespace-pre-line text-muted-foreground">{seasonPayload.message}</p> : null}
@@ -359,50 +349,19 @@ export default async function DashboardPage() {
             Hane&apos;den değiştirebilirsiniz.
           </p>
         )}
-      </Card>
-
-      {alertItems.length || stockAlertCount ? (
-        <section className="space-y-2" aria-labelledby="uyarilar">
-          <h2 id="uyarilar" className="text-lg font-semibold">
-            Uyarılar <span className="text-sm font-normal text-muted-foreground">({otherAlerts.length + stockAlertCount})</span>
-          </h2>
-          {alertItems.length ? (
-            <ul className="space-y-2">
-              {alertItems.map((a) => (
-                <AlertItem key={a.id} a={a} writable={writable} />
-              ))}
-            </ul>
+          </MoreDetails>
+          <MoreDetails icon={CalendarClock} title="Tarih çizelgesi" note="Önümüzdeki 12 ay">
+            <ExpiryTimeline months={d.months} />
+          </MoreDetails>
+          {d.spending.length ? (
+            <MoreDetails icon={ReceiptText} title="Harcama" note="Siparişlerden">
+              <SpendingBars rows={d.spending} total={d.spendTotal} />
+            </MoreDetails>
           ) : null}
-          {otherAlerts.length > alertItems.length ? (
-            <Link href="/uyarilar" className="flex min-h-11 items-center justify-between rounded-xl border p-3 text-sm" data-testid="more-alerts">
-              <span>ve {otherAlerts.length - alertItems.length} uyarı daha</span>
-              <ArrowRight className="size-4" />
-            </Link>
-          ) : (
-            <Link href="/uyarilar" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary">
-              Tüm uyarılar <ArrowRight className="size-4" />
-            </Link>
-          )}
-          {stockAlertCount ? (
-            <Link href={`/plan?plan=${ps?.plan.id ?? ""}&goster=eksik`} className="flex min-h-11 items-center justify-between rounded-xl border p-3 text-sm">
-              <span>{stockAlertCount} kalem hedefin altında</span>
-              <ArrowRight className="size-4" />
-            </Link>
-          ) : null}
-        </section>
-      ) : null}
+        </MoreList>
+      </div>
 
-      <Card title="Tarih çizelgesi (12 ay)" icon={<CalendarClock className="size-5" />}>
-        <ExpiryTimeline months={d.months} />
-      </Card>
-
-      {d.spending.length ? (
-        <Card title="Harcama (siparişler)" icon={<ListChecks className="size-5" />}>
-          <SpendingBars rows={d.spending} total={d.spendTotal} />
-        </Card>
-      ) : null}
-
-      <p className="text-xs text-muted-foreground">{DISCLAIMER}</p>
+      <p className="px-1 text-sm text-muted-foreground">{DISCLAIMER}</p>
     </div>
   );
 }

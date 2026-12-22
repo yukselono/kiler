@@ -239,8 +239,9 @@ bildirim abonelikleri. Yeni tablo: `lib/services/purge.ts` → `purgeTargets`.
 
 ## Acil durum özellikleri
 
-- **Kaç gün dayanırız?** Panoda her etkin plan için su, gıda, kamp ocağı gazı ve güç açısından stokun kaç gün
-  yeteceği ve ilk biten kaynak gösterilir (`lib/engine/autonomy.ts`).
+- **Kaç gün dayanırız?** Panonun başlığı su ve gıdanın kaç gün yeteceğini söyler; gaz, pil ve şarj kavanozlarda ve
+  notta görünür (`lib/autonomy-view.ts`). Her etkin planın hesabı ve ilk biten kaynak "Daha fazlası" altındadır
+  (`lib/engine/autonomy.ts`).
 - **Kesinti modu (`/kesinti`)**: kesinti türü seçilir (elektrik, su, doğalgaz, iletişim, deprem); yapılacaklar,
   kişi başı günlük pay, önce tüketilecekler, powerbank bütçesi ve önemli numaralar. Kesinti oturumu yalnızca
   cihazda tutulur. Pano açıldığında `/kesinti` ve `/aile-karti` sayfaları service worker önbelleğine

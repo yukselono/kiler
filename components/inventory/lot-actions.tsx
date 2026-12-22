@@ -159,16 +159,17 @@ export function LotActions({
   );
 }
 
-export function CheckDoneButton({ checkId }: { checkId: string }) {
+export function CheckDoneButton({ checkId, label = "Yapıldı", subject }: { checkId: string; label?: string; subject?: string }) {
   const { pending, run } = useAction();
   return (
     <Button
-      variant="outline"
-      className="h-11"
+      variant="secondary"
+      className="h-12 rounded-lg px-4 text-base"
+      aria-label={subject ? `${label}: ${subject}` : undefined}
       disabled={pending}
       onClick={() => void run(() => completeCheckAction(checkId), { success: (next) => (next ? `Yapıldı. Sonraki kontrol: ${next}` : "Yapıldı.") })}
     >
-      <Check /> Yapıldı
+      {label}
     </Button>
   );
 }

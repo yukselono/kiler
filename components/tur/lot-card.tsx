@@ -76,8 +76,9 @@ export function LotCard({
         ) : null}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1" role="group" aria-label="Miktar">
+      {/* Tarih rozeti sığmazsa alt satıra iner; miktar düğmelerinin üstüne binmez. */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Miktar">
           <button
             type="button"
             onClick={() => onAdjust(-step)}
@@ -112,7 +113,7 @@ export function LotCard({
             data-testid="lot-date-button"
             aria-label={missing ? "Tarih gir" : "Tarihi değiştir"}
             className={cn(
-              "flex min-h-12 min-w-0 items-center justify-end gap-1.5 rounded-xl px-2 text-right hover:bg-muted disabled:opacity-70",
+              "-mx-2 ml-auto flex min-h-12 max-w-full items-center justify-end gap-1.5 rounded-xl px-2 text-right hover:bg-muted disabled:opacity-70",
               missing && "border border-dashed",
             )}
           >

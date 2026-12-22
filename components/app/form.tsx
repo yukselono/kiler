@@ -168,7 +168,7 @@ export function StickyActions({ children, className }: { children: ReactNode; cl
   return (
     <div
       className={cn(
-        "no-print sticky bottom-20 z-30 -mx-4 mt-6 flex gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80",
+        "no-print kiler-above-nav sticky z-30 -mx-4 mt-6 flex gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80",
         className,
       )}
     >

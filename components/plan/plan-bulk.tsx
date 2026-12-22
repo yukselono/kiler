@@ -25,7 +25,7 @@ export function AddGapsButton({
   return (
     <Button
       variant={variant}
-      className="h-12 w-full"
+      className="h-12 w-full text-base"
       disabled={pending}
       data-testid="add-gaps"
       onClick={() =>

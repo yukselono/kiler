@@ -33,13 +33,15 @@ export async function setOutageTypes(db: KilerOfflineDb, householdId: string, ty
   });
 }
 
-export async function toggleOutageItem(db: KilerOfflineDb, householdId: string, itemId: string, done: boolean): Promise<void> {
+export async function toggleOutageItem(db: KilerOfflineDb, householdId: string, itemIds: string | readonly string[], done: boolean): Promise<void> {
   await db.transaction("rw", db.outage, async () => {
     const current = await getActiveOutage(db, householdId);
     if (!current) return;
     const set = new Set(current.done);
-    if (done) set.add(itemId);
-    else set.delete(itemId);
+    for (const id of typeof itemIds === "string" ? [itemIds] : itemIds) {
+      if (done) set.add(id);
+      else set.delete(id);
+    }
     await db.outage.put({ ...current, done: [...set] });
   });
 }

@@ -1,99 +1,133 @@
 "use client";
 
 /**
- * Kesinti modu bölümleri: özerklik özeti, yapılacaklar listesi, kişi başı günlük pay, önce tüketilecekler.
+ * Kesinti modu bölümleri: yapılacaklar, kavanozlar (özerklik), kişi başı günlük pay, önce yenecekler.
  */
-import { CircleCheck, Droplets, Hourglass, ListChecks, Utensils } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
+import { BatteryCharging, Check } from "lucide-react";
+import { Jar } from "@/components/app/jar";
+import { CardHead, PanoCard } from "@/components/dashboard/pano-card";
+import { autonomyJars } from "@/lib/autonomy-view";
 import { formatLotDate } from "@/lib/dates";
 import type { AutonomyNeeds, AutonomyResult } from "@/lib/engine/autonomy";
 import { formatNumber } from "@/lib/i18n/tr";
 import type { TourData } from "@/lib/offline/hooks";
 import { lotTitle } from "@/lib/offline/view";
-import type { ChecklistSection } from "@/lib/outage/checklist";
+import type { OutageStep } from "@/lib/outage/checklist";
 import type { EatFirstEntry, EatFirstResult } from "@/lib/outage/plan";
 import type { PetRation, RationLine } from "@/lib/outage/types";
+import { cn } from "@/lib/utils";
 
-const days = (d: number | null) => (d == null ? "—" : `${formatNumber(d, 1)} gün`);
-
-export function AutonomySummary({ result }: { result: AutonomyResult }) {
-  const shown = result.resources.filter((r) => r.applies);
+export function StepList({
+  id,
+  title,
+  note,
+  steps,
+  urgent = false,
+  onToggle,
+}: {
+  id: string;
+  title: string;
+  note?: string;
+  steps: OutageStep[];
+  urgent?: boolean;
+  onToggle: (ids: string[], done: boolean) => void;
+}) {
   return (
-    <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="dayanma">
-      <h2 id="dayanma" className="flex items-center gap-2 font-semibold">
-        <Hourglass className="size-5" aria-hidden />
-        Kaç gün dayanırız?
-      </h2>
-      {result.days != null ? (
-        <p className="text-3xl font-semibold tabular-nums">
-          {formatNumber(result.days, 1)} <span className="text-base font-normal">gün</span>
-        </p>
-      ) : null}
-      <p className="text-sm">{result.reason}</p>
-      <ul className="space-y-1 text-sm">
-        {shown.map((r) => (
-          <li key={r.key} className="flex items-center justify-between gap-2">
-            <span>
-              {r.label}
-              {r.key === result.limiting ? <span className="ml-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-white">İlk biten</span> : null}
-            </span>
-            <span className="tabular-nums">{days(r.days)}</span>
+    <PanoCard labelledBy={id} className={urgent ? "border-2 border-destructive dark:border-2" : undefined}>
+      <CardHead
+        id={id}
+        title={urgent ? <span className="text-destructive">{title}</span> : title}
+        action={note ? <span className="text-sm text-muted-foreground tabular-nums">{note}</span> : null}
+      />
+      <ul className="divide-y">
+        {steps.map((s) => (
+          <li key={s.id}>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={s.done}
+              onClick={() => onToggle(s.ids, !s.done)}
+              className="grid min-h-15 w-full grid-cols-[2rem_1fr] items-start gap-3 py-3.5 text-left"
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-8 items-center justify-center rounded-[0.625rem] border-2",
+                  s.done ? "border-success bg-success text-success-foreground" : urgent ? "border-destructive" : "border-muted-foreground",
+                )}
+              >
+                {s.done ? <Check className="size-5" strokeWidth={3} /> : null}
+              </span>
+              <span className="min-w-0">
+                <span
+                  className={cn(
+                    "block pt-1",
+                    urgent ? "text-xl/tight font-semibold" : "text-[1.0625rem]/snug font-medium",
+                    s.done && "text-muted-foreground line-through decoration-1",
+                  )}
+                >
+                  {s.text}
+                </span>
+                {s.detail ? <span className="mt-0.5 block text-[0.9375rem] text-muted-foreground">{s.detail}</span> : null}
+              </span>
+            </button>
           </li>
         ))}
       </ul>
-      <details className="text-xs text-muted-foreground">
-        <summary className="min-h-11 cursor-pointer py-2">Hesabın gerekçesi</summary>
-        <ul className="space-y-1">
-          {result.resources.map((r) => (
-            <li key={r.key}>
-              <span className="font-medium">{r.label}:</span> {r.reason}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </section>
+    </PanoCard>
   );
 }
 
-export function ChecklistView({
-  sections,
-  done,
-  onToggle,
+/** Kavanozlar + telefon şarjı; dokununca hesabın gerekçesi açılır. */
+export function SupplyJars({
+  result,
+  charges,
+  planDays,
+  stockAt,
 }: {
-  sections: ChecklistSection[];
-  done: string[];
-  onToggle: (id: string, done: boolean) => void;
+  result: AutonomyResult;
+  /** Powerbankların verdiği tam telefon şarjı; powerbank yoksa null */
+  charges: number | null;
+  planDays?: number;
+  stockAt: string | null;
 }) {
-  const set = new Set(done);
+  const jars = autonomyJars(result, planDays);
+  const count = jars.length + (charges == null ? 0 : 1);
+  if (count === 0) return null;
   return (
-    <section className="space-y-3" aria-labelledby="yapilacaklar">
-      <h2 id="yapilacaklar" className="flex items-center gap-2 text-lg font-semibold">
-        <ListChecks className="size-5" aria-hidden />
-        Yapılacaklar
+    <PanoCard labelledBy="dayanma" className="pb-2 lg:pb-3">
+      <h2 id="dayanma" className="sr-only">
+        Kaç gün dayanırız?
       </h2>
-      {sections.map((s) => (
-        <div key={s.type} className="space-y-1 rounded-2xl border bg-card p-3">
-          <h3 className="px-1 font-medium">{s.title}</h3>
-          <ul>
-            {s.items.map((i) => {
-              const checked = set.has(i.id);
-              const id = `madde-${i.id}`;
-              return (
-                <li key={i.id}>
-                  <label htmlFor={id} className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg px-1 py-2 hover:bg-muted">
-                    <Checkbox id={id} checked={checked} onCheckedChange={(v) => onToggle(i.id, v === true)} className="mt-0.5 size-5" />
-                    <span className={`text-sm ${checked ? "text-muted-foreground line-through" : ""} ${i.urgent && !checked ? "font-semibold" : ""}`}>
-                      {i.urgent && !checked ? <span className="mr-1 text-destructive">Önemli:</span> : null}
-                      {i.text}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
+      <ul className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+        {jars.map((j) => (
+          <Jar key={j.key} view={j} size="sm" />
+        ))}
+        {charges == null ? null : (
+          <li className="min-w-0 text-center">
+            <BatteryCharging className="mx-auto mb-1.5 block h-12 w-10 lg:h-16 lg:w-14" strokeWidth={1.5} aria-hidden />
+            <span className="block text-[clamp(0.9375rem,4.2vw,1.0625rem)]/tight font-semibold tracking-tight whitespace-nowrap tabular-nums lg:text-xl/tight">
+              {charges} şarj
+            </span>
+            <span className="block text-sm text-foreground/80">Telefon</span>
+          </li>
+        )}
+      </ul>
+      <details className="mt-3 border-t">
+        <summary className="flex min-h-12 cursor-pointer items-center text-[0.9375rem] font-medium text-muted-foreground">Hesabın gerekçesi</summary>
+        <div className="space-y-2 pb-3 text-sm text-muted-foreground">
+          <p>{result.reason}</p>
+          <ul className="space-y-2">
+            {result.resources.map((r) => (
+              <li key={r.key}>
+                <span className="font-medium text-foreground">{r.label}:</span> {r.reason}
+              </li>
+            ))}
           </ul>
+          {stockAt ? <p>{stockAt}</p> : null}
         </div>
-      ))}
-    </section>
+      </details>
+    </PanoCard>
   );
 }
 
@@ -101,62 +135,59 @@ export function RationView({ rations, pets, needs }: { rations: RationLine[]; pe
   if (rations.length === 0 && pets.length === 0) return null;
   const totalWater = rations.reduce((s, r) => s + r.waterL, 0) + pets.reduce((s, p) => s + p.waterL, 0);
   const totalKcal = rations.reduce((s, r) => s + r.kcal, 0);
+  const num = "py-2.5 pl-3 text-right tabular-nums whitespace-nowrap";
   return (
-    <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="gunluk-pay">
-      <h2 id="gunluk-pay" className="font-semibold">
-        Kişi başı günlük pay
-      </h2>
-      <table className="w-full text-sm">
+    <PanoCard labelledBy="gunluk-pay">
+      <CardHead id="gunluk-pay" title="Kişi başı günlük pay" />
+      <table className="w-full">
         <caption className="sr-only">Kişi başına günlük içme suyu ve kalori</caption>
         <thead>
-          <tr className="text-left text-xs text-muted-foreground">
-            <th scope="col" className="py-1 font-medium">
+          <tr className="text-sm text-muted-foreground">
+            <th scope="col" className="pb-2 text-left font-normal">
               Kişi
             </th>
-            <th scope="col" className="py-1 text-right font-medium">
-              <Droplets className="mr-1 inline size-3.5" aria-hidden />
+            <th scope="col" className="pb-2 text-right font-normal">
               Su
             </th>
-            <th scope="col" className="py-1 text-right font-medium">
-              <Utensils className="mr-1 inline size-3.5" aria-hidden />
-              Kalori
+            <th scope="col" className="pb-2 text-right font-normal">
+              Yemek
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y">
+        <tbody className="divide-y border-y">
           {rations.map((r) => (
             <tr key={r.personId}>
-              <td className="py-2">
-                <span className="font-medium">{r.nickname}</span> <span className="text-muted-foreground">({r.group})</span>
-                {r.note ? <span className="block text-xs text-muted-foreground">{r.note}</span> : null}
+              <td className="py-2.5">
+                {r.nickname} <span className="text-sm text-muted-foreground">{r.group}</span>
+                {r.note ? <span className="block text-sm text-muted-foreground">{r.note}</span> : null}
               </td>
-              <td className="py-2 text-right tabular-nums">{formatNumber(r.waterL, 2)} L</td>
-              <td className="py-2 text-right tabular-nums">{r.kcal > 0 ? `${formatNumber(r.kcal, 0)} kcal` : "—"}</td>
+              <td className={num}>{formatNumber(r.waterL, 2)} L</td>
+              <td className={num}>{r.kcal > 0 ? `${formatNumber(r.kcal, 0)} kcal` : "—"}</td>
             </tr>
           ))}
           {pets.map((p) => (
             <tr key={p.name}>
-              <td className="py-2">
-                <span className="font-medium">{p.name}</span> <span className="text-muted-foreground">(evcil hayvan)</span>
+              <td className="py-2.5">
+                {p.name} <span className="text-sm text-muted-foreground">evcil hayvan</span>
               </td>
-              <td className="py-2 text-right tabular-nums">{formatNumber(p.waterL, 2)} L</td>
-              <td className="py-2 text-right tabular-nums">{p.foodG > 0 ? `${formatNumber(p.foodG, 0)} g mama` : "—"}</td>
+              <td className={num}>{formatNumber(p.waterL, 2)} L</td>
+              <td className={num}>{p.foodG > 0 ? `${formatNumber(p.foodG, 0)} g mama` : "—"}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr className="border-t font-semibold">
-            <td className="py-2">Hane toplamı</td>
-            <td className="py-2 text-right tabular-nums">{formatNumber(totalWater, 2)} L</td>
-            <td className="py-2 text-right tabular-nums">{formatNumber(totalKcal, 0)} kcal</td>
+          <tr className="font-semibold">
+            <td className="py-2.5">Toplam</td>
+            <td className={num}>{formatNumber(totalWater, 2)} L</td>
+            <td className={num}>{formatNumber(totalKcal, 0)} kcal</td>
           </tr>
         </tfoot>
       </table>
-      <p className="text-xs text-muted-foreground">
+      <p className="mt-1 text-sm text-muted-foreground">
         İçme ve yemek suyu{needs.heat !== 1 ? " (yaz: sıcak hava payı dahil)" : ""}; kalori stres ve soğuk payı dahil. Su kesintisinde temizlik için kişi başı ayrıca yaklaşık{" "}
         {formatNumber(needs.persons > 0 ? needs.hygieneLPerDay / needs.persons : 0, 1)} L ayırın.
       </p>
-    </section>
+    </PanoCard>
   );
 }
 
@@ -182,45 +213,55 @@ export function EatFirstView({
     const title = titleOf(e.lot.id);
     const full = data.lots.find((l) => l.id === e.lot.id);
     return (
-      <li key={e.lot.id} className="flex items-center justify-between gap-2 py-2">
-        <div className="min-w-0 text-sm">
-          <div className="truncate font-medium">{title}</div>
-          <div className={discard ? "text-destructive" : "text-muted-foreground"}>
+      <li key={e.lot.id} className="flex min-h-16 items-center justify-between gap-3 py-2.5">
+        <div className="min-w-0">
+          <div className="leading-snug font-medium break-words">{title}</div>
+          <div className={cn("text-sm", discard ? "text-destructive" : "text-muted-foreground")}>
+            {full ? `${formatNumber(full.quantity, 2)} ${full.unit} · ` : ""}
             {REASON_LABEL[e.reason]}
-            {e.expiry ? ` · ${formatLotDate(e.expiry)}` : ""}
-            {e.daysLeft != null ? (e.daysLeft < 0 ? ` · ${-e.daysLeft} gün geçti` : e.daysLeft === 0 ? " · bugün" : ` · ${e.daysLeft} gün`) : ""}
-            {full ? ` · ${formatNumber(full.quantity, 2)} ${full.unit}` : ""}
-            {e.pastBestBefore ? " · tavsiye tarihi geçti, koklayıp bakarak tüketin" : ""}
+            {e.expiry ? ` ${formatLotDate(e.expiry)}` : ""}
+            {e.daysLeft != null ? (e.daysLeft < 0 ? `, ${-e.daysLeft} gün geçti` : e.daysLeft === 0 ? ", bugün" : `, ${e.daysLeft} gün`) : ""}
+            {e.pastBestBefore ? "; koklayıp bakarak yiyin" : ""}
           </div>
         </div>
         {canEdit && !discard ? (
-          <button type="button" onClick={() => onConsume(e.lot.id, title)} className="min-h-12 shrink-0 rounded-xl border px-3 text-sm font-medium hover:bg-muted">
-            1 tüketildi
+          <button
+            type="button"
+            onClick={() => onConsume(e.lot.id, title)}
+            aria-label={`1 yedik: ${title}`}
+            className="min-h-12 shrink-0 rounded-lg bg-secondary px-4 font-medium text-secondary-foreground hover:bg-secondary/80"
+          >
+            1 yedik
           </button>
         ) : null}
       </li>
     );
   };
+  const first = result.entries.slice(0, 5);
+  const rest = result.entries.slice(5, 25);
+  const hidden = result.entries.length - first.length - rest.length;
+  const summary = "flex min-h-12 cursor-pointer items-center font-medium";
   return (
-    <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="once-tuket">
-      <h2 id="once-tuket" className="flex items-center gap-2 font-semibold">
-        <CircleCheck className="size-5" aria-hidden />
-        Önce bunları tüketin
-      </h2>
-      <p className="text-xs text-muted-foreground">Sıra: açılmış olanlar, sonra son tüketim tarihi (STT) en yakın, sonra tavsiye edilen tarih (TETT) en yakın.</p>
-      {result.entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Tarihli gıda kaydı yok.</p>
-      ) : (
-        <ul className="divide-y">{result.entries.slice(0, 20).map((e) => row(e, false))}</ul>
-      )}
-      {result.entries.length > 20 ? <p className="text-xs text-muted-foreground">ve {result.entries.length - 20} lot daha.</p> : null}
+    <PanoCard labelledBy="once-tuket">
+      <CardHead id="once-tuket" title="Önce bunları yiyin" />
+      {first.length === 0 ? <p className="text-muted-foreground">Tarihli gıda kaydı yok.</p> : <ul className="divide-y">{first.map((e) => row(e, false))}</ul>}
+      {rest.length ? (
+        <details className="border-t">
+          <summary className={`${summary} text-primary`}>Sonraki {rest.length} ürün</summary>
+          <ul className="divide-y">{rest.map((e) => row(e, false))}</ul>
+          {hidden > 0 ? <p className="py-2 text-sm text-muted-foreground">ve {hidden} lot daha.</p> : null}
+        </details>
+      ) : null}
       {result.discard.length ? (
-        <details>
-          <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-destructive">Tarihi geçmiş — yemeyin ({result.discard.length})</summary>
+        <details className="border-t">
+          <summary className={`${summary} text-destructive`}>Tarihi geçmiş, yemeyin ({result.discard.length})</summary>
           <ul className="divide-y">{result.discard.map((e) => row(e, true))}</ul>
         </details>
       ) : null}
-      {!canEdit ? <p className="text-xs text-muted-foreground">İzleyici rolündesiniz; tüketim kaydı yalnızca düzenleyiciler içindir.</p> : null}
-    </section>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Sıra: açılmış olanlar, sonra tarihi en yakın olanlar (önce STT, sonra TETT).
+        {!canEdit ? " İzleyici rolündesiniz; tüketimi yalnızca düzenleyiciler kaydeder." : ""}
+      </p>
+    </PanoCard>
   );
 }

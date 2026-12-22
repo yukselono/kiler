@@ -65,7 +65,7 @@ export function QuickAdd({ locations, aiLabel }: { locations: { id: string; name
           setOpen(true);
         }}
         data-testid="quick-add"
-        className="ml-auto flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md shadow-primary/25 transition-transform hover:scale-105 active:scale-95"
+        className="ml-auto flex size-12 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-md shadow-primary/25 transition-transform hover:scale-105 active:scale-95"
       >
         <Plus className={cn("size-6 transition-transform duration-300", open && "rotate-45")} strokeWidth={2.6} aria-hidden />
       </button>

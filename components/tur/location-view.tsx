@@ -129,7 +129,7 @@ export function LocationView({
         </section>
       ) : null}
 
-      <div className="no-print sticky bottom-20 z-30 -mx-4 flex gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div className="no-print kiler-above-nav sticky z-30 -mx-4 flex gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         {actions.canEdit ? (
           <button
             type="button"

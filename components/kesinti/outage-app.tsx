@@ -6,26 +6,42 @@
  * kitten, aile kartı cihazdaki kopyadan okunur. Oturum ve işaretler yalnızca bu cihazda saklanır.
  */
 import { useLiveQuery } from "dexie-react-hooks";
-import { BatteryCharging, IdCard, Loader2, Phone, Siren, WifiOff } from "lucide-react";
+import { BatteryCharging, House, IdCard, ListChecks, Loader2, type LucideIcon, Phone, Siren, Utensils, WifiOff } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useOnline } from "@/components/app/offline-banner";
+import { CardHead, headLink, PanoCard } from "@/components/dashboard/pano-card";
 import { useSyncToasts } from "@/components/tur/sync-agent";
-import { Button } from "@/components/ui/button";
 import { computeAutonomy } from "@/lib/engine/autonomy";
 import { displayNumbers, type FamilyCardData, telHref } from "@/lib/family-card/types";
 import { formatNumber } from "@/lib/i18n/tr";
 import { getOfflineDb } from "@/lib/offline/db";
 import { useOfflineStore, useSyncMeta, useTourData } from "@/lib/offline/hooks";
 import { quantityStep } from "@/lib/offline/view";
-import { checklistProgress, outageChecklist } from "@/lib/outage/checklist";
+import { outageChecklist, outageSteps, outageTitle } from "@/lib/outage/checklist";
 import { eatFirst, offlineLotsToInputs, powerbankBudget } from "@/lib/outage/plan";
 import { endOutage, getActiveOutage, resumeOutage, setOutageTypes, startOutage, toggleOutageItem } from "@/lib/outage/session";
-import { OUTAGE_TYPE_LABEL, OUTAGE_TYPES, type OutageKit, type OutageType, toEngineOutages } from "@/lib/outage/types";
+import { type OutageKit, type OutageType, toEngineOutages } from "@/lib/outage/types";
+import { cn } from "@/lib/utils";
 import { useCachedFamilyCard, useDeviceToday, useOutageKit } from "./emergency-store";
-import { AutonomySummary, ChecklistView, EatFirstView, RationView } from "./sections";
+import { OutagePicker } from "./outage-picker";
 import { OutageRecipes } from "./outage-recipes";
+import { EatFirstView, RationView, StepList, SupplyJars } from "./sections";
 import { useConsume } from "./use-consume";
+
+type Tab = "yap" | "su" | "no";
+const TABS: { key: Tab; label: string; icon: LucideIcon }[] = [
+  { key: "yap", label: "Yapılacak", icon: ListChecks },
+  { key: "su", label: "Su, yemek", icon: Utensils },
+  { key: "no", label: "Numaralar", icon: Phone },
+];
+
+/** "12.44" ya da başka gündeyse "21 Ara 12.44" */
+function startText(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" })} ${time}`;
+}
 
 export type OutageRole = "owner" | "editor" | "viewer";
 
@@ -61,11 +77,11 @@ export function OutageApp({
   const canEdit = role !== "viewer";
   const { consume } = useConsume({ householdId, userId, today, canEdit });
 
-  const [picked, setPicked] = useState<OutageType[]>([]);
+  const [tab, setTab] = useState<Tab>("yap");
   const [editingTypes, setEditingTypes] = useState(false);
 
   const sections = useMemo(() => outageChecklist(session?.types ?? [], kit.needs.household, card), [session, kit.needs.household, card]);
-  const progress = checklistProgress(sections, session?.done ?? []);
+  const steps = outageSteps(sections, session?.done ?? []);
 
   const products = useMemo(() => data?.productById ?? new Map(), [data]);
   const autonomy = useMemo(() => {
@@ -99,7 +115,7 @@ export function OutageApp({
   const begin = async (list: OutageType[]) => {
     try {
       await startOutage(getOfflineDb(), householdId, list);
-      setPicked([]);
+      setTab("yap");
       window.scrollTo({ top: 0 });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Başlatılamadı.");
@@ -120,133 +136,57 @@ export function OutageApp({
     );
   }
 
-  const numbers = displayNumbers(card);
+  const errorToast = (fallback: string) => (e: unknown) => void toast.error(e instanceof Error ? e.message : fallback);
+  const toggle = (ids: string[], done: boolean) => void toggleOutageItem(getOfflineDb(), householdId, ids, done).catch(errorToast("Kaydedilemedi."));
+  const finish = () => {
+    // Onay yerine geri alma: yanlışlıkla dokunulursa işaretler ve türlerle birlikte geri gelir.
+    endOutage(getOfflineDb(), householdId)
+      .then(() =>
+        toast.success("Kesinti bitti olarak kaydedildi.", {
+          description: "İşaretler bu cihazdan kaldırıldı.",
+          duration: 8000,
+          action: { label: "Geri al", onClick: () => void resumeOutage(getOfflineDb(), householdId).catch(errorToast("Geri alınamadı.")) },
+        }),
+      )
+      .catch(errorToast("Kaydedilemedi."));
+  };
 
-  return (
-    <div className="space-y-5 pb-8">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-          <Siren className="size-6 text-destructive" aria-hidden />
-          Kesinti modu
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {householdName}
-          {online ? "" : " · çevrimdışı"}
-          {meta?.lastSyncAt ? ` · stok ${new Date(meta.lastSyncAt).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })} itibarıyla` : ""}
-        </p>
-        {!online && neverSynced ? (
-          <p className="flex items-center gap-2 rounded-xl border border-warning p-3 text-sm">
-            <WifiOff className="size-4 shrink-0" aria-hidden />
-            Stok bu cihaza henüz indirilmedi. Bağlantı gelince bir kez açın; sonra çevrimdışı da çalışır.
+  const stockAt = meta?.lastSyncAt
+    ? `Stok ${new Date(meta.lastSyncAt).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })} itibarıyla.`
+    : null;
+  const neverSyncedNote =
+    !online && neverSynced ? (
+      <p className="flex items-center gap-2 rounded-xl border border-warning bg-card p-4">
+        <WifiOff className="size-5 shrink-0" aria-hidden />
+        Stok bu cihaza henüz indirilmedi. Bağlantı gelince bir kez açın; sonra çevrimdışı da çalışır.
+      </p>
+    ) : null;
+
+  const powerbank = (
+    <PanoCard labelledBy="powerbank">
+      <CardHead id="powerbank" title="Powerbank bütçesi" />
+      {budget.labelWh > 0 ? (
+        <div className="space-y-2">
+          <p className="flex items-center gap-2 text-xl font-semibold tabular-nums">
+            <BatteryCharging className="size-6" aria-hidden />
+            {budget.fullCharges} tam telefon şarjı
           </p>
-        ) : null}
-      </header>
-
-      {!session || editingTypes ? (
-        <section className="space-y-3 rounded-2xl border-2 border-destructive/50 p-4" aria-labelledby="kesinti-turu">
-          <h2 id="kesinti-turu" className="font-semibold">
-            {session ? "Kesinti türlerini değiştirin" : "Ne kesildi?"}
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            {OUTAGE_TYPES.map((t) => {
-              const on = picked.includes(t);
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))}
-                  className={`min-h-12 rounded-xl border-2 px-3 text-left text-sm font-medium ${on ? "border-destructive bg-destructive/10" : "border-border"} ${t === "deprem" ? "col-span-2" : ""}`}
-                >
-                  {on ? "✓ " : ""}
-                  {OUTAGE_TYPE_LABEL[t]}
-                </button>
-              );
-            })}
-          </div>
-          {editingTypes && session ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" className="h-12" onClick={() => setEditingTypes(false)}>
-                Vazgeç
-              </Button>
-              <Button
-                className="h-12"
-                disabled={picked.length === 0}
-                onClick={() =>
-                  void setOutageTypes(getOfflineDb(), householdId, picked)
-                    .then(() => setEditingTypes(false))
-                    .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Kaydedilemedi."))
-                }
-              >
-                Kaydet
-              </Button>
-            </div>
-          ) : (
-            <Button variant="default" className="h-14 w-full bg-destructive text-base text-white hover:bg-destructive/90" disabled={picked.length === 0} onClick={() => void begin(picked)}>
-              <Siren aria-hidden /> Kesinti başladı
-            </Button>
-          )}
-          <p className="text-xs text-muted-foreground">Kesinti oturumu ve işaretler yalnızca bu cihazda tutulur; internet gerekmez.</p>
-        </section>
-      ) : (
-        <section className="space-y-2 rounded-2xl border-2 border-destructive/50 p-4" aria-label="Sürmekte olan kesinti">
-          <div className="flex flex-wrap items-center gap-2">
-            {session.types.map((t) => (
-              <span key={t} className="rounded-full bg-destructive px-3 py-1 text-sm font-semibold text-white">
-                {OUTAGE_TYPE_LABEL[t]}
-              </span>
-            ))}
-          </div>
+          <p>Telefonları güç tasarrufu moduna alın, ekran parlaklığını kısın; yalnızca %20’nin altına düşünce şarj edin.</p>
           <p className="text-sm text-muted-foreground">
-            Başlangıç: {new Date(session.startedAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })} · Yapılacaklar {progress.done}/{progress.total}
+            {formatNumber(budget.labelWh, 0)} Wh × %{Math.round(kit.needs.powerbankEfficiency * 100)} verim = {formatNumber(budget.usableWh, 0)} Wh ÷{" "}
+            {formatNumber(budget.phoneChargeWh, 0)} Wh (bir tam şarj).
+            {budget.phones > 0 ? ` ${budget.phones} telefona günde birer şarjla yaklaşık ${formatNumber(budget.chargesPerPhone, 1)} gün.` : ""}
           </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              className="h-12"
-              onClick={() => {
-                setPicked(session.types);
-                setEditingTypes(true);
-              }}
-            >
-              Türleri değiştir
-            </Button>
-            <Button
-              variant="outline"
-              className="h-12"
-              onClick={() => {
-                // Onay yerine geri alma: yanlışlıkla dokunulursa işaretler ve türlerle birlikte geri gelir.
-                endOutage(getOfflineDb(), householdId)
-                  .then(() =>
-                    toast.success("Kesinti bitti olarak kaydedildi.", {
-                      description: "İşaretler bu cihazdan kaldırıldı.",
-                      duration: 8000,
-                      action: {
-                        label: "Geri al",
-                        onClick: () =>
-                          void resumeOutage(getOfflineDb(), householdId).catch((e: unknown) =>
-                            toast.error(e instanceof Error ? e.message : "Geri alınamadı."),
-                          ),
-                      },
-                    }),
-                  )
-                  .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Kaydedilemedi."));
-              }}
-            >
-              Kesinti bitti
-            </Button>
-          </div>
-        </section>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">Kayıtlı powerbank yok (ya da tarihi geçmiş). Telefonları güç tasarrufu moduna alın.</p>
       )}
+    </PanoCard>
+  );
 
-      {session && autonomy ? <AutonomySummary result={autonomy} /> : null}
-
-      {session ? (
-        <ChecklistView sections={sections} done={session.done} onToggle={(id, done) => void toggleOutageItem(getOfflineDb(), householdId, id, done)} />
-      ) : null}
-
+  const foodAndWater = (
+    <>
       <RationView rations={kit.rations} pets={kit.pets} needs={kit.needs} />
-
       {food ? (
         <EatFirstView
           result={food}
@@ -261,74 +201,168 @@ export function OutageApp({
           }}
         />
       ) : null}
+    </>
+  );
+  const recipes = <OutageRecipes data={data} today={today} />;
 
-      {data ? <OutageRecipes data={data} today={today} /> : null}
+  const numbers = [
+    ...displayNumbers(card).map((n) => ({ label: n.label, number: n.number })),
+    ...(card.outOfAreaName && card.outOfAreaPhone ? [{ label: `Bölge dışı: ${card.outOfAreaName}`, number: card.outOfAreaPhone }] : []),
+  ];
+  const numbersCard = (
+    <PanoCard labelledBy="numaralar">
+      <CardHead
+        id="numaralar"
+        title="Numaralar"
+        action={
+          <a href="/aile-karti" className={headLink}>
+            <IdCard className="size-5" aria-hidden /> Aile kartı
+          </a>
+        }
+      />
+      <ul className="divide-y">
+        {numbers.map((n) => {
+          const href = telHref(n.number);
+          return (
+            <li key={`${n.label}-${n.number}`}>
+              {href ? (
+                <a href={href} className="flex min-h-14 items-center justify-between gap-3 py-1">
+                  <span className="min-w-0">{n.label}</span>
+                  <span className="inline-flex shrink-0 items-center gap-2 text-lg font-semibold text-primary tabular-nums">
+                    <Phone className="size-5" aria-hidden />
+                    {n.number}
+                  </span>
+                </a>
+              ) : (
+                <span className="flex min-h-14 items-center justify-between gap-3 py-1">
+                  <span className="min-w-0">{n.label}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{n.number}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </PanoCard>
+  );
 
-      <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="powerbank">
-        <h2 id="powerbank" className="flex items-center gap-2 font-semibold">
-          <BatteryCharging className="size-5" aria-hidden />
-          Powerbank bütçesi
-        </h2>
-        {budget.labelWh > 0 ? (
-          <>
-            <p className="text-3xl font-semibold tabular-nums">
-              {budget.fullCharges} <span className="text-base font-normal">tam telefon şarjı</span>
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Powerbank toplamı {formatNumber(budget.labelWh, 0)} Wh × %{Math.round(kit.needs.powerbankEfficiency * 100)} verim = {formatNumber(budget.usableWh, 0)} Wh ÷{" "}
-              {formatNumber(budget.phoneChargeWh, 0)} Wh (bir tam şarj).
-              {budget.phones > 0 ? ` ${budget.phones} telefona günde birer şarjla yaklaşık ${formatNumber(budget.chargesPerPhone, 1)} gün.` : ""}
-            </p>
-            <p className="text-sm">Telefonları güç tasarrufu moduna alın, ekran parlaklığını kısın; yalnızca %20&apos;nin altına düşünce şarj edin.</p>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">Kayıtlı powerbank yok (ya da tarihi geçmiş). Telefonları güç tasarrufu moduna alın.</p>
+  if (!session || editingTypes) {
+    return (
+      <div className="space-y-6 lg:space-y-8" data-wide>
+        <OutagePicker
+          key={session ? "duzenle" : "yeni"}
+          editing={!!session}
+          initial={session?.types ?? []}
+          onCancel={() => setEditingTypes(false)}
+          onSubmit={(types) => {
+            if (!session) return void begin(types);
+            void setOutageTypes(getOfflineDb(), householdId, types)
+              .then(() => setEditingTypes(false))
+              .catch(errorToast("Kaydedilemedi."));
+          }}
+        />
+        {neverSyncedNote}
+        {session ? null : (
+          // Kesinti başlatılmadan da bakılabilir: numaralar, günlük pay, önce yenecekler
+          <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
+            <div className="grid gap-3 lg:gap-5">{numbersCard}</div>
+            <div className="grid gap-3 lg:gap-5">
+              {foodAndWater}
+              {recipes}
+            </div>
+          </div>
         )}
-      </section>
+      </div>
+    );
+  }
 
-      <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="numaralar">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="numaralar" className="flex items-center gap-2 font-semibold">
-            <Phone className="size-5" aria-hidden />
-            Önemli numaralar
-          </h2>
-          <a href="/aile-karti" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary">
-            <IdCard className="size-4" aria-hidden /> Aile kartı
+  const total = steps.now.length + steps.later.length;
+  const doneCount = [...steps.now, ...steps.later].filter((s) => s.done).length;
+  const pane = (key: Tab) => cn("gap-3 lg:grid lg:gap-5", tab === key ? "grid" : "hidden");
+  const stripButton = "min-h-12 flex-1 rounded-lg bg-white px-5 font-semibold whitespace-nowrap text-[oklch(0.38_0.15_20)] hover:bg-white/90 lg:flex-none";
+
+  return (
+    <div className="space-y-3 lg:space-y-5" data-wide data-outage-bar data-outage-active>
+      <header className="-mx-4 -mt-[calc(env(safe-area-inset-top)+0.75rem)] rounded-b-[1.625rem] bg-emergency px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-4 text-white lg:mx-0 lg:mt-0 lg:flex lg:items-center lg:gap-4 lg:rounded-[1.375rem] lg:px-6 lg:py-5">
+        <div className="flex items-start justify-between gap-3 lg:flex-1">
+          <div className="min-w-0">
+            <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance lg:text-4xl">{outageTitle(session.types)}</h1>
+            <p className="mt-1 text-[0.9375rem]">
+              Başlangıç {startText(session.startedAt)}
+              {online ? "" : " · çevrimdışı"}
+            </p>
+          </div>
+          <a
+            href="/pano"
+            aria-label="Panoya dön"
+            className="flex size-12 shrink-0 items-center justify-center rounded-lg border-2 border-white/60 hover:bg-white/15 lg:hidden"
+          >
+            <House className="size-6" aria-hidden />
           </a>
         </div>
-        <ul className="divide-y">
-          {numbers.map((n) => {
-            const href = telHref(n.number);
-            return (
-              <li key={`${n.label}-${n.number}`} className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
-                <span className="min-w-0">{n.label}</span>
-                {href ? (
-                  <a href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
-                    {n.number}
-                  </a>
-                ) : (
-                  <span className="shrink-0 font-semibold tabular-nums">{n.number}</span>
-                )}
-              </li>
-            );
-          })}
-          {card.outOfAreaName && card.outOfAreaPhone ? (
-            <li className="flex min-h-12 items-center justify-between gap-2 py-1 text-sm">
-              <span className="min-w-0">Bölge dışı: {card.outOfAreaName}</span>
-              <a href={telHref(card.outOfAreaPhone) ?? undefined} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border px-3 py-2 font-semibold tabular-nums">
-                {card.outOfAreaPhone}
-              </a>
-            </li>
+        <div className="mt-3 flex gap-2 lg:mt-0">
+          <button type="button" className={stripButton} onClick={() => setEditingTypes(true)}>
+            Değiştir
+          </button>
+          <button type="button" className={stripButton} onClick={finish}>
+            Kesinti bitti
+          </button>
+        </div>
+      </header>
+      {neverSyncedNote}
+
+      <div className="lg:grid lg:grid-cols-[5fr_4fr] lg:items-start lg:gap-5">
+        <div className={pane("yap")}>
+          {steps.now.length ? <StepList id="hemen" title="Hemen yapın" steps={steps.now} urgent onToggle={toggle} /> : null}
+          {autonomy ? (
+            <SupplyJars result={autonomy} charges={budget.labelWh > 0 ? budget.fullCharges : null} planDays={kit.homePlan?.days} stockAt={stockAt} />
           ) : null}
-        </ul>
-      </section>
+          {steps.later.length ? (
+            <StepList id="sonra" title={steps.now.length ? "Sonra" : "Yapılacaklar"} steps={steps.later} note={`${doneCount}/${total} tamam`} onToggle={toggle} />
+          ) : null}
+          {powerbank}
+        </div>
+        <div className="lg:grid lg:gap-5">
+          <div className={pane("su")}>{foodAndWater}</div>
+          <div className={pane("no")}>{numbersCard}</div>
+          {/* Uzun bölüm: telefonda yemekle aynı sekmede, geniş ekranda numaraların altında */}
+          <div className={cn("mt-3 lg:mt-0", tab !== "su" && "hidden lg:block")}>{recipes}</div>
+        </div>
+      </div>
+
+      <nav aria-label="Kesinti bölümleri" className="no-print pb-safe fixed inset-x-0 bottom-0 z-40 border-t bg-card lg:hidden">
+        <div className="mx-auto grid max-w-2xl grid-cols-[1fr_1.1fr_1.1fr_1fr] gap-1.5 p-2">
+          {TABS.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === key}
+              onClick={() => {
+                setTab(key);
+                window.scrollTo({ top: 0 });
+              }}
+              className={cn(
+                "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[0.8125rem] font-medium",
+                tab === key ? "bg-secondary text-secondary-foreground" : "text-muted-foreground",
+              )}
+            >
+              <Icon className="size-5.5" aria-hidden />
+              {label}
+            </button>
+          ))}
+          <a href="tel:112" className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-emergency text-[0.9375rem] font-semibold text-white">
+            <Siren className="size-5.5" aria-hidden />
+            112 ara
+          </a>
+        </div>
+      </nav>
     </div>
   );
 }
 
 function Notice({ title, text }: { title: string; text: string }) {
   return (
-    <div className="space-y-2 rounded-2xl border p-4 text-center">
+    <div className="space-y-2 rounded-xl border p-4 text-center">
       <h1 className="text-lg font-semibold">{title}</h1>
       <p className="text-sm text-muted-foreground">{text}</p>
     </div>

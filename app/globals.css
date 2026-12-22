@@ -31,6 +31,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-emergency: var(--emergency);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -66,15 +67,17 @@
   --secondary: oklch(0.95 0.03 295);
   --secondary-foreground: oklch(0.3 0.08 292);
   --muted: oklch(0.955 0.018 295);
-  --muted-foreground: oklch(0.5 0.04 290);
+  --muted-foreground: oklch(0.46 0.045 290);
   --accent: oklch(0.945 0.04 50);
   --accent-foreground: oklch(0.35 0.08 40);
-  --destructive: oklch(0.53 0.19 20);
+  --destructive: oklch(0.5 0.19 20);
+  /* Kesinti düğmesi ve şeridi: beyaz metinle iki temada da ≥ 6:1 */
+  --emergency: oklch(0.5 0.19 20);
   --success: oklch(0.5 0.1 165);
   --success-foreground: oklch(0.99 0 0);
   --warning: oklch(0.6 0.13 60);
   --warning-foreground: oklch(0.3 0.07 60);
-  --border: oklch(0.91 0.025 295);
+  --border: oklch(0.9 0.025 295);
   --input: oklch(0.88 0.03 295);
   --ring: oklch(0.65 0.16 293);
   --chart-1: oklch(0.68 0.15 293);
@@ -121,6 +124,7 @@
   --accent: oklch(0.33 0.05 310);
   --accent-foreground: oklch(0.96 0.012 300);
   --destructive: oklch(0.72 0.16 18);
+  --emergency: oklch(0.5 0.18 18);
   --success: oklch(0.8 0.12 165);
   --success-foreground: oklch(0.22 0.05 165);
   --warning: oklch(0.86 0.12 88);
@@ -253,6 +257,30 @@
 /* Panodaki öne çıkan kart */
 .kiler-hero {
   background-image: linear-gradient(135deg, var(--hero-1), var(--hero-2) 55%, var(--hero-3));
+}
+
+/* Alt menünün hemen üstüne yapışan çubuklar: menü 68 px + 1 px çizgi + çentik payı; geniş ekranda alt menü yok. */
+.kiler-above-nav {
+  bottom: calc(4.25rem + 1px + env(safe-area-inset-bottom));
+}
+@media (width >= 64rem) {
+  .kiler-above-nav {
+    bottom: 0;
+  }
+}
+/* Kesinti modunun kendi alt çubuğu varken ana menü gizlenir (iki çubuk üst üste binmesin); kesinti sürerken
+   masaüstü yan menüsündeki "Kesinti başladı" düğmesinin yerini 112 alır. */
+body:has([data-outage-bar]) .kiler-main-nav {
+  display: none;
+}
+.kiler-side-112 {
+  display: none;
+}
+body:has([data-outage-active]) .kiler-side-112 {
+  display: flex;
+}
+body:has([data-outage-active]) .kiler-side-outage {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

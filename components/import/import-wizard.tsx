@@ -389,7 +389,7 @@ function PreviewView({
         </details>
       ) : null}
 
-      <div className="sticky bottom-24 z-10 flex gap-2 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur">
+      <div className="sticky bottom-24 lg:bottom-4 z-10 flex gap-2 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur">
         <Button variant="outline" className="h-12" onClick={onReset} disabled={busy !== null}>
           <RotateCcw aria-hidden /> Vazgeç
         </Button>

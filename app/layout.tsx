@@ -6,7 +6,8 @@ import { env, isProductionDeployment } from "@/lib/env";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
+// Yalnızca kod, barkod gibi birkaç yerde kullanılır: önden yüklenmez, gerektiğinde iner.
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"], preload: false });
 
 const description = "Ev acil durum stoğu, son tüketim tarihleri ve hazırlık takibi";
 

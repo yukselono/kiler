@@ -159,7 +159,7 @@ export function BulkBar({ locations }: { locations: { id: string; name: string }
   return (
     <>
       <div
-        className="no-print sticky bottom-20 z-30 -mx-4 mt-6 space-y-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+        className="no-print kiler-above-nav sticky z-30 -mx-4 mt-6 space-y-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80"
         data-testid="bulk-bar"
       >
         <div className="flex items-center justify-between gap-2 text-sm">

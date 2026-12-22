@@ -679,10 +679,10 @@ erDiagram
 
 ## 11. Ekranlar
 
-Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Tur · Liste · Ayarlar**.
+Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano ve kesinti modu iki sütun olur.
 
 1. **Karşılama (ilk kurulum):** hane adı → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → plan ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
-2. **Pano:** yeni hanede "İlk adımlar" kartı; hazırlık skoru (genel ve yalnızca Kritik), "bu hafta" kartları (tarihi yaklaşan, kontroller, kritik eksik), mevsim kartı, tarih zaman çizelgesi; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
+2. **Pano:** yeni hanede "İlk adımlar" kartı; su ve gıdanın kaç gün yeteceği (kavanozlar) ile hazırlık skoru (genel ve yalnızca Kritik); "Bugün" (tarihi geçenler, zamanı gelen kontroller, önemli uyarılar), "Yakında tüketin" ve kritik eksik kartları; "Daha fazlası" listesinde uyarılar, aile kartı, tarifler, hesabın gerekçesi, mevsim ve tarih çizelgesi; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
 3. **Plan ve öneriler:** süre seçici (3 gün · 1 hafta · 2 hafta · 1 ay · 3 ay · 1 yıl), kategori grupları; her satırda hedef / mevcut / eksik / öncelik ve "neden?" açılır paneli; "listeye ekle".
 4. **Envanter:** liste ya da konuma göre görünüm; filtreler (kategori, konum, tarih durumu, öncelik); lot detayı (geçmişiyle).
 5. **Tur modu:** konum seç / QR okut → büyük kartlar → ay/yıl seçici, −/+, taşı, tüketildi; barkodla ekle; tur özeti.
