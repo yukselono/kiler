@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { batteryTypeLabel, formatNumber } from "@/lib/i18n/tr";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { AddButton, EditorActions, EntityCard, SummaryRow } from "./entity-ui";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsCard, settingsColumns, settingsEmpty, settingsList } from "./settings-header";
+import { cn } from "@/lib/utils";
 import { useAction } from "@/components/app/use-action";
 
 type BatteryType = keyof typeof batteryTypeLabel;
@@ -72,71 +73,77 @@ export function DeviceManager({
     });
 
   return (
-    <div className="space-y-2">
-      <section className="space-y-2 rounded-2xl border bg-card p-4 text-sm" aria-label="Nasıl hesaplanır">
-        <p>
-          AA ve AAA pil hedefi cihazlarınıza göre hesaplanır: her cihaz için{" "}
-          <span className="font-medium">⌈gün × günlük kullanım ÷ çalışma süresi⌉ + 1 yedek</span> set × pil adedi.
-        </p>
-        <p className="text-muted-foreground">
-          18650, USB (şarjlı) ve dahili pilli cihazlar pil hedefine eklenmez; telefon ve powerbank ihtiyacı ayrıca
-          hesaplanır.
-        </p>
-      </section>
+    <div className={settingsColumns}>
+      <div>
+        <section aria-labelledby="how-title">
+          <SectionTitle id="how-title">Nasıl hesaplanır?</SectionTitle>
+          <div className={cn(settingsCard, "space-y-2 text-sm")}>
+            <p>
+              AA ve AAA pil hedefi cihazlarınıza göre hesaplanır: her cihaz için{" "}
+              <span className="font-medium">⌈gün × günlük kullanım ÷ çalışma süresi⌉ + 1 yedek</span> set × pil adedi.
+            </p>
+            <p className="text-muted-foreground">
+              18650, USB (şarjlı) ve dahili pilli cihazlar pil hedefine eklenmez; telefon ve powerbank ihtiyacı ayrıca
+              hesaplanır.
+            </p>
+          </div>
+        </section>
 
-      <section aria-labelledby="defaults-title">
-        <SectionTitle id="defaults-title">Varsayılan cihazlar</SectionTitle>
-        <div className="space-y-3 rounded-2xl border bg-card p-4">
-          <p className="text-sm">
-            {usingDefaults ? (
-              <>
-                Henüz cihaz eklemediniz; pil hedefi şu <span className="font-medium">varsayılan cihazlarla</span>{" "}
-                hesaplanıyor:
-              </>
-            ) : (
-              <>
-                Kendi cihaz listeniz kullanılıyor; aşağıdaki varsayılanlar <span className="font-medium">hesaba katılmıyor</span>.
-                Tüm cihazları silerseniz yeniden kullanılır.
-              </>
-            )}
-          </p>
-          <ul className="space-y-1 text-sm text-muted-foreground">
-            {defaults.map((d, i) => (
-              <li key={`${i}-${d.name}`}>
-                <span className="font-medium text-foreground">{d.name}</span>
-                {d.perAdult ? ` (yetişkin başına: ${d.count})` : d.count > 1 ? ` × ${d.count}` : ""} — {d.batteryCount} ×{" "}
-                {batteryTypeLabel[d.batteryType]}, {fmt(d.runtimeHours)} sa çalışır, günde {fmt(d.dailyUseHours)} sa
-              </li>
-            ))}
-            {defaults.length === 0 ? <li>Varsayılan cihaz yok.</li> : null}
-          </ul>
-          {usingDefaults && writable && defaults.some((d) => d.count > 0) ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-12 w-full"
-              disabled={addDefaults.pending}
-              onClick={() =>
-                addDefaults.run(() => addDefaultDevicesAction(householdId), {
-                  success: (d) => `${d.added} cihaz eklendi. Artık bunları düzenleyebilirsiniz.`,
-                })
-              }
-            >
-              {addDefaults.pending ? "Ekleniyor…" : "Varsayılanları listeme ekle ve düzenle"}
-            </Button>
-          ) : null}
-        </div>
-      </section>
+        <section aria-labelledby="defaults-title">
+          <SectionTitle id="defaults-title">Varsayılan cihazlar</SectionTitle>
+          <div className={cn(settingsCard, "space-y-4")}>
+            <p className="text-sm">
+              {usingDefaults ? (
+                <>
+                  Henüz cihaz eklemediniz; pil hedefi şu <span className="font-medium">varsayılan cihazlarla</span>{" "}
+                  hesaplanıyor:
+                </>
+              ) : (
+                <>
+                  Kendi cihaz listeniz kullanılıyor; aşağıdaki varsayılanlar <span className="font-medium">hesaba katılmıyor</span>.
+                  Tüm cihazları silerseniz yeniden kullanılır.
+                </>
+              )}
+            </p>
+            <ul className="space-y-1 text-sm text-muted-foreground">
+              {defaults.map((d, i) => (
+                <li key={`${i}-${d.name}`}>
+                  <span className="font-medium text-foreground">{d.name}</span>
+                  {d.perAdult ? ` (yetişkin başına: ${d.count})` : d.count > 1 ? ` × ${d.count}` : ""} — {d.batteryCount} ×{" "}
+                  {batteryTypeLabel[d.batteryType]}, {fmt(d.runtimeHours)} sa çalışır, günde {fmt(d.dailyUseHours)} sa
+                </li>
+              ))}
+              {defaults.length === 0 ? <li>Varsayılan cihaz yok.</li> : null}
+            </ul>
+            {usingDefaults && writable && defaults.some((d) => d.count > 0) ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 w-full"
+                disabled={addDefaults.pending}
+                onClick={() =>
+                  addDefaults.run(() => addDefaultDevicesAction(householdId), {
+                    success: (d) => `${d.added} cihaz eklendi. Artık bunları düzenleyebilirsiniz.`,
+                  })
+                }
+              >
+                {addDefaults.pending ? "Ekleniyor…" : "Varsayılanları listeme ekle ve düzenle"}
+              </Button>
+            ) : null}
+          </div>
+        </section>
+
+      </div>
 
       <section aria-labelledby="devices-title">
         <SectionTitle id="devices-title">Cihazlarım ({devices.length})</SectionTitle>
         {devices.length === 0 && drafts.length === 0 ? (
-          <p className="mb-3 rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">
+          <p className={settingsEmpty}>
             Cihaz eklenmemiş. Evdeki fener, kafa lambası, radyo gibi pilli cihazları ekleyin; ilk cihazla birlikte
             varsayılanlar devre dışı kalır.
           </p>
         ) : null}
-        <ul className="space-y-3">
+        <ul className={settingsList}>
           {devices.map((d) => (
             <DeviceItem
               key={d.id}
@@ -258,7 +265,7 @@ function DeviceItem({
     <EntityCard highlight>
       <form
         noValidate
-        className="space-y-4 p-4"
+        className="space-y-4 p-4 lg:p-6"
         onSubmit={(e) => {
           e.preventDefault();
           setTouched(true);
@@ -336,7 +343,7 @@ function DeviceItem({
               />
             </Field>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Çalışma süresi: bir set pille kaç saat çalıştığı (ambalajda yazar). Günde: kesintide günde kaç saat
             kullanacağınız.
           </p>

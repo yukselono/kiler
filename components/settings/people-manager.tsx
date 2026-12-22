@@ -24,7 +24,7 @@ import { formatDiaperSize } from "@/lib/person-fields";
 import type { PersonForm, PetForm } from "@/lib/schemas";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { AddButton, EditorActions, EntityCard, SummaryRow } from "./entity-ui";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsColumns, settingsEmpty, settingsList } from "./settings-header";
 import { useAction } from "@/components/app/use-action";
 
 type PetDraft = { key: string; value: PetForm };
@@ -85,13 +85,13 @@ function HealthConsentPanel({
         }}
       >
         {consent ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Rıza verildi: {consent.givenAtText}
             {consent.givenByName ? ` · ${consent.givenByName}` : ""}
           </p>
         ) : null}
         {!consent && legacyHealthData > 0 ? (
-          <div role="status" className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
+          <div role="status" className="space-y-2 rounded-xl bg-muted p-3 text-sm">
             <p className="flex items-start gap-2">
               <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
               <span>
@@ -107,7 +107,7 @@ function HealthConsentPanel({
           </div>
         ) : null}
         {!writable ? (
-          <p className="text-xs text-muted-foreground">Rızayı yalnızca düzenleyici ya da sahip verebilir veya geri alabilir.</p>
+          <p className="text-sm text-muted-foreground">Rızayı yalnızca düzenleyici ya da sahip verebilir veya geri alabilir.</p>
         ) : null}
       </HealthConsentBox>
       <ConfirmDialog
@@ -169,10 +169,10 @@ export function PeopleManager({
     .map((p) => ({ key: p.key, nickname: p.nickname }));
 
   return (
-    <div className="space-y-2">
+    <div className={settingsColumns}>
       <section aria-labelledby="people-title">
         <SectionTitle id="people-title">Kişiler ({people.length})</SectionTitle>
-        <p className="mb-3 text-sm text-muted-foreground">
+        <p className="mb-3 px-1 text-sm text-muted-foreground">
           Gerçek ad gerekmez. Yaşlar her gün yeniden hesaplanır; bebeklerde doğum gününü de girin.
         </p>
         <HealthConsentPanel
@@ -181,7 +181,7 @@ export function PeopleManager({
           legacyHealthData={legacyHealthData}
           writable={writable}
         />
-        <ul className="space-y-3">
+        <ul className={settingsList}>
           {people.map((p, i) => (
             <PersonItem
               key={p.key}
@@ -223,11 +223,11 @@ export function PeopleManager({
 
       <section aria-labelledby="pets-title">
         <SectionTitle id="pets-title">Evcil hayvanlar ({pets.length})</SectionTitle>
-        <p className="mb-3 text-sm text-muted-foreground">Günlük mama ve su miktarını ambalajdan ya da veterinerinizden öğrenin.</p>
+        <p className="mb-3 px-1 text-sm text-muted-foreground">Günlük mama ve su miktarını ambalajdan ya da veterinerinizden öğrenin.</p>
         {pets.length === 0 && petDrafts.length === 0 ? (
-          <p className="mb-3 rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">Evcil hayvan eklenmemiş.</p>
+          <p className={settingsEmpty}>Evcil hayvan eklenmemiş.</p>
         ) : null}
-        <ul className="space-y-3">
+        <ul className={settingsList}>
           {pets.map((p, i) => (
             <PetItem
               key={p.id}
@@ -331,7 +331,7 @@ function PersonItem({
   }
 
   return (
-    <li className="space-y-3">
+    <li className="p-4 lg:p-6">
       <form
         noValidate
         className="space-y-3"
@@ -365,7 +365,7 @@ function PersonItem({
           </Button>
         )}
         {writable && !isNew && !canDelete ? (
-          <p className="text-xs text-muted-foreground">Hanede en az bir kişi olmalı; son kişi silinemez.</p>
+          <p className="text-sm text-muted-foreground">Hanede en az bir kişi olmalı; son kişi silinemez.</p>
         ) : null}
       </form>
       <ConfirmDialog

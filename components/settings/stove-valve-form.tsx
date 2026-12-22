@@ -9,6 +9,8 @@ import { saveStoveValveAction } from "@/app/(app)/ayarlar/hane/stove-actions";
 import { ChoiceChips } from "@/components/app/form";
 import { VALVE_TYPES, type ValveType, valveTypeHelp, valveTypeLabel } from "@/lib/engine/valve";
 import { useAction } from "@/components/app/use-action";
+import { cn } from "@/lib/utils";
+import { SectionTitle, settingsCard } from "./settings-header";
 
 const UNKNOWN = "bilinmiyor";
 type Choice = ValveType | typeof UNKNOWN;
@@ -49,25 +51,23 @@ export function StoveValveForm({
   ];
 
   return (
-    <section className="mt-8 space-y-4" aria-labelledby="hh-stove-valve">
-      <div>
-        <h2 id="hh-stove-valve" className="text-lg font-semibold">
-          Kamp ocağı valf tipi
-        </h2>
+    <section aria-labelledby="hh-stove-valve">
+      <SectionTitle id="hh-stove-valve">Kamp ocağı valf tipi</SectionTitle>
+      <div className={cn(settingsCard, "space-y-4")}>
         <p className="text-sm text-muted-foreground">
           Kartuş ve ocak valf tipi eşleşmeli. Stokta yalnızca ocağınıza uyan kartuşlar sayılır; uymayanlar için uyarı
-          gösterilir. Tipi ocağın üzerinden ya da kutusundan öğrenebilirsiniz.
+          gösterilir. Tipi ocağın üzerinden ya da kutusundan öğrenebilirsiniz. Seçiminiz hemen kaydedilir.
         </p>
+        <fieldset disabled={!writable || pending} className="min-w-0">
+          <legend className="sr-only">Kamp ocağı valf tipi</legend>
+          <ChoiceChips<Choice>
+            ariaLabel="Kamp ocağı valf tipi"
+            options={options}
+            value={value}
+            onChange={(v) => choose(v as Choice)}
+          />
+        </fieldset>
       </div>
-      <fieldset disabled={!writable || pending} className="min-w-0">
-        <legend className="sr-only">Kamp ocağı valf tipi</legend>
-        <ChoiceChips<Choice>
-          ariaLabel="Kamp ocağı valf tipi"
-          options={options}
-          value={value}
-          onChange={(v) => choose(v as Choice)}
-        />
-      </fieldset>
     </section>
   );
 }

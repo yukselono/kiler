@@ -90,7 +90,7 @@ export function HealthConsentBox({
 }) {
   const id = useId();
   return (
-    <div className={cn("space-y-3 rounded-2xl border bg-card p-4", className)} data-testid="health-consent">
+    <div className={cn("space-y-3 rounded-2xl border bg-card p-4 in-data-settings:rounded-[1.375rem] in-data-settings:not-dark:border-0 in-data-settings:lg:p-6", className)} data-testid="health-consent">
       <p className="flex items-center gap-2 font-semibold">
         <ShieldCheck className="size-5 text-primary" aria-hidden /> Sağlık bilgileri için açık rıza
       </p>
@@ -108,7 +108,7 @@ export function HealthConsentBox({
         />
         <span className="text-sm font-medium">{HEALTH_CONSENT_LABEL}</span>
       </label>
-      <p id={`${id}-note`} className="text-xs text-muted-foreground">
+      <p id={`${id}-note`} className="text-xs text-muted-foreground in-data-settings:text-sm">
         {HEALTH_CONSENT_NOTE}{" "}
         <Link href="/gizlilik" className="underline underline-offset-4" target="_blank" rel="noopener">
           Aydınlatma metni
@@ -146,14 +146,14 @@ export function PersonEditor({
   const id = `p${index}`;
 
   return (
-    <div className="space-y-4 rounded-2xl border bg-card p-4" data-testid="person-editor">
+    <div className="space-y-4 rounded-2xl border bg-card p-4 in-data-settings:border-0 in-data-settings:bg-transparent in-data-settings:p-0" data-testid="person-editor">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">
           {p.nickname || `Kişi ${index + 1}`}{" "}
           <span className="text-sm font-normal text-muted-foreground">· {describeAge(p, today)}</span>
         </h3>
         {onRemove ? (
-          <Button type="button" variant="ghost" size="icon-lg" onClick={onRemove} aria-label="Kişiyi kaldır">
+          <Button type="button" variant="ghost" size="icon-lg" className="in-data-settings:size-11" onClick={onRemove} aria-label="Kişiyi kaldır">
             <Trash2 />
           </Button>
         ) : null}
@@ -277,7 +277,7 @@ export function PersonEditor({
       >
         <legend className="px-1 text-sm font-semibold">Sağlık bilgileri (isteğe bağlı)</legend>
         {!healthEnabled ? (
-          <p id={`${id}-health-locked`} className="text-xs text-muted-foreground">
+          <p id={`${id}-health-locked`} className="text-xs text-muted-foreground in-data-settings:text-sm">
             Bu alanları doldurmak için önce sağlık bilgileri için açık rıza kutusunu işaretleyin. Rıza olmadan bu
             alanlar kaydedilmez.
           </p>
@@ -382,11 +382,11 @@ export function PetEditor({
   const set = (patch: Partial<PetForm>) => onChange({ ...value, ...patch });
   const id = `pet${index}`;
   return (
-    <div className="space-y-4 rounded-2xl border bg-card p-4" data-testid="pet-editor">
+    <div className="space-y-4 rounded-2xl border bg-card p-4 in-data-settings:border-0 in-data-settings:bg-transparent in-data-settings:p-0" data-testid="pet-editor">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold">{value.name || value.species || "Evcil hayvan"}</h3>
         {onRemove ? (
-          <Button type="button" variant="ghost" size="icon-lg" onClick={onRemove} aria-label="Evcil hayvanı kaldır">
+          <Button type="button" variant="ghost" size="icon-lg" className="in-data-settings:size-11" onClick={onRemove} aria-label="Evcil hayvanı kaldır">
             <Trash2 />
           </Button>
         ) : null}

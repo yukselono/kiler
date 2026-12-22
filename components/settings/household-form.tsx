@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { saveHouseholdAction } from "@/app/(app)/ayarlar/hane/actions";
 import { Field, StickyActions, TextInput } from "@/components/app/form";
 import { HomeEditor, type HomeForm } from "@/components/app/household-editors";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { ProvinceSelect } from "./province-select";
 import { type MonthDayValue, SeasonDateField } from "./season-date-field";
 import { useAction } from "@/components/app/use-action";
+import { cn } from "@/lib/utils";
+import { SectionTitle, settingsCard, settingsColumns } from "./settings-header";
 
 export interface HouseholdFormValue {
   householdId: string;
@@ -22,7 +24,8 @@ const WINTER_DEFAULT = { month: 10, day: 15 };
 const SUMMER_DEFAULT = { month: 5, day: 15 };
 const key = (v: MonthDayValue) => v.month * 100 + v.day;
 
-export function HouseholdForm({ initial, writable }: { initial: HouseholdFormValue; writable: boolean }) {
+/** `children`: sağ sütunun altındaki, kendi kendine kaydeden bölüm (kamp ocağı valf tipi). */
+export function HouseholdForm({ initial, writable, children }: { initial: HouseholdFormValue; writable: boolean; children?: ReactNode }) {
   const [form, setForm] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const { pending, run } = useAction();
@@ -52,63 +55,67 @@ export function HouseholdForm({ initial, writable }: { initial: HouseholdFormVal
         submit();
       }}
     >
-      <fieldset disabled={!writable || pending} className="min-w-0 space-y-8">
-        <section className="space-y-4" aria-labelledby="hh-general">
-          <h2 id="hh-general" className="text-lg font-semibold">
-            Genel
-          </h2>
-          <Field label="Hane adı" htmlFor="hh-name" error={nameError}>
-            <TextInput
-              id="hh-name"
-              value={form.name}
-              maxLength={60}
-              autoComplete="off"
-              aria-invalid={!!nameError}
-              onChange={(e) => set({ name: e.target.value })}
-            />
-          </Field>
-          <ProvinceSelect id="hh-city" value={form.city} onChange={(city) => set({ city })} />
-        </section>
+      <div className={settingsColumns}>
+        <fieldset disabled={!writable || pending} className="min-w-0">
+          <section aria-labelledby="hh-general">
+            <SectionTitle id="hh-general">Genel</SectionTitle>
+            <div className={cn(settingsCard, "space-y-4")}>
+              <Field label="Hane adı" htmlFor="hh-name" error={nameError}>
+                <TextInput
+                  id="hh-name"
+                  value={form.name}
+                  maxLength={60}
+                  autoComplete="off"
+                  aria-invalid={!!nameError}
+                  onChange={(e) => set({ name: e.target.value })}
+                />
+              </Field>
+              <ProvinceSelect id="hh-city" value={form.city} onChange={(city) => set({ city })} />
+            </div>
+          </section>
 
-        <section className="space-y-4" aria-labelledby="hh-home">
-          <div>
-            <h2 id="hh-home" className="text-lg font-semibold">
-              Ev özellikleri
-            </h2>
-            <p className="text-sm text-muted-foreground">Su, ısınma, pişirme ve şarj önerileri bunlara göre değişir.</p>
-          </div>
-          <HomeEditor value={form.home} onChange={(home) => set({ home })} />
-        </section>
+          <section aria-labelledby="hh-home">
+            <SectionTitle id="hh-home">Ev özellikleri</SectionTitle>
+            <div className={cn(settingsCard, "space-y-4")}>
+              <p className="text-sm text-muted-foreground">Su, ısınma, pişirme ve şarj önerileri bunlara göre değişir.</p>
+              <HomeEditor value={form.home} onChange={(home) => set({ home })} />
+            </div>
+          </section>
 
-        <section className="space-y-4" aria-labelledby="hh-season">
-          <div>
-            <h2 id="hh-season" className="text-lg font-semibold">
-              Mevsim hazırlığı
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Kış ve yaz hazırlığı hatırlatmaları bu tarihlerde açılır; konum uyarıları da buna göre kış ya da yaz
-              profilini kullanır. Varsayılanlar Ankara içindir.
-            </p>
-          </div>
-          <SeasonDateField
-            idPrefix="hh-winter"
-            label="Kış hazırlığı"
-            hint="Donma testi, CO dedektörü, battaniye."
-            value={form.winterStart}
-            defaultValue={WINTER_DEFAULT}
-            onChange={(winterStart) => set({ winterStart })}
-          />
-          <SeasonDateField
-            idPrefix="hh-summer"
-            label="Yaz hazırlığı"
-            hint="Isıya hassas ürünler, sıcak hava su payı."
-            value={form.summerStart}
-            defaultValue={SUMMER_DEFAULT}
-            onChange={(summerStart) => set({ summerStart })}
-            error={seasonError}
-          />
-        </section>
-      </fieldset>
+        </fieldset>
+
+        <div>
+          <fieldset disabled={!writable || pending} className="min-w-0">
+            <section aria-labelledby="hh-season">
+              <SectionTitle id="hh-season">Mevsim hazırlığı</SectionTitle>
+              <div className={cn(settingsCard, "space-y-4")}>
+                <p className="text-sm text-muted-foreground">
+                  Kış ve yaz hazırlığı hatırlatmaları bu tarihlerde açılır; konum uyarıları da buna göre kış ya da yaz
+                  profilini kullanır. Varsayılanlar Ankara içindir.
+                </p>
+                <SeasonDateField
+                  idPrefix="hh-winter"
+                  label="Kış hazırlığı"
+                  hint="Donma testi, CO dedektörü, battaniye."
+                  value={form.winterStart}
+                  defaultValue={WINTER_DEFAULT}
+                  onChange={(winterStart) => set({ winterStart })}
+                />
+                <SeasonDateField
+                  idPrefix="hh-summer"
+                  label="Yaz hazırlığı"
+                  hint="Isıya hassas ürünler, sıcak hava su payı."
+                  value={form.summerStart}
+                  defaultValue={SUMMER_DEFAULT}
+                  onChange={(summerStart) => set({ summerStart })}
+                  error={seasonError}
+                />
+              </div>
+            </section>
+          </fieldset>
+          {children}
+        </div>
+      </div>
 
       {writable ? (
         <StickyActions>

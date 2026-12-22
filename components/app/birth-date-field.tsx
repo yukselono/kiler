@@ -1,6 +1,7 @@
 "use client";
 
 import { daysInMonth, isoDate, isValidIso, MONTHS_LONG_TR, parseIso } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import { NativeSelect } from "./form";
 
 /**
@@ -36,7 +37,7 @@ export function BirthDateField({
   }
 
   return (
-    <div className="grid grid-cols-[1fr_1.4fr_1.2fr] gap-2">
+    <div className={cn("grid grid-cols-[1fr_1.4fr_1.2fr] gap-2", !withDay && "in-data-settings:grid-cols-[1.4fr_1.2fr]")}>
       {withDay ? (
         <NativeSelect
           id={`${idPrefix}-day`}
@@ -47,7 +48,7 @@ export function BirthDateField({
           options={Array.from({ length: maxDay }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
         />
       ) : (
-        <div className="flex items-center text-xs text-muted-foreground">Gün gerekmez</div>
+        <div className="flex items-center text-xs text-muted-foreground in-data-settings:hidden">Gün gerekmez</div>
       )}
       <NativeSelect
         id={`${idPrefix}-month`}

@@ -1,9 +1,10 @@
 import { asc, eq } from "drizzle-orm";
-import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { FileSpreadsheet, FileText } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ImportWizard } from "@/components/import/import-wizard";
-import { ReadonlyNotice, SettingsHeader, SettingsSkeleton } from "@/components/settings/settings-header";
+import { ReadonlyNotice, SettingsHeader, SettingsSkeleton, SectionTitle, settingsCard, settingsColumns, settingsEmpty } from "@/components/settings/settings-header";
+import { cn } from "@/lib/utils";
 import { canWrite, requireMember } from "@/lib/dal";
 import { db } from "@/lib/db/client";
 import { location, plan } from "@/lib/db/schema";
@@ -42,40 +43,40 @@ async function ImportExport() {
   const homePlan = plans.find((p) => p.active && !p.evacuation) ?? plans.find((p) => !p.evacuation) ?? plans[0];
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-3 rounded-xl border bg-card p-4" aria-labelledby="export-heading">
-        <h2 id="export-heading" className="flex items-center gap-2 text-lg font-semibold">
-          <Download className="size-5" aria-hidden /> Verinizi indirin
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Excel dosyasında Liste, Lotlar ve Siparişler sayfaları bulunur. Liste sayfası içe aktarmayla aynı sütun düzenindedir; yedek olarak
-          saklayabilir, sonra yeniden içe aktarabilirsiniz.
-          {homePlan ? ` Hedefler: ${homePlan.name}.` : ""}
-        </p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <a
-            href={`/api/export?format=xlsx${homePlan ? `&plan=${homePlan.id}` : ""}`}
-            download
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-medium text-primary-foreground"
-            data-testid="export-xlsx"
-          >
-            <FileSpreadsheet className="size-5" aria-hidden /> Excel (.xlsx)
-          </a>
-          <a
-            href={`/api/export?format=csv${homePlan ? `&plan=${homePlan.id}` : ""}`}
-            download
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border px-4 font-medium"
-          >
-            <FileText className="size-5" aria-hidden /> CSV (yalnızca Liste)
-          </a>
+    <div className={settingsColumns}>
+      <section aria-labelledby="export-heading">
+        <SectionTitle id="export-heading">Verinizi indirin</SectionTitle>
+        <div className={cn(settingsCard, "space-y-4")}>
+          <p className="text-sm text-muted-foreground">
+            Excel dosyasında Liste, Lotlar ve Siparişler sayfaları bulunur. Liste sayfası içe aktarmayla aynı sütun düzenindedir; yedek olarak
+            saklayabilir, sonra yeniden içe aktarabilirsiniz.
+            {homePlan ? ` Hedefler: ${homePlan.name}.` : ""}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <a
+              href={`/api/export?format=xlsx${homePlan ? `&plan=${homePlan.id}` : ""}`}
+              download
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-medium text-primary-foreground"
+              data-testid="export-xlsx"
+            >
+              <FileSpreadsheet className="size-5" aria-hidden /> Excel (.xlsx)
+            </a>
+            <a
+              href={`/api/export?format=csv${homePlan ? `&plan=${homePlan.id}` : ""}`}
+              download
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border px-4 font-medium"
+            >
+              <FileText className="size-5" aria-hidden /> CSV (yalnızca Liste)
+            </a>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Hesabınız, hane ayarları ve kişiler dahil tüm kişisel verileriniz için:{" "}
+            <a href="/api/export/personal" download className="font-medium text-foreground underline underline-offset-4">
+              Kişisel verilerim (JSON)
+            </a>
+            .
+          </p>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Hesabınız, hane ayarları ve kişiler dahil tüm kişisel verileriniz için:{" "}
-          <a href="/api/export/personal" download className="font-medium text-foreground underline underline-offset-4">
-            Kişisel verilerim (JSON)
-          </a>
-          .
-        </p>
       </section>
 
       {writable ? (
@@ -86,7 +87,7 @@ async function ImportExport() {
             defaultPlanId={homePlan?.id ?? null}
           />
         ) : (
-          <p className="rounded-xl border p-4 text-sm text-muted-foreground">İçe aktarmak için önce bir plan oluşturun.</p>
+          <p className={cn(settingsEmpty, "mt-6")}>İçe aktarmak için önce bir plan oluşturun.</p>
         )
       ) : (
         <ReadonlyNotice>İzleyiciler içe aktarma yapamaz; verileri indirebilirsiniz.</ReadonlyNotice>

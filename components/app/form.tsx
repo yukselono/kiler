@@ -29,9 +29,9 @@ export function Field({
         {label}
       </label>
       {children}
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="text-xs text-muted-foreground in-data-settings:text-sm">{hint}</p> : null}
       {error ? (
-        <p role="alert" className="text-xs font-medium text-destructive">
+        <p role="alert" className="text-xs font-medium text-destructive in-data-settings:text-sm">
           {error}
         </p>
       ) : null}
@@ -111,15 +111,16 @@ export function ChoiceChips<T extends string | number>({
             className={cn(
               "inline-flex min-h-12 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors",
               size === "lg" && "min-h-14 px-5 text-base",
+              o.description && "in-data-settings:w-full in-data-settings:py-2.5",
               on
-                ? "border-primary bg-primary text-primary-foreground"
+                ? "border-primary bg-primary text-primary-foreground in-data-settings:bg-primary/10 in-data-settings:text-foreground in-data-settings:ring-1 in-data-settings:ring-primary"
                 : "border-border bg-background hover:bg-muted",
             )}
           >
             {multiple && on ? <Check className="size-4" aria-hidden /> : null}
             <span className="text-left">
               {o.label}
-              {o.description ? <span className="block text-xs font-normal opacity-80">{o.description}</span> : null}
+              {o.description ? <span className="block text-xs font-normal opacity-80 in-data-settings:text-sm in-data-settings:text-muted-foreground in-data-settings:opacity-100">{o.description}</span> : null}
             </span>
           </button>
         );
@@ -144,10 +145,10 @@ export function SwitchRow({
 }) {
   const id = useId();
   return (
-    <label htmlFor={id} className="flex min-h-14 cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3">
+    <label htmlFor={id} className="flex min-h-14 cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3 in-data-settings:rounded-none in-data-settings:border-0 in-data-settings:px-0 in-data-settings:py-1">
       <span className="min-w-0">
-        <span className="block text-sm font-medium">{label}</span>
-        {description ? <span className="block text-xs text-muted-foreground">{description}</span> : null}
+        <span className="block text-sm font-medium in-data-settings:text-base">{label}</span>
+        {description ? <span className="block text-xs text-muted-foreground in-data-settings:text-sm">{description}</span> : null}
       </span>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
     </label>
@@ -169,6 +170,8 @@ export function StickyActions({ children, className }: { children: ReactNode; cl
     <div
       className={cn(
         "no-print kiler-above-nav sticky z-30 -mx-4 mt-6 flex gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80",
+        // Ayarlar geniş ekranda iki sütun: düğmeler sağda, ölçülü genişlikte
+        "in-data-settings:lg:justify-end in-data-settings:lg:[&>*:last-child]:max-w-72",
         className,
       )}
     >

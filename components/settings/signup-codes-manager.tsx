@@ -9,7 +9,7 @@ import { ChoiceChips, Field, TextInput } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SectionTitle } from "./settings-header";
+import { SectionTitle, settingsCard, settingsColumns, settingsEmpty, settingsList } from "./settings-header";
 
 type Status = "open" | "claimed" | "used" | "expired" | "revoked";
 
@@ -99,96 +99,100 @@ export function SignupCodesManager({ codes, inviteOnly }: { codes: SignupCodeVie
   }
 
   return (
-    <div className="space-y-5">
+    <div>
       {!inviteOnly ? (
-        <p className="rounded-xl border border-warning/50 bg-warning/10 p-3 text-sm">
+        <p className="rounded-[1.375rem] border border-warning/50 bg-warning/10 p-4 text-sm">
           Kayıt şu an herkese açık: kodlar ancak davetle kayıt modu (SIGNUP_MODE=invite) açıkken gerekir. Ürettiğiniz kodlar o zaman da
           geçerli olur.
         </p>
       ) : null}
 
-      <section aria-labelledby="yeni-kod" className="space-y-3 rounded-2xl border bg-card p-4">
-        <h2 id="yeni-kod" className="font-semibold">
-          Yeni davet kodu
-        </h2>
-        <Field label="Not (isteğe bağlı)" htmlFor="code-note" hint="Kime verdiğinizi hatırlamak için; yalnızca siz görürsünüz.">
-          <TextInput id="code-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder="Ör. Ayşe teyze" />
-        </Field>
-        <div className="space-y-1.5">
-          <p className="text-sm font-medium">Geçerlilik</p>
-          <ChoiceChips ariaLabel="Geçerlilik" options={VALIDITY} value={validDays} onChange={(v) => setValidDays(v as number)} />
+      <div className={settingsColumns}>
+        <div>
+          <section aria-labelledby="yeni-kod">
+            <SectionTitle id="yeni-kod">Yeni davet kodu</SectionTitle>
+            <div className={cn(settingsCard, "space-y-4")}>
+              <Field label="Not (isteğe bağlı)" htmlFor="code-note" hint="Kime verdiğinizi hatırlamak için; yalnızca siz görürsünüz.">
+                <TextInput id="code-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder="Ör. Ayşe teyze" />
+              </Field>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Geçerlilik</p>
+                <ChoiceChips ariaLabel="Geçerlilik" options={VALIDITY} value={validDays} onChange={(v) => setValidDays(v as number)} />
+              </div>
+              <Button type="button" className="h-12 w-full" disabled={pending} onClick={create}>
+                <TicketPlus aria-hidden /> Kod üret
+              </Button>
+            </div>
+          </section>
+
+          {created ? (
+            <section aria-labelledby="uretilen-kod" className={cn(settingsCard, "mt-5 space-y-3 ring-2 ring-primary/40 ring-inset")} data-testid="new-signup-code">
+              <div className="flex items-start justify-between gap-2">
+                <h2 id="uretilen-kod" className="font-semibold">
+                  Kod hazır
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Kapat"
+                  onClick={() => setCreated(null)}
+                  className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+              <p className="text-center font-mono text-2xl font-semibold tracking-wider select-all" data-testid="signup-code-value">
+                {created.code}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Bu kod yalnızca şimdi gösterilir; {day(created.expiresAt)} tarihine kadar geçerli, tek kişi kullanabilir. Bağlantı, kodu giriş sayfasına
+                kendisi yazar.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" className="h-12" onClick={() => void copy(created.code, "Kod")}>
+                  <Copy aria-hidden /> Kodu kopyala
+                </Button>
+                <Button type="button" className="h-12" onClick={() => void share(created)}>
+                  <Share2 aria-hidden /> Paylaş
+                </Button>
+              </div>
+            </section>
+          ) : null}
+
         </div>
-        <Button type="button" className="h-12 w-full" disabled={pending} onClick={create}>
-          <TicketPlus aria-hidden /> Kod üret
-        </Button>
-      </section>
-
-      {created ? (
-        <section aria-labelledby="uretilen-kod" className="space-y-3 rounded-2xl border-2 border-primary/40 p-4" data-testid="new-signup-code">
-          <div className="flex items-start justify-between gap-2">
-            <h2 id="uretilen-kod" className="font-semibold">
-              Kod hazır
-            </h2>
-            <button
-              type="button"
-              aria-label="Kapat"
-              onClick={() => setCreated(null)}
-              className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-            >
-              <X className="size-4" aria-hidden />
-            </button>
-          </div>
-          <p className="text-center font-mono text-2xl font-semibold tracking-wider select-all" data-testid="signup-code-value">
-            {created.code}
+        <section aria-labelledby="kodlar">
+          <SectionTitle id="kodlar">Kodlar</SectionTitle>
+          {codes.length === 0 ? (
+            <p className={settingsEmpty}>Henüz kod üretilmedi.</p>
+          ) : (
+            <ul className={settingsList}>
+              {codes.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 px-4 py-3 lg:px-6">
+                  <span className="shrink-0 text-muted-foreground">
+                    <KeyRound className="size-6" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-medium">…{c.hint}</span>
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATUS[c.status].className)}>{STATUS[c.status].label}</span>
+                    </p>
+                    {c.note ? <p className="truncate text-sm">{c.note}</p> : null}
+                    <p className="truncate text-sm text-muted-foreground">{detail(c)}</p>
+                  </div>
+                  {c.status === "open" || c.status === "claimed" ? (
+                    <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0" disabled={pending} onClick={() => setRevoking(c)}>
+                      İptal et
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 px-1 text-sm text-muted-foreground">
+            Kullanılan, iptal edilen ya da süresi dolan kodlar 30 gün sonra listeden silinir. Hane sahipleri aile üyelerini Üyeler ve davet
+            sayfasından kodsuz davet edebilir.
           </p>
-          <p className="text-sm text-muted-foreground">
-            Bu kod yalnızca şimdi gösterilir; {day(created.expiresAt)} tarihine kadar geçerli, tek kişi kullanabilir. Bağlantı, kodu giriş sayfasına
-            kendisi yazar.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" variant="outline" className="h-12" onClick={() => void copy(created.code, "Kod")}>
-              <Copy aria-hidden /> Kodu kopyala
-            </Button>
-            <Button type="button" className="h-12" onClick={() => void share(created)}>
-              <Share2 aria-hidden /> Paylaş
-            </Button>
-          </div>
         </section>
-      ) : null}
-
-      <section aria-labelledby="kodlar">
-        <SectionTitle id="kodlar">Kodlar</SectionTitle>
-        {codes.length === 0 ? (
-          <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground">Henüz kod üretilmedi.</p>
-        ) : (
-          <ul className="overflow-hidden rounded-2xl border bg-card">
-            {codes.map((c, i) => (
-              <li key={c.id} className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t")}>
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-                  <KeyRound className="size-5" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-medium">…{c.hint}</span>
-                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATUS[c.status].className)}>{STATUS[c.status].label}</span>
-                  </p>
-                  {c.note ? <p className="truncate text-sm">{c.note}</p> : null}
-                  <p className="truncate text-xs text-muted-foreground">{detail(c)}</p>
-                </div>
-                {c.status === "open" || c.status === "claimed" ? (
-                  <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0" disabled={pending} onClick={() => setRevoking(c)}>
-                    İptal et
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 text-xs text-muted-foreground">
-          Kullanılan, iptal edilen ya da süresi dolan kodlar 30 gün sonra listeden silinir. Hane sahipleri aile üyelerini Üyeler ve davet
-          sayfasından kodsuz davet edebilir.
-        </p>
-      </section>
+      </div>
 
       <ConfirmDialog
         open={!!revoking}

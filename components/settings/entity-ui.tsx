@@ -32,10 +32,10 @@ export function SummaryRow({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2"
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:-outline-offset-2 lg:px-6"
       >
         {icon ? (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">{icon}</span>
+          <span className="shrink-0 text-muted-foreground [&_svg]:size-6">{icon}</span>
         ) : null}
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{title}</span>
@@ -52,18 +52,14 @@ export function SummaryRow({
         </span>
         <ChevronDown className={cn("size-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>
-      {controls ? <div className="flex shrink-0 items-center pr-2">{controls}</div> : null}
+      {controls ? <div className="flex shrink-0 items-center pr-2 lg:pr-4">{controls}</div> : null}
     </div>
   );
 }
 
-/** Kayıt kartı kabı */
+/** Kayıt satırı (settingsList içinde); açık olanın yalnızca başlık satırı renklenir, form kart zemininde kalır. */
 export function EntityCard({ children, highlight }: { children: ReactNode; highlight?: boolean }) {
-  return (
-    <li className={cn("overflow-hidden rounded-2xl border bg-card", highlight && "border-primary/60 ring-1 ring-primary/30")}>
-      {children}
-    </li>
-  );
+  return <li className={cn(highlight && "[&>div:first-child]:bg-primary/10")}>{children}</li>;
 }
 
 /** Düzenleyicinin altındaki Vazgeç / Kaydet düğmeleri */
