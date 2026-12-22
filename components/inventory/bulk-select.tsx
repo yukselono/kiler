@@ -4,15 +4,15 @@
  * Envanterde çoklu seçim: "Seç" ile satırlar seçilebilir olur, alttaki çubuktan seçilenler tek seferde taşınır ya da
  * tüketildi / atıldı işaretlenir ("Geri al" ile). Seçim yalnızca bu sayfada tutulur; süzgeç değişince sıfırlanır.
  */
-import { Ban, CheckCircle2, Circle, Ellipsis, History, ListChecks, MapPin, PackageMinus, Printer, Utensils, X } from "lucide-react";
+import { Ban, CheckCircle2, Circle, History, ListChecks, MapPin, PackageMinus, Printer, Utensils, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { bulkLotAction, restoreLotsAction } from "@/app/(app)/envanter/actions";
 import { NativeSelect } from "@/components/app/form";
+import { MoreMenu, MoreMenuItem } from "@/components/app/more-menu";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { BulkLotPrev } from "@/lib/services/lots";
 import { cn } from "@/lib/utils";
 
@@ -73,34 +73,26 @@ export function HideWhileSelecting({ children }: { children: ReactNode }) {
 
 /** Telefonda başlığın "⋯" menüsü: seyrek kullanılan işler. Geniş ekranda aynı bağlantılar açıkta durur. */
 export function InventoryMenu({ writable }: { writable: boolean }) {
-  const item = "min-h-12 gap-3 px-3 text-base [&_svg:not([class*='size-'])]:size-5";
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="size-11 lg:hidden" aria-label="Diğer işlemler" data-testid="inventory-menu">
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        {writable ? (
-          <DropdownMenuItem asChild className={item}>
-            <a href="/tuket">
-              <PackageMinus /> Tüket modu
-            </a>
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem asChild className={item}>
-          <Link href="/hareketler" data-testid="activity-link">
-            <History /> Son hareketler
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild className={item}>
-          <a href="/api/yazdir?tur=envanter">
-            <Printer /> Kağıt yedek (PDF)
+    <MoreMenu label="Diğer işlemler" testId="inventory-menu" className="lg:hidden">
+      {writable ? (
+        <MoreMenuItem asChild>
+          <a href="/tuket">
+            <PackageMinus /> Tüket modu
           </a>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </MoreMenuItem>
+      ) : null}
+      <MoreMenuItem asChild>
+        <Link href="/hareketler" data-testid="activity-link">
+          <History /> Son hareketler
+        </Link>
+      </MoreMenuItem>
+      <MoreMenuItem asChild>
+        <a href="/api/yazdir?tur=envanter">
+          <Printer /> Kağıt yedek (PDF)
+        </a>
+      </MoreMenuItem>
+    </MoreMenu>
   );
 }
 

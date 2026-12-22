@@ -11,7 +11,7 @@ function RowText({ icon: Icon, title, note }: { icon: LucideIcon; title: string;
       <Icon className="size-6 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{title}</span>
-        {note ? <span className="block text-sm text-muted-foreground">{note}</span> : null}
+        {note ? <span className="block text-sm [overflow-wrap:anywhere] text-muted-foreground">{note}</span> : null}
       </span>
     </>
   );

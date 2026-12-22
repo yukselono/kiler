@@ -16,6 +16,7 @@ import {
 } from "@/app/(app)/liste/actions";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Field, TextArea, TextInput } from "@/components/app/form";
+import { MoreMenu, MoreMenuItem } from "@/components/app/more-menu";
 import { StoreInput } from "@/components/app/store-input";
 import { useStartParam } from "@/components/app/use-start-param";
 import { type RunOptions, useAction } from "@/components/app/use-action";
@@ -47,6 +48,10 @@ export interface ListRow {
   past: boolean;
   priority: "kritik" | "onemli" | "iyi" | "doktora" | null;
 }
+
+const heading = "min-w-0 truncate px-1 text-[1.1875rem] leading-tight font-semibold tracking-tight";
+const headingCount = "text-sm font-normal tracking-normal text-muted-foreground";
+const card = "divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border";
 
 const priorityRank = { kritik: 0, onemli: 1, iyi: 2, doktora: 3 } as const;
 
@@ -135,33 +140,35 @@ export function ShoppingList({
 
   return (
     <div className="space-y-5" data-testid="shopping-list">
-      <div className="flex flex-wrap gap-2">
-        {open.length ? (
-          <Button variant="outline" className="h-11" onClick={share}>
-            <Share2 /> Paylaş
-          </Button>
-        ) : null}
+      <div className="flex gap-2">
         {writable ? (
-          <Button variant="outline" className="h-11" onClick={() => setAdding(true)}>
+          <Button className="h-12 flex-1 sm:flex-none" onClick={() => setAdding(true)}>
             <Plus /> Elle ekle
           </Button>
         ) : null}
-        <Button asChild variant="ghost" className="h-11">
-          <Link href="/siparisler">
-            <ShoppingCart /> Siparişler
-          </Link>
-        </Button>
-        {bought.length || past.length ? (
-          <Button asChild variant="ghost" className="h-11">
-            <Link href="#alinanlar">
-              <CheckCheck /> Alınanlar{bought.length ? ` (${bought.length})` : ""}
-            </Link>
+        {open.length ? (
+          <Button variant="outline" className="h-12 flex-1 bg-card sm:flex-none" onClick={share}>
+            <Share2 /> Paylaş
           </Button>
         ) : null}
+        <MoreMenu label="Diğer" testId="list-menu" className="size-12 bg-card">
+          <MoreMenuItem asChild>
+            <Link href="/siparisler">
+              <ShoppingCart /> Siparişler
+            </Link>
+          </MoreMenuItem>
+          {bought.length || past.length ? (
+            <MoreMenuItem asChild>
+              <Link href="#alinanlar">
+                <CheckCheck /> Alınanlar{bought.length ? ` (${bought.length})` : ""}
+              </Link>
+            </MoreMenuItem>
+          ) : null}
+        </MoreMenu>
       </div>
 
       {open.length === 0 ? (
-        <div className="space-y-2 rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+        <div className="space-y-2 rounded-[1.375rem] border border-dashed p-6 text-center text-muted-foreground">
           <p>Listede alınacak bir şey yok.</p>
           <p>
             Eksikleri{" "}
@@ -172,73 +179,77 @@ export function ShoppingList({
           </p>
         </div>
       ) : (
-        groups.map(([store, rows]) => (
-          <section key={store} className="space-y-2" aria-labelledby={`store-${store}`}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1">
-                <h2 id={`store-${store}`} className="truncate text-lg font-semibold">
-                  {store} <span className="text-sm font-normal text-muted-foreground">({rows.length})</span>
+        // Geniş ekranda mağazalar iki sütuna akar; grup ortadan bölünmez
+        <div className="lg:columns-2 lg:gap-5">
+          {groups.map(([store, rows]) => (
+            <section key={store} className="mb-5 break-inside-avoid" aria-labelledby={`store-${store}`}>
+              <div className="flex min-h-12 items-center justify-between gap-2">
+                <h2 id={`store-${store}`} className={heading}>
+                  {store} <span className={headingCount}>{rows.length}</span>
                 </h2>
                 {writable ? (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-11 shrink-0 text-muted-foreground"
-                    aria-label={`“${store}” adını değiştir`}
-                    title="Nereden alınacağını değiştir"
-                    onClick={() => setRenaming({ store, count: rows.length })}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
+                  <MoreMenu label={`${store}: sipariş ve ad`} testId="store-menu" variant="ghost">
+                    <MoreMenuItem onSelect={() => setOrdering({ store, ids: rows.map((r) => r.id) })}>
+                      <ShoppingCart /> Sipariş verdim
+                    </MoreMenuItem>
+                    <MoreMenuItem onSelect={() => setRenaming({ store, count: rows.length })}>
+                      <Pencil /> Mağaza adını değiştir
+                    </MoreMenuItem>
+                  </MoreMenu>
                 ) : null}
               </div>
-              {writable ? (
-                <Button variant="ghost" className="h-11 px-2" onClick={() => setOrdering({ store, ids: rows.map((r) => r.id) })}>
-                  <ShoppingCart /> Sipariş verdim
-                </Button>
-              ) : null}
-            </div>
-            <ul className="divide-y rounded-xl border bg-card">
-              {rows.map((r) => (
-                <li key={r.id} className="flex items-center gap-2 p-2" data-testid="list-item">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={false}
-                    aria-label={`${r.title} alındı`}
-                    disabled={!writable || pending}
-                    onClick={() => run(() => toggleListItemAction(r.id, true), undefined, () => showBoughtToast(r))}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-lg border-2 border-muted-foreground/40 hover:border-primary disabled:opacity-50"
-                  />
-                  <button type="button" className="min-h-11 min-w-0 flex-1 rounded-md py-1 text-left" onClick={() => writable && setEditing(r)} disabled={!writable}>
-                    <span className="block font-medium">
-                      {r.title}
-                      {r.priority === "kritik" ? <span className="ml-2 text-xs font-semibold text-destructive">Kritik</span> : null}
-                    </span>
-                    <span className="block text-sm tabular-nums text-muted-foreground">
-                      {formatNumber(r.quantity, 2)} {r.unit}
-                      {r.note ? ` · ${r.note}` : ""}
-                    </span>
-                  </button>
-                  {r.link ? (
-                    <a href={r.link} target="_blank" rel="noopener noreferrer" className="flex size-11 items-center justify-center text-muted-foreground" aria-label="Ürün bağlantısı">
-                      <ExternalLink className="size-4" />
-                    </a>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
+              <ul className={card}>
+                {rows.map((r) => (
+                  <li key={r.id} className="flex min-h-16 items-center gap-3 px-3 py-2 lg:px-4" data-testid="list-item">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={false}
+                      aria-label={`${r.title} alındı`}
+                      disabled={!writable || pending}
+                      onClick={() => run(() => toggleListItemAction(r.id, true), undefined, () => showBoughtToast(r))}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-lg border-2 border-muted-foreground/40 hover:border-primary disabled:opacity-50"
+                    />
+                    <button
+                      type="button"
+                      className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-md text-left"
+                      onClick={() => writable && setEditing(r)}
+                      disabled={!writable}
+                    >
+                      <span className="min-w-0">
+                        <span className="block leading-snug font-medium break-words">{r.title}</span>
+                        {r.priority === "kritik" || r.note ? (
+                          <span className="block text-sm break-words text-muted-foreground">
+                            {r.priority === "kritik" ? <span className="font-medium text-destructive">Kritik</span> : null}
+                            {r.priority === "kritik" && r.note ? " · " : ""}
+                            {r.note}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="shrink-0 font-medium whitespace-nowrap tabular-nums">
+                        {formatNumber(r.quantity, 2)} {r.unit}
+                      </span>
+                    </button>
+                    {r.link ? (
+                      <a href={r.link} target="_blank" rel="noopener noreferrer" className="-mr-2 flex size-11 items-center justify-center text-muted-foreground" aria-label={`${r.title}: ürün bağlantısı`}>
+                        <ExternalLink className="size-5" />
+                      </a>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
 
       {bought.length || past.length ? (
-        <div id="alinanlar" className="scroll-mt-4 space-y-5">
+        <div id="alinanlar" className="scroll-mt-4 space-y-5 lg:max-w-[calc(50%-0.625rem)]">
           {bought.length ? (
             <section className="space-y-2" aria-labelledby="bought-title" data-testid="list-bought">
               <div className="flex items-center justify-between">
-                <h2 id="bought-title" className="text-lg font-semibold">
-                  Alınanlar <span className="text-sm font-normal text-muted-foreground">({bought.length})</span>
+                <h2 id="bought-title" className={heading}>
+                  Alınanlar <span className={headingCount}>{bought.length}</span>
                 </h2>
                 {writable ? (
                   <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => setConfirmClear(true)}>
@@ -254,7 +265,7 @@ export function ShoppingList({
           ) : null}
           {past.length ? (
             <details data-testid="list-history">
-              <summary className="min-h-11 cursor-pointer py-2 font-semibold">Geçmiş alışverişler ({past.length})</summary>
+              <summary className="min-h-12 cursor-pointer px-1 py-3 font-medium">Geçmiş alışverişler ({past.length})</summary>
               <div className="mt-2 space-y-4">
                 {byDay(past).map(([day, rows]) => (
                   <section key={day ?? "-"} className="space-y-2">
@@ -327,9 +338,9 @@ function DoneList({
   onStock: (r: ListRow) => void;
 }) {
   return (
-    <ul className="divide-y rounded-xl border">
+    <ul className={card}>
       {rows.map((r) => (
-        <li key={r.id} className="flex items-center gap-2 p-2" data-testid="done-item">
+        <li key={r.id} className="flex min-h-16 items-center gap-3 px-3 py-2 lg:px-4" data-testid="done-item">
           <button
             type="button"
             role="checkbox"
@@ -337,13 +348,13 @@ function DoneList({
             aria-label={`${r.title} alınmadı olarak işaretle`}
             disabled={!writable || pending}
             onClick={() => run(() => toggleListItemAction(r.id, false))}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary disabled:opacity-50"
           >
             <Check className="size-5" />
           </button>
           <span className="min-w-0 flex-1">
             <span className="block text-muted-foreground line-through">{r.title}</span>
-            <span className="block text-xs text-muted-foreground">
+            <span className="block text-sm text-muted-foreground">
               {formatNumber(r.quantity, 2)} {r.unit}
               {r.note ? ` · ${r.note}` : ""}
             </span>

@@ -41,7 +41,7 @@ export function ReadonlyNotice({ children }: { children?: ReactNode }) {
 /** Bölüm başlığı */
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h2 id={id} className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+    <h2 id={id} className="mb-2 mt-6 px-1 text-[1.1875rem] leading-tight font-semibold tracking-tight">
       {children}
     </h2>
   );
