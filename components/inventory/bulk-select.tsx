@@ -4,7 +4,7 @@
  * Envanterde çoklu seçim: "Seç" ile satırlar seçilebilir olur, alttaki çubuktan seçilenler tek seferde taşınır ya da
  * tüketildi / atıldı işaretlenir ("Geri al" ile). Seçim yalnızca bu sayfada tutulur; süzgeç değişince sıfırlanır.
  */
-import { Ban, CheckCircle2, Circle, ListChecks, MapPin, Utensils, X } from "lucide-react";
+import { Ban, CheckCircle2, Circle, Ellipsis, History, ListChecks, MapPin, PackageMinus, Printer, Utensils, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { bulkLotAction, restoreLotsAction } from "@/app/(app)/envanter/actions";
@@ -12,6 +12,7 @@ import { NativeSelect } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { BulkLotPrev } from "@/lib/services/lots";
 import { cn } from "@/lib/utils";
 
@@ -25,9 +26,16 @@ interface BulkState {
 
 const BulkContext = createContext<BulkState | null>(null);
 
-export function BulkSelectProvider({ children }: { children: ReactNode }) {
+/** `resetKey` (süzgeç) değişince seçim sıfırlanır; sayfa yeniden kurulmadığından arama kutusu odağını korur. */
+export function BulkSelectProvider({ resetKey, children }: { resetKey: string; children: ReactNode }) {
   const [selecting, setSelectingState] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [lastKey, setLastKey] = useState(resetKey);
+  if (lastKey !== resetKey) {
+    setLastKey(resetKey);
+    setSelectingState(false);
+    setSelected(new Set());
+  }
   const value = useMemo<BulkState>(
     () => ({
       selecting,
@@ -56,6 +64,44 @@ export function BulkSelectProvider({ children }: { children: ReactNode }) {
     [selecting, selected],
   );
   return <BulkContext.Provider value={value}>{children}</BulkContext.Provider>;
+}
+
+/** Seçim kipinde gizlenen düğmeler ("Ekle"): ana işlem alttaki çubuktadır. */
+export function HideWhileSelecting({ children }: { children: ReactNode }) {
+  return useContext(BulkContext)?.selecting ? null : children;
+}
+
+/** Telefonda başlığın "⋯" menüsü: seyrek kullanılan işler. Geniş ekranda aynı bağlantılar açıkta durur. */
+export function InventoryMenu({ writable }: { writable: boolean }) {
+  const item = "min-h-12 gap-3 px-3 text-base [&_svg:not([class*='size-'])]:size-5";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className="size-11 lg:hidden" aria-label="Diğer işlemler" data-testid="inventory-menu">
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        {writable ? (
+          <DropdownMenuItem asChild className={item}>
+            <a href="/tuket">
+              <PackageMinus /> Tüket modu
+            </a>
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem asChild className={item}>
+          <Link href="/hareketler" data-testid="activity-link">
+            <History /> Son hareketler
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className={item}>
+          <a href="/api/yazdir?tur=envanter">
+            <Printer /> Kağıt yedek (PDF)
+          </a>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 /** Başlıktaki "Seç" / "Bitti" düğmesi */
@@ -93,8 +139,8 @@ export function LotRowShell({ id, label, className, children }: { id: string; la
       aria-checked={on}
       aria-label={label}
       onClick={() => ctx.toggle(id)}
-      // Seçim kipinde satır bir sayfaya gitmez: sondaki ok gizlenir
-      className={cn(className, "w-full text-left [&>svg:last-child]:hidden", on && "border-primary bg-primary/10 hover:bg-primary/15")}
+      data-selecting=""
+      className={cn(className, "group/lot w-full text-left", on && "bg-primary/10 hover:bg-primary/15")}
       data-testid="lot-row"
     >
       {on ? <CheckCircle2 className="size-6 shrink-0 text-primary" aria-hidden /> : <Circle className="size-6 shrink-0 text-muted-foreground" aria-hidden />}
@@ -159,7 +205,7 @@ export function BulkBar({ locations }: { locations: { id: string; name: string }
   return (
     <>
       <div
-        className="no-print kiler-above-nav sticky z-30 -mx-4 mt-6 space-y-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+        className="no-print kiler-above-nav sticky z-30 -mx-4 mt-6 space-y-2 border-t bg-background/95 px-4 py-3 lg:-mx-8 lg:px-8 backdrop-blur supports-[backdrop-filter]:bg-background/80"
         data-testid="bulk-bar"
       >
         <div className="flex items-center justify-between gap-2 text-sm">

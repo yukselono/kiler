@@ -50,3 +50,12 @@ export function needsDate(dateType: DateType, itemDefault: string): boolean {
   if (dateType === "none") return itemDefault !== "none";
   return dateType !== "check";
 }
+
+/** Kalan süre, listede taranacak kısalıkta: "bugün", "9 gün", "7 ay", "3 yıl", "4 gün geçti". Ay ve yıl aşağı yuvarlanır. */
+export function remainingText(days: number): string {
+  if (days < 0) return `${-days} gün geçti`;
+  if (days === 0) return "bugün";
+  if (days <= 90) return `${days} gün`;
+  if (days < 730) return `${Math.floor(days / 30)} ay`;
+  return `${Math.floor(days / 365)} yıl`;
+}

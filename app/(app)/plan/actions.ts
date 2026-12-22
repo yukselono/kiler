@@ -16,7 +16,6 @@ import { recomputeTargets } from "@/lib/services/targets";
 /* Girdi doğrulaması: geçersiz uuid veritabanına gitmesin (500 yerine anlaşılır hata), sayılar sonlu ve sınırlı. */
 const planIdSchema = z.uuid("Plan bulunamadı.");
 const itemIdSchema = z.uuid("Kalem bulunamadı.");
-const daysSchema = z.number("Gün sayısı gerekli.").int("Gün sayısı tam sayı olmalı.").min(1, "En az 1 gün.").max(730, "En fazla 2 yıl.");
 const quantitySchema = z.number("Miktar sayı olmalı.").min(0, "Miktar negatif olamaz.").max(1_000_000, "Miktar çok büyük.");
 const noteSchema = z.string().trim().max(500, "Not en fazla 500 karakter olabilir.").nullish();
 const unitSchema = z.string().trim().max(20, "Birim en fazla 20 karakter olabilir.");
@@ -47,28 +46,6 @@ export async function savePlanAction(form: PlanForm): Promise<ActionResult<strin
     await recomputeTargets(db, ctx.householdId, { today: todayInTz(ctx.household.timezone), planIds: [id] });
     refresh();
     return id;
-  });
-}
-
-export async function setPlanDaysAction(planId: string, days: number): Promise<ActionResult<undefined>> {
-  return runAction(async () => {
-    const ctx = await assertMember("editor");
-    const p = await ownedPlan(ctx.householdId, planId);
-    const d = parse(daysSchema, days);
-    const autoName = p.name.startsWith("Ev — ") || p.name === `Ev — ${p.days} gün`;
-    await upsertPlan(db, ctx.householdId, {
-      id: p.id,
-      name: autoName && !p.evacuation ? `Ev — ${d} gün` : p.name,
-      days: d,
-      outages: p.outages as PlanForm["outages"],
-      evacuation: p.evacuation,
-      seasonMode: p.seasonMode,
-      campStove: p.campStove,
-      active: p.active,
-    });
-    await recomputeTargets(db, ctx.householdId, { today: todayInTz(ctx.household.timezone), planIds: [p.id] });
-    refresh();
-    return undefined;
   });
 }
 

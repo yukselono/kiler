@@ -1,13 +1,12 @@
 "use client";
 
-import { ChevronDown, HelpCircle, ListPlus, Pencil, RotateCcw } from "lucide-react";
+import { ChevronDown, ListPlus, Pencil, RotateCcw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { addToListAction, setTargetOverrideAction } from "@/app/(app)/plan/actions";
 import { TextInput } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
-import { ProgressBar } from "@/components/app/score";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PackInfo, Priority, TraceStep } from "@/lib/engine/types";
@@ -68,7 +67,8 @@ function packText(pack: PackInfo | null, quantity: number, unit: string) {
   return `${Math.ceil(quantity / pack.size - 1e-9)} × ${formatNumber(pack.size, 2)} ${pack.unit}`;
 }
 
-export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean }) {
+/** `hidePriority`: başlığı zaten "kritik eksik" olan kartta öncelik satırda yinelenmez. */
+export function TargetRow({ t, writable, hidePriority, className }: { t: TargetRowData; writable: boolean; hidePriority?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(String(t.quantity).replace(".", ","));
@@ -89,76 +89,114 @@ export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean
     });
   }
 
+  const warn = t.expiringSoon > 0 || t.expiredTett > 0 || !!t.stockNote;
+
   return (
-    <li className={cn("rounded-xl border bg-card", done && "opacity-80")} data-testid="target-row">
-      <div className="space-y-2 p-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-medium">{t.name}</div>
-            <div className="mt-1 flex flex-wrap gap-1">
-              <PriorityBadge priority={t.priority} />
-              {t.isOverride ? <Badge variant="secondary">elle</Badge> : null}
-              {t.onList ? <Badge variant="outline">listede</Badge> : null}
-            </div>
-          </div>
-          <div className="shrink-0 text-right">
-            <div className="text-lg font-semibold tabular-nums" data-testid="target-quantity">
-              {q(t.quantity, t.unit)}
-            </div>
-            {pt ? <div className="text-xs text-muted-foreground">{pt}</div> : null}
-          </div>
-        </div>
-        <ProgressBar value={t.ratio} />
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-          <span className="text-muted-foreground">
-            Mevcut <span className="font-medium text-foreground tabular-nums">{q(t.current, t.unit)}</span>
-          </span>
-          {done ? (
-            <span className="font-medium text-success">Tamam</span>
-          ) : (
-            <span>
-              Eksik <span className="font-semibold tabular-nums">{q(t.gap, t.unit)}</span>
+    <li data-testid="target-row" className={className}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted focus-visible:-outline-offset-2 lg:px-6"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block leading-snug font-medium break-words">{t.name}</span>
+          <span className="block text-sm text-muted-foreground">
+            {t.priority === "kritik" && !done && !hidePriority ? <span className="font-medium text-destructive">Kritik · </span> : null}
+            <span className="tabular-nums">
+              {formatNumber(t.current, 2)} / {q(t.quantity, t.unit)}
             </span>
-          )}
+            {t.onList ? " · listede" : ""}
+          </span>
+        </span>
+        {warn ? <TriangleAlert className="size-5 shrink-0 text-warning-foreground dark:text-warning" role="img" aria-label="Stokla ilgili uyarı var" /> : null}
+        {done ? (
+          <span className="shrink-0 font-medium text-success">Tamam</span>
+        ) : (
+          <span className="shrink-0 text-right whitespace-nowrap">
+            <span className="block font-medium tabular-nums">{q(t.gap, t.unit)}</span>
+            <span className="block text-sm text-muted-foreground">eksik</span>
+          </span>
+        )}
+        <ChevronDown className={cn("size-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+
+      {open ? (
+      <div className="space-y-3 px-4 pt-1 pb-5 lg:px-6">
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <PriorityBadge priority={t.priority} />
+          {t.isOverride ? <Badge variant="secondary">elle</Badge> : null}
+          <span>
+            Hedef{" "}
+            <span className="font-medium tabular-nums" data-testid="target-quantity">
+              {q(t.quantity, t.unit)}
+            </span>
+            {pt ? <span className="text-muted-foreground"> · {pt}</span> : null}
+          </span>
         </div>
         {t.expiringSoon > 0 ? (
-          <p className="text-xs text-warning-foreground dark:text-warning">
+          <p className="text-sm text-warning-foreground dark:text-warning">
             {q(t.expiringSoon, t.unit)} plan bitmeden doluyor; sayılmadı (yakında dolacak).
           </p>
         ) : null}
         {t.expiredTett > 0 ? (
-          <p className="text-xs text-destructive">{q(t.expiredTett, t.unit)} TETT geçmiş: kalite düşmüş olabilir, kontrol edip tüketin ya da yenileyin.</p>
+          <p className="text-sm text-destructive">{q(t.expiredTett, t.unit)} TETT geçmiş: kalite düşmüş olabilir, kontrol edip tüketin ya da yenileyin.</p>
         ) : null}
         {t.stockNote ? (
-          <p className="text-xs text-warning-foreground dark:text-warning" data-testid="target-stock-note">
+          <p className="text-sm text-warning-foreground dark:text-warning" data-testid="target-stock-note">
             {t.stockNote}
           </p>
         ) : null}
-
-        <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" className="h-11 px-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-            <HelpCircle /> Neden?
-            <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
-          </Button>
-          {writable ? (
-            <>
-              <Button variant="ghost" className="h-11 px-2" onClick={() => setEditing((e) => !e)}>
-                <Pencil /> Elle
-              </Button>
-              {t.isOverride ? (
-                <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={() => saveOverride(null)}>
-                  <RotateCcw /> Sıfırla
-                </Button>
-              ) : null}
-              {!done && t.listable ? (
-                <Button variant="ghost" className="h-11 px-2" disabled={pending} onClick={addToList}>
-                  <ListPlus /> Listeye ekle
-                </Button>
-              ) : null}
-              {t.prefs ? <PrefButton data={t.prefs} /> : null}
-            </>
+        <div data-testid="target-reason" className="space-y-2">
+          <p>{t.reason}</p>
+          {t.isOverride ? (
+            <p className="text-sm text-muted-foreground">
+              Hesaplanan değer: {q(t.computedQuantity, t.unit)}. Elle girdiğiniz değer yeniden hesaplamada korunur.
+            </p>
           ) : null}
+          {t.note ? <p className="text-sm text-muted-foreground">{t.note}</p> : null}
         </div>
+        {t.trace.length ? (
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden">
+              Nasıl hesaplandı? <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 pt-1 text-sm">
+              {t.trace.map((s, i) => (
+                <div key={i} className="contents">
+                  <dt className="text-muted-foreground">
+                    {s.label}
+                    {s.overridden ? <span className="ml-1 rounded bg-secondary px-1 text-xs text-secondary-foreground">elle</span> : null}
+                  </dt>
+                  <dd className="text-right font-medium tabular-nums">
+                    {typeof s.value === "number" ? formatNumber(s.value, 2) : s.value}
+                    {s.unit ? ` ${s.unit}` : ""}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {writable ? <p className="pt-2 text-sm text-muted-foreground">Katsayıları Ayarlar → Katsayılar&apos;dan değiştirebilirsiniz.</p> : null}
+          </details>
+        ) : null}
+
+        {writable ? (
+          <div className="flex flex-wrap gap-2">
+            {!done && t.listable ? (
+              <Button variant="outline" className="h-11" disabled={pending} onClick={addToList}>
+                <ListPlus /> Listeye ekle
+              </Button>
+            ) : null}
+            <Button variant="outline" className="h-11" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
+              <Pencil /> Hedefi değiştir
+            </Button>
+            {t.isOverride ? (
+              <Button variant="ghost" className="h-11" disabled={pending} onClick={() => saveOverride(null)}>
+                <RotateCcw /> Sıfırla
+              </Button>
+            ) : null}
+            {t.prefs ? <PrefButton data={t.prefs} /> : null}
+          </div>
+        ) : null}
 
         {editing ? (
           <form
@@ -177,36 +215,8 @@ export function TargetRow({ t, writable }: { t: TargetRowData; writable: boolean
             </Button>
           </form>
         ) : null}
-
-        {open ? (
-          <div className="space-y-2 rounded-lg bg-muted/60 p-3 text-sm" data-testid="target-reason">
-            <p>{t.reason}</p>
-            {t.isOverride ? (
-              <p className="text-xs text-muted-foreground">
-                Hesaplanan değer: {q(t.computedQuantity, t.unit)}. Elle girdiğiniz değer yeniden hesaplamada korunur.
-              </p>
-            ) : null}
-            {t.trace.length ? (
-              <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-xs">
-                {t.trace.map((s, i) => (
-                  <div key={i} className="contents">
-                    <dt className="text-muted-foreground">
-                      {s.label}
-                      {s.overridden ? <span className="ml-1 rounded bg-secondary px-1 text-[10px] text-secondary-foreground">elle</span> : null}
-                    </dt>
-                    <dd className="text-right font-medium tabular-nums">
-                      {typeof s.value === "number" ? formatNumber(s.value, 2) : s.value}
-                      {s.unit ? ` ${s.unit}` : ""}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {t.note ? <p className="text-xs text-muted-foreground">{t.note}</p> : null}
-            {writable ? <p className="text-xs text-muted-foreground">Katsayıları Ayarlar → Katsayılar&apos;dan değiştirebilirsiniz.</p> : null}
-          </div>
-        ) : null}
       </div>
+      ) : null}
     </li>
   );
 }

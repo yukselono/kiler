@@ -1,15 +1,22 @@
 /** Ana ekranlar açılıyor mu (mobil görünüm)? */
 import { expect, test } from "@playwright/test";
+import { waitForHydration } from "./helpers";
 
 test("pano, plan ve liste açılır", async ({ page }) => {
   await page.goto("/pano");
   await expect(page.getByText("Hazırlık").first()).toBeVisible();
 
   await page.goto("/plan");
-  await expect(page.getByTestId("target-row").first()).toBeVisible();
-  // "neden?" açıklaması
-  await page.getByTestId("target-row").first().getByRole("button", { name: "Neden?" }).click();
+  // Satıra dokununca gerekçe açılır
+  const row = page.getByTestId("plan-critical").getByTestId("target-row").first().getByRole("button").first();
+  await waitForHydration(row);
+  await row.click();
   await expect(page.getByTestId("target-reason").first()).toBeVisible();
+  // Kategoriler kapalı gelir; filtreli bağlantıda (bildirim, e-posta) açık
+  const category = page.getByTestId("plan-category").first();
+  await expect(category).not.toHaveAttribute("open");
+  await page.goto("/plan?goster=kritik");
+  await expect(category).toHaveAttribute("open");
 
   await page.goto("/liste");
   await expect(page.getByRole("heading", { name: "Alışveriş listesi" })).toBeVisible();

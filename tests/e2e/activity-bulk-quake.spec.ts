@@ -76,6 +76,7 @@ test("toplu işlem: seçilen lotlar taşınır ve geri alınır, tüketilir; son
   await page.getByTestId("bulk-consume").click();
   await expect(toast(page, "1 lot tüketildi olarak işaretlendi.")).toBeVisible();
 
+  await page.getByTestId("inventory-menu").click();
   await page.getByTestId("activity-link").click();
   await page.waitForURL(/\/hareketler$/);
   const list = page.getByTestId("activity-list");

@@ -227,11 +227,6 @@
     transform: scale(0.72) rotate(25deg);
   }
 }
-@keyframes kiler-draw {
-  from {
-    stroke-dasharray: 0 999;
-  }
-}
 
 /* Logo canlandırması (LogoMark animated) */
 .kiler-logo-animated .kiler-logo-wave {
@@ -241,10 +236,6 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: kiler-twinkle 2.8s ease-in-out infinite;
-}
-/* Skor halkası ilk açılışta dolar */
-.kiler-score-arc {
-  animation: kiler-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 /* Grafiklerde renge ek ayırt edici: çapraz çizgili desen (ör. kritik kalemli sütunlar) */
 .kiler-stripes {
@@ -286,8 +277,7 @@ body:has([data-outage-active]) .kiler-side-outage {
 @media (prefers-reduced-motion: reduce) {
   body::before,
   .kiler-logo-animated .kiler-logo-wave,
-  .kiler-logo-animated .kiler-logo-sparkle,
-  .kiler-score-arc {
+  .kiler-logo-animated .kiler-logo-sparkle {
     animation: none;
   }
   /* Çekmece, pencere ve bildirim geçişleri (tw-animate-css, vaul, sonner) de anında olur; yumuşak kaydırma kapanır. */

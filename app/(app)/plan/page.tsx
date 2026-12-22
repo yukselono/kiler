@@ -1,13 +1,14 @@
-import { CalendarRange, Info, ScanLine, Upload, Wallet } from "lucide-react";
+import { CalendarRange, ChevronDown, Info, ScanLine, TriangleAlert, Upload, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
 import { PageHeader } from "@/components/app/page-header";
-import { ScoreRing } from "@/components/app/score";
+import { CardHead, headLink } from "@/components/dashboard/pano-card";
+import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
 import { AddGapsButton, AddTargetButton } from "@/components/plan/plan-bulk";
-import { DurationChips, NewPlanButton, PlanEditButton, type PlanSummary, PlanTabs } from "@/components/plan/plan-controls";
+import { NewPlanButton, PlanEditButton, type PlanSummary, PlanTabs } from "@/components/plan/plan-controls";
 import type { PrefDrawerData } from "@/components/plan/pref-drawer";
 import { TargetRow, type TargetRowData } from "@/components/plan/target-row";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { isBuyable, TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { canWrite, requireMember } from "@/lib/dal";
@@ -18,6 +19,7 @@ import { computeTargets } from "@/lib/engine";
 import type { Outage } from "@/lib/engine/types";
 import { CATEGORIES, DISCLAIMER, durationLabel, formatNumber, outageLabel, priorityOrder, seasonLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
+import { planHeadline } from "@/lib/plan-view";
 import type { ListAddInput } from "@/lib/services/list";
 import { listItems } from "@/lib/services/list";
 import { productOptions } from "@/lib/services/catalog-options";
@@ -28,6 +30,10 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = { title: "Plan ve öneriler" };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? undefined;
+/** Kritik kartında açıkta duran kalem sayısı; kalanı "Tümü"nde */
+const CRITICAL_SHOWN = 5;
+/** Telefonda daha az: "listeye ekle" ilk ekranda kalsın */
+const CRITICAL_SHOWN_PHONE = 3;
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
 function toSummary(p: Plan): PlanSummary {
@@ -145,9 +151,25 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   };
   const grouped = [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0]));
 
-  const gaps: ListAddInput[] = rows
-    .filter((r) => r.gap > 0 && r.listable)
-    .map((r) => gapToListInput({ catalogItemId: r.catalogItemId, planId: current.id, gap: r.gap, unit: r.unit, pack: r.pack }));
+  const toList = (from: typeof rows): ListAddInput[] =>
+    from
+      .filter((r) => r.gap > 0 && r.listable)
+      .map((r) => gapToListInput({ catalogItemId: r.catalogItemId, planId: current.id, gap: r.gap, unit: r.unit, pack: r.pack }));
+  const gaps = toList(rows);
+  // Su ve gıda önce: kategori sırası, sonra ad
+  const critical = rows
+    .filter((r) => r.priority === "kritik" && r.gap > 0)
+    .sort((a, b) => order(a.category) - order(b.category) || a.name.localeCompare(b.name, "tr"));
+  const criticalToList = toList(critical);
+  const facts = [
+    model.plans.length > 1 ? null : current.name,
+    current.name.includes(durationLabel(current.days)) || current.name.includes(`${current.days} gün`) ? null : durationLabel(current.days),
+    current.evacuation ? "evden çıkış" : null,
+    current.active ? null : "etkin değil",
+  ].filter(Boolean);
+  const basis = engine.summary
+    ? `Günde ${formatNumber(engine.summary.kcalPerDay, 0)} kcal ve ${formatNumber(engine.summary.drinkingLPerDay, 1)} L su`
+    : null;
   const done = rows.filter((r) => r.gap <= 0).length;
   const targetIds = new Set(rows.map((r) => r.catalogItemId));
   const addable = model.catalog
@@ -158,7 +180,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   const welcome = one(sp.ilk) === "1";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5" data-wide>
       <PageHeader
         title="Plan ve öneriler"
         description={`${model.household.name} · ${model.people.length} kişi${model.pets.length ? ` · ${model.pets.length} evcil hayvan` : ""}`}
@@ -166,7 +188,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
       />
 
       {welcome ? (
-        <section className="space-y-3 rounded-2xl border border-primary/40 bg-primary/10 p-4" data-testid="welcome">
+        <section className="space-y-3 rounded-[1.375rem] border border-primary/40 bg-primary/10 p-4 lg:p-6" data-testid="welcome">
           <h2 className="font-semibold">İlk önerileriniz hazır</h2>
           <p className="text-sm">
             {model.people.length} kişi ve {durationLabel(current.days)} için {rows.length} kalemlik bir hedef listesi hesaplandı. Şimdi elinizdeki
@@ -191,171 +213,195 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
 
       {model.plans.length > 1 ? <PlanTabs plans={model.plans.map(toSummary)} currentId={current.id} /> : null}
 
-      <section className="space-y-4 rounded-2xl border bg-card p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">{current.name}</h2>
-            <p className="text-sm text-muted-foreground">
-              {durationLabel(current.days)}
-              {current.evacuation ? " · evden çıkış" : ""}
-              {current.active ? "" : " · etkin değil"}
-            </p>
-          </div>
-          {writable ? <PlanEditButton plan={toSummary(current)} home={home} canDelete={model.plans.length > 1} /> : null}
-        </div>
-        <DurationChips plan={toSummary(current)} writable={writable} />
-        <div className="flex items-center justify-around">
-          <ScoreRing value={stock.score.score} label="Hazırlık" />
-          <ScoreRing value={stock.score.criticalScore} label="Yalnızca Kritik" />
-        </div>
-        <p className="text-center text-sm text-muted-foreground">
-          {done}/{rows.length} kalem tamam
-        </p>
-        {done < rows.length ? (
-          <Button asChild variant="outline" className="h-12 w-full">
-            <Link href={`/plan/butce?plan=${current.id}`}>
-              <Wallet aria-hidden /> Bütçeyle tamamla
-            </Link>
-          </Button>
-        ) : null}
-        <dl className="grid grid-cols-2 gap-3 text-sm">
-          {engine.summary ? (
-            <>
-              <div>
-                <dt className="text-muted-foreground">Günlük enerji</dt>
-                <dd className="font-medium tabular-nums">{formatNumber(engine.summary.kcalPerDay, 0)} kcal</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">İçme + yemek suyu</dt>
-                <dd className="font-medium tabular-nums">{formatNumber(engine.summary.drinkingLPerDay, 1)} L/gün</dd>
-              </div>
-            </>
-          ) : null}
-          <div>
-            <dt className="text-muted-foreground">Kesintiler</dt>
-            <dd className="mt-1 flex flex-wrap gap-1">
-              {engine.effectiveOutages.length ? (
-                engine.effectiveOutages.map((o: Outage) => (
-                  <Badge key={o} variant="outline">
-                    {outageLabel[o]}
-                  </Badge>
-                ))
-              ) : (
-                <span>—</span>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Mevsim</dt>
-            <dd className="mt-1 flex flex-wrap gap-1">
-              {engine.seasons.length ? (
-                engine.seasons.map((s) => (
-                  <Badge key={s} variant="outline">
-                    {seasonLabel[s]}
-                  </Badge>
-                ))
-              ) : (
-                <span>Geçiş dönemi</span>
-              )}
-            </dd>
-          </div>
-        </dl>
-        {engine.notes.length ? (
-          <ul className="space-y-1 text-sm">
-            {engine.notes.map((n) => (
-              <li key={n} className="flex gap-2">
-                <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span>{n}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      {writable && !welcome ? <AddGapsButton items={gaps} label={`Tüm eksikleri listeye ekle (${gaps.length})`} /> : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Filtre" className="flex gap-2">
-          {(
-            [
-              ["hepsi", "Tümü"],
-              ["eksik", "Eksikler"],
-              ["kritik", "Kritik"],
-            ] as const
-          ).map(([g, label]) => (
-            <Link
-              key={g}
-              href={filterHref(g)}
-              aria-current={show === g ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium",
-                show === g ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
-              )}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        {writable && addable.length ? <AddTargetButton planId={current.id} options={addable} /> : null}
-      </div>
-
-      {grouped.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-          {show === "eksik" ? "Eksik yok. Harika!" : "Gösterilecek kalem yok."}
-        </p>
-      ) : (
-        grouped.map(([category, items]) => (
-          <section key={category} className="space-y-2" aria-labelledby={`cat-${category}`}>
-            <h2 id={`cat-${category}`} className="flex items-baseline justify-between text-lg font-semibold">
-              {category}
-              <span className="text-sm font-normal text-muted-foreground">
-                {items.filter((i) => i.gap <= 0).length}/{items.length}
-              </span>
+      {/* Telefonda sıra: durum → kritik eksikler → kategoriler → daha fazlası; geniş ekranda iki sütun. */}
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[7fr_5fr] lg:items-start">
+        <div className="contents lg:grid lg:gap-5">
+          <section className="kiler-hero rounded-[1.375rem] px-4 pt-5 pb-3 lg:px-6 lg:pt-6 lg:pb-4" aria-labelledby="plan-durum" data-testid="plan-hero">
+            {/* Birden çok planda ad zaten üstteki sekmede */}
+            {facts.length ? <p className="mb-1 text-sm font-medium first-letter:uppercase lg:text-base">{facts.join(" · ")}</p> : null}
+            <h2 id="plan-durum" className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance lg:text-4xl">
+              {planHeadline(done, rows.length)}
             </h2>
-            <ul className="space-y-2">
-              {items.map((t) => (
-                <TargetRow key={t.catalogItemId} t={t} writable={writable} />
-              ))}
-            </ul>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-foreground/15 pt-3 text-[0.9375rem]">
+              <span>
+                Hazırlık <b className="font-semibold tabular-nums">%{Math.round(stock.score.score * 100)}</b>
+              </span>
+              <span>
+                Kritik <b className="font-semibold tabular-nums">%{Math.round(stock.score.criticalScore * 100)}</b>
+              </span>
+              {writable ? (
+                <span className="ml-auto">
+                  <PlanEditButton plan={toSummary(current)} home={home} canDelete={model.plans.length > 1} />
+                </span>
+              ) : null}
+            </div>
           </section>
-        ))
-      )}
 
-      {engine.rotation ? (
-        <section className="space-y-2 rounded-2xl border p-4">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <CalendarRange className="size-5" /> Döner kiler takvimi
-          </h2>
-          <p className="text-sm text-muted-foreground">{engine.rotation.note}</p>
-          <p className="text-sm">
-            Tahmini depolama hacmi: <span className="font-medium">{formatNumber(engine.rotation.storageLitres, 0)} L</span>
-          </p>
-          <div className="space-y-2">
-            {engine.rotation.months.map((m) => {
-              const [y, mo] = m.month.split("-").map(Number);
-              return (
-                <details key={m.month} className="rounded-lg border p-3">
-                  <summary className="min-h-8 cursor-pointer text-sm font-medium">
-                    {MONTHS[mo - 1]} {y} · {m.items.length} kalem
-                  </summary>
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {m.items.map((i) => (
-                      <li key={i.slug} className="flex justify-between gap-2">
-                        <span>{model.bySlug.get(i.slug)?.item.name ?? i.slug}</span>
-                        <span className="tabular-nums text-muted-foreground">
-                          {formatNumber(i.quantity, 2)} {i.unit}
-                        </span>
-                      </li>
+          <section aria-labelledby="kalemler" className="order-3 space-y-3">
+            <div className="flex min-h-11 items-center justify-between gap-2">
+              <h2 id="kalemler" className="px-1 text-[1.1875rem] leading-tight font-semibold tracking-tight">
+                Bütün kalemler
+              </h2>
+              {writable && addable.length ? <AddTargetButton planId={current.id} options={addable} /> : null}
+            </div>
+            <nav aria-label="Filtre" className="flex gap-2">
+              {(
+                [
+                  ["hepsi", "Tümü"],
+                  ["eksik", "Eksikler"],
+                  ["kritik", "Kritik"],
+                ] as const
+              ).map(([g, label]) => (
+                <Link
+                  key={g}
+                  href={filterHref(g)}
+                  scroll={false}
+                  aria-current={show === g ? "page" : undefined}
+                  className={cn(
+                    "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium",
+                    show === g ? "border-primary bg-primary/10" : "bg-card hover:bg-muted",
+                  )}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {grouped.length === 0 ? (
+              <p className="rounded-[1.375rem] border border-dashed p-6 text-center text-muted-foreground">
+                {show === "eksik" ? "Eksik yok. Harika!" : "Gösterilecek kalem yok."}
+              </p>
+            ) : (
+              <ul className="divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border">
+                {grouped.map(([category, items]) => {
+                  const missing = items.filter((i) => i.gap > 0).length;
+                  const missingCritical = items.filter((i) => i.gap > 0 && i.priority === "kritik").length;
+                  return (
+                    // Filtreli bağlantılar (bildirim, e-posta, pano) aranan kalemleri açık gösterir
+                    <li key={`${show}-${category}`}>
+                      <details className="group/kategori" open={show !== "hepsi"} data-testid="plan-category">
+                        <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-2.5 group-open/kategori:bg-secondary/60 hover:bg-muted focus-visible:-outline-offset-2 lg:px-6 [&::-webkit-details-marker]:hidden">
+                          <KilerIcon name={categoryIcon(category)} />
+                          <h3 className="min-w-0 flex-1 text-base font-medium group-open/kategori:font-semibold">{category}</h3>
+                          {missingCritical ? <span className="shrink-0 text-sm font-medium text-destructive tabular-nums">{missingCritical} kritik</span> : null}
+                          <span className={cn("shrink-0 tabular-nums", missing ? "" : "font-medium text-success")}>
+                            {missing ? `${missing} eksik` : "Tamam"}
+                          </span>
+                          <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open/kategori:rotate-180" aria-hidden />
+                        </summary>
+                        <ul className="divide-y border-t">
+                          {items.map((t) => (
+                            <TargetRow key={t.catalogItemId} t={t} writable={writable} />
+                          ))}
+                        </ul>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {writable && !welcome ? <AddGapsButton items={gaps} variant="outline" label={`Tüm eksikleri listeye ekle (${gaps.length})`} /> : null}
+          </section>
+        </div>
+
+        <div className="contents lg:grid lg:gap-5">
+          {/* Kritik süzgeci açıkken aynı kalemler zaten listede */}
+          {show !== "kritik" ? (
+            <section aria-labelledby="kritik-eksikler" className="order-2 rounded-[1.375rem] bg-card py-5 dark:border lg:py-6" data-testid="plan-critical">
+              <div className="px-4 lg:px-6">
+                <CardHead
+                  id="kritik-eksikler"
+                  title={critical.length ? `${critical.length} kritik eksik` : "Kritik eksik yok"}
+                  action={
+                    critical.length > CRITICAL_SHOWN_PHONE ? (
+                      <Link href={filterHref("kritik")} scroll={false} className={headLink}>
+                        Tümü ({critical.length})
+                      </Link>
+                    ) : null
+                  }
+                />
+              </div>
+              {critical.length ? (
+                <>
+                  <ul className="divide-y">
+                    {critical.slice(0, CRITICAL_SHOWN).map((t, i) => (
+                      <TargetRow key={t.catalogItemId} t={t} writable={writable} hidePriority className={i >= CRITICAL_SHOWN_PHONE ? "max-lg:hidden" : undefined} />
                     ))}
                   </ul>
-                </details>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+                  {writable && !welcome ? (
+                    <div className="mt-3 px-4 lg:px-6">
+                      <AddGapsButton items={criticalToList} label={`Kritik eksikleri listeye ekle (${criticalToList.length})`} />
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <p className="px-4 text-muted-foreground lg:px-6">Kritik kalemlerin hepsi tamam.</p>
+              )}
+            </section>
+          ) : null}
 
-      <p className="text-xs text-muted-foreground">{DISCLAIMER}</p>
+          <div className="order-4">
+            <MoreList>
+              {done < rows.length ? (
+                <MoreLink href={`/plan/butce?plan=${current.id}`} icon={Wallet} title="Bütçeyle tamamla" note="Elinizdeki parayla önce neyi almalı" />
+              ) : null}
+              {engine.notes.length ? (
+                <MoreDetails icon={TriangleAlert} title="Bu senaryoda dikkat" note={engine.notes.length === 1 ? "1 uyarı" : `${engine.notes.length} uyarı`}>
+                  <ul className="list-disc space-y-2 pl-5">
+                    {engine.notes.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                </MoreDetails>
+              ) : null}
+              <MoreDetails icon={Info} title="Hesap neye dayanıyor" note={basis}>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+                  {engine.summary ? (
+                    <>
+                      <dt className="text-muted-foreground">Günlük enerji</dt>
+                      <dd className="text-right font-medium tabular-nums">{formatNumber(engine.summary.kcalPerDay, 0)} kcal</dd>
+                      <dt className="text-muted-foreground">İçme + yemek suyu</dt>
+                      <dd className="text-right font-medium tabular-nums">{formatNumber(engine.summary.drinkingLPerDay, 1)} L/gün</dd>
+                    </>
+                  ) : null}
+                  <dt className="text-muted-foreground">Kesintiler</dt>
+                  <dd className="text-right font-medium">{engine.effectiveOutages.map((o: Outage) => outageLabel[o]).join(", ") || "—"}</dd>
+                  <dt className="text-muted-foreground">Mevsim</dt>
+                  <dd className="text-right font-medium">{engine.seasons.map((s) => seasonLabel[s]).join(", ") || "Geçiş dönemi"}</dd>
+                </dl>
+              </MoreDetails>
+              {engine.rotation ? (
+                <MoreDetails icon={CalendarRange} title="Döner kiler takvimi" note={`Yaklaşık ${formatNumber(engine.rotation.storageLitres, 0)} L depolama hacmi`}>
+                  <p className="text-sm text-muted-foreground">{engine.rotation.note}</p>
+                  <div className="mt-2 divide-y">
+                    {engine.rotation.months.map((m) => {
+                      const [y, mo] = m.month.split("-").map(Number);
+                      return (
+                        <details key={m.month}>
+                          <summary className="flex min-h-12 cursor-pointer items-center font-medium">
+                            {MONTHS[mo - 1]} {y} · {m.items.length} kalem
+                          </summary>
+                          <ul className="space-y-1 pb-3 text-sm">
+                            {m.items.map((i) => (
+                              <li key={i.slug} className="flex justify-between gap-2">
+                                <span>{model.bySlug.get(i.slug)?.item.name ?? i.slug}</span>
+                                <span className="tabular-nums text-muted-foreground">
+                                  {formatNumber(i.quantity, 2)} {i.unit}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      );
+                    })}
+                  </div>
+                </MoreDetails>
+              ) : null}
+            </MoreList>
+          </div>
+        </div>
+      </div>
+
+      <p className="max-w-prose text-xs text-muted-foreground">{DISCLAIMER}</p>
     </div>
   );
 }

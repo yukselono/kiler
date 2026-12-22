@@ -4,15 +4,13 @@ import { Plus, Settings2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
-import { deletePlanAction, savePlanAction, setPlanDaysAction } from "@/app/(app)/plan/actions";
+import { deletePlanAction, savePlanAction } from "@/app/(app)/plan/actions";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
-import { ChoiceChips, SwitchRow, TextInput } from "@/components/app/form";
+import { SwitchRow } from "@/components/app/form";
 import { type HomeForm, PlanEditor } from "@/components/app/household-editors";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { DURATION_PRESETS } from "@/lib/i18n/tr";
 import type { PlanForm } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +35,7 @@ export function PlanTabs({ plans, currentId }: { plans: PlanSummary[]; currentId
           aria-current={p.id === currentId ? "page" : undefined}
           className={cn(
             "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-medium",
-            p.id === currentId ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
+            p.id === currentId ? "border-primary bg-primary/10" : "bg-card hover:bg-muted",
             !p.active && "opacity-60",
           )}
         >
@@ -45,43 +43,6 @@ export function PlanTabs({ plans, currentId }: { plans: PlanSummary[]; currentId
         </Link>
       ))}
     </nav>
-  );
-}
-
-export function DurationChips({ plan, writable }: { plan: PlanSummary; writable: boolean }) {
-  const { pending, run } = useAction();
-  const [custom, setCustom] = useState("");
-  const isPreset = DURATION_PRESETS.some((d) => d.days === plan.days);
-  function setDays(days: number) {
-    if (!writable || days === plan.days) return;
-    void run(() => setPlanDaysAction(plan.id, days));
-  }
-  return (
-    <div className="space-y-2" aria-busy={pending}>
-      <ChoiceChips
-        ariaLabel="Süre"
-        options={[...DURATION_PRESETS.map((d) => ({ value: d.days, label: d.label })), ...(isPreset ? [] : [{ value: plan.days, label: `${plan.days} gün` }])]}
-        value={plan.days}
-        onChange={(v) => setDays(v as number)}
-        className={cn(pending && "opacity-60", !writable && "pointer-events-none")}
-      />
-      {writable ? (
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = Number(custom);
-            if (Number.isInteger(n) && n >= 1 && n <= 730) setDays(n);
-            else toast.error("1 ile 730 gün arasında bir süre girin.");
-          }}
-        >
-          <TextInput aria-label="Özel süre (gün)" inputMode="numeric" placeholder="Özel süre (gün)" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, ""))} className="max-w-44" />
-          <Button type="submit" variant="outline" className="h-12" disabled={pending || !custom}>
-            Uygula
-          </Button>
-        </form>
-      ) : null}
-    </div>
   );
 }
 
@@ -95,13 +56,14 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
     <>
       <Button
         variant="outline"
-        className="h-11"
+        className="h-12 bg-card"
+        data-testid="plan-edit"
         onClick={() => {
           setForm(toForm(plan));
           setOpen(true);
         }}
       >
-        <Settings2 /> Senaryo
+        <Settings2 /> Planı düzenle
       </Button>
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerContent className="max-h-[92dvh]">
