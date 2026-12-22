@@ -87,9 +87,11 @@ export async function readProductPhotos(photos: readonly Blob[], householdId: st
 
 export type ReceiptPhotoResult = { ok: true; reading: ReceiptReading; remaining: number } | { ok: false; error: string };
 
-export async function readReceiptPhotos(photos: readonly Blob[], householdId: string): Promise<ReceiptPhotoResult> {
+/** Fiş fotoğrafları ya da tek PDF fatura. Dosya adı kişisel bilgi taşıyabilir: sabit adla gönderilir. */
+export async function readReceiptFiles(input: { photos: readonly Blob[] } | { pdf: Blob }, householdId: string): Promise<ReceiptPhotoResult> {
   const body = new FormData();
-  photos.forEach((p, i) => body.append("foto", p, `fis-${i + 1}.jpg`));
+  if ("pdf" in input) body.append("pdf", input.pdf, "fatura.pdf");
+  else input.photos.forEach((p, i) => body.append("foto", p, `fis-${i + 1}.jpg`));
   body.append("hane", householdId);
   try {
     const res = await fetch("/api/fis-oku", { method: "POST", body });

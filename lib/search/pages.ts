@@ -13,7 +13,7 @@ export const SEARCH_PAGES: readonly SearchPage[] = [
   { title: "Pano", href: "/pano", detail: "Hazırlık skoru ve özet", words: "pano özet skor hazırlık ana sayfa" },
   { title: "Envanter", href: "/envanter", detail: "Evdeki stok ve son tarihler", words: "envanter stok ürün son kullanma tarih" },
   { title: "Elle ürün ekle", href: "/envanter/yeni", detail: "Stoğa yeni ürün", words: "ekle yeni ürün elle lot" },
-  { title: "Fişten toplu ekle", href: "/envanter/fis", detail: "Market fişinin fotoğrafından", words: "fiş market fatura toplu fotoğraf" },
+  { title: "Fişten toplu ekle", href: "/envanter/fis", detail: "Fiş fotoğrafından ya da PDF faturadan", words: "fiş market fatura pdf e-arşiv toplu fotoğraf" },
   { title: "Tur modu", href: "/tur", detail: "Raf raf dolaşıp tarihleri girin", words: "tur qr barkod tarih gir dolaş" },
   { title: "Alışveriş listesi", href: "/liste", detail: "Alınacaklar, mağazaya göre", words: "liste alışveriş market alınacak" },
   { title: "Siparişler", href: "/siparisler", detail: "Verilen siparişler ve teslim günü", words: "sipariş kargo teslim online" },

@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Fişten toplu ekleme (SPEC §5.15): fotoğraf(lar) → okuma (/api/fis-oku) → satırları gözden geçirme → stoğa ekleme.
+ * Fişten toplu ekleme (SPEC §5.15): fotoğraf(lar) ya da PDF fatura → okuma (/api/fis-oku) → satırları gözden geçirme → stoğa ekleme.
  * Kalemle eşleşen satırlar seçili gelir; eşleşmeyenler için kalem seçilebilir ya da satır atlanır. Hiçbir şey
  * "Stoğa ekle"ye basılmadan yazılmaz.
  */
-import { Camera, CheckCircle2, ImagePlus, Loader2, X } from "lucide-react";
+import { Camera, CheckCircle2, FileText, ImagePlus, Loader2, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { addReceiptAction } from "@/app/(app)/envanter/actions";
@@ -13,9 +13,16 @@ import { Field, NativeSelect, StickyActions, TextInput } from "@/components/app/
 import { showSettledToast } from "@/components/app/settled-toast";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
-import { type PreparedPhoto, preparePhoto, readReceiptPhotos } from "@/lib/ai/photo-client";
+import { type PreparedPhoto, preparePhoto, readReceiptFiles } from "@/lib/ai/photo-client";
 import { formatNumber } from "@/lib/i18n/tr";
-import { RECEIPT_MAX_EDGE, RECEIPT_MAX_IMAGES, type ReceiptReading, receiptLineQuantity } from "@/lib/receipt/lines";
+import {
+  RECEIPT_MAX_EDGE,
+  RECEIPT_MAX_IMAGES,
+  RECEIPT_MAX_PDF_BYTES,
+  type ReceiptReading,
+  type ReceiptSource,
+  receiptLineQuantity,
+} from "@/lib/receipt/lines";
 import { cn } from "@/lib/utils";
 
 interface Option {
@@ -36,6 +43,8 @@ interface Row {
 }
 
 type Phase = "pick" | "review" | "saved";
+
+const fileSize = (bytes: number) => (bytes >= 1_000_000 ? `${formatNumber(bytes / 1_000_000, 1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);
 
 const parseQty = (s: string) => {
   const n = Number(s.replace(",", ".").trim());
@@ -71,6 +80,8 @@ export function ReceiptApp({
 }) {
   const [phase, setPhase] = useState<Phase>("pick");
   const [photos, setPhotos] = useState<PreparedPhoto[]>([]);
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [source, setSource] = useState<ReceiptSource>("fis");
   const [preparing, setPreparing] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,13 +115,27 @@ export function ReceiptApp({
     }
   };
 
-  const readPhotos = async () => {
+  const addPdf = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    if (file.size > RECEIPT_MAX_PDF_BYTES) {
+      setError(`Bu PDF ${fileSize(file.size)}: en fazla 4 MB olabilir.`);
+      return;
+    }
+    // Bazı telefonlar dosya türünü boş verir: uzantıya değil içeriğe bakılır
+    const head = await file
+      .slice(0, 1024)
+      .text()
+      .catch(() => null);
+    if (head === null) setError("PDF açılamadı. Dosyayı cihazınıza indirip yeniden seçin.");
+    else if (!head.includes("%PDF-")) setError("Bu dosya bir PDF değil. Faturanın PDF halini seçin.");
+    else setPdf(file);
+  };
+
+  const readFiles = async () => {
     setError(null);
     setReading(true);
-    const res = await readReceiptPhotos(
-      photos.map((p) => p.blob),
-      householdId,
-    );
+    const res = await readReceiptFiles(pdf ? { pdf } : { photos: photos.map((p) => p.blob) }, householdId);
     setReading(false);
     if (!res.ok) {
       setError(res.error);
@@ -118,9 +143,14 @@ export function ReceiptApp({
     }
     setRemaining(res.remaining);
     if (!res.reading.isReceipt || res.reading.lines.length === 0) {
-      setError("Fotoğrafta okunabilir bir fiş görünmüyor. Fişi düz bir yüzeyde, iyi ışıkta ve yakından çekin.");
+      setError(
+        pdf
+          ? "Bu PDF'te ürün satırı bulunamadı. Market ya da alışveriş sitesinin ürünleri listeleyen faturasını seçin."
+          : "Fotoğrafta okunabilir bir fiş görünmüyor. Fişi düz bir yüzeyde, iyi ışıkta ve yakından çekin.",
+      );
       return;
     }
+    setSource(pdf ? "fatura" : "fis");
     setRead(res.reading);
     setRows(toRows(res.reading));
     if (res.reading.purchasedOn) setAcquiredOn(res.reading.purchasedOn);
@@ -141,6 +171,7 @@ export function ReceiptApp({
         addReceiptAction({
           locationId: locationId || null,
           acquiredOn,
+          source,
           store: read?.store ?? null,
           rows: chosen.map((r) => ({ catalogItemId: r.catalogItemId, quantity: parseQty(r.quantity)!, unit: r.unit, price: r.price, text: r.text })),
         }),
@@ -157,6 +188,7 @@ export function ReceiptApp({
 
   const reset = () => {
     setPhotos([]);
+    setPdf(null);
     setRows([]);
     setRead(null);
     setSaved(null);
@@ -173,7 +205,7 @@ export function ReceiptApp({
             <CheckCircle2 className="size-6 text-success" aria-hidden /> {saved.created} ürün stoğa eklendi
           </h2>
           {saved.listed ? <p className="text-sm">Alışveriş listesinden {saved.listed} kalem düştü.</p> : null}
-          <p className="text-sm">Fişte son kullanma tarihi yok: tarihleri tur modunda, rafın önünde girin.</p>
+          <p className="text-sm">{source === "fatura" ? "Faturada" : "Fişte"} son kullanma tarihi yok: tarihleri tur modunda, rafın önünde girin.</p>
         </div>
         <div className="grid gap-2">
           <Button asChild className="h-12">
@@ -183,7 +215,7 @@ export function ReceiptApp({
             <Link href="/envanter">Envantere git</Link>
           </Button>
           <Button variant="ghost" className="h-12" onClick={reset}>
-            Yeni fiş oku
+            Yeni fiş ya da fatura oku
           </Button>
         </div>
       </section>
@@ -196,7 +228,7 @@ export function ReceiptApp({
       <section className="space-y-4" data-testid="receipt-review">
         <div className="space-y-3 rounded-2xl border bg-card p-4">
           <p className="text-sm">
-            {read.store ? <strong>{read.store}</strong> : "Fiş"}: {rows.length} satır okundu, {matched} tanesi bir kalemle eşleşti. Eşleşmeyenler için kalem
+            {read.store ? <strong>{read.store}</strong> : source === "fatura" ? "Fatura" : "Fiş"}: {rows.length} satır okundu, {matched} tanesi bir kalemle eşleşti. Eşleşmeyenler için kalem
             seçebilir ya da atlayabilirsiniz.
           </p>
           {read.note ? <p className="rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">{read.note}</p> : null}
@@ -216,7 +248,7 @@ export function ReceiptApp({
           </div>
         </div>
 
-        <ul className="space-y-2" aria-label="Fiş satırları">
+        <ul className="space-y-2" aria-label={source === "fatura" ? "Fatura satırları" : "Fiş satırları"}>
           {rows.map((r) => (
             <li key={r.key} className={cn("space-y-2 rounded-2xl border bg-card p-3", !r.include && "opacity-70")} data-testid="receipt-row">
               <label className="flex items-start gap-3">
@@ -285,26 +317,28 @@ export function ReceiptApp({
       <div className="space-y-3 rounded-2xl border bg-card p-4">
         <p className="text-sm">
           Fişi düz bir yüzeye koyun ve iyi ışıkta, yazılar okunacak kadar yakından çekin. Uzun fişi üstten alta {RECEIPT_MAX_IMAGES} parçaya kadar
-          çekebilirsiniz.
+          çekebilirsiniz. İnternetten aldıysanız faturanın PDF&apos;ini seçin (en fazla 4 MB).
         </p>
-        <div className="grid grid-cols-3 gap-2">
-          {photos.map((p, i) => (
-            <div key={p.id} className="relative aspect-[3/4] overflow-hidden rounded-xl border">
-              {/* eslint-disable-next-line @next/next/no-img-element -- yerel önizleme (data: URL) */}
-              <img src={p.thumb} alt={`Fiş fotoğrafı ${i + 1}`} className="size-full object-cover" />
-              <button
-                type="button"
-                aria-label={`Fotoğraf ${i + 1}'i kaldır`}
-                disabled={reading}
-                onClick={() => setPhotos((ps) => ps.filter((x) => x.id !== p.id))}
-                className="absolute top-1 right-1 flex size-9 items-center justify-center rounded-full bg-background/90 shadow"
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </div>
-          ))}
-        </div>
-        {photos.length < RECEIPT_MAX_IMAGES ? (
+        {photos.length ? (
+          <div className="grid grid-cols-3 gap-2">
+            {photos.map((p, i) => (
+              <div key={p.id} className="relative aspect-[3/4] overflow-hidden rounded-xl border">
+                {/* eslint-disable-next-line @next/next/no-img-element -- yerel önizleme (data: URL) */}
+                <img src={p.thumb} alt={`Fiş fotoğrafı ${i + 1}`} className="size-full object-cover" />
+                <button
+                  type="button"
+                  aria-label={`Fotoğraf ${i + 1}'i kaldır`}
+                  disabled={reading}
+                  onClick={() => setPhotos((ps) => ps.filter((x) => x.id !== p.id))}
+                  className="absolute top-1 right-1 flex size-9 items-center justify-center rounded-full bg-background/90 shadow"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {!pdf && photos.length < RECEIPT_MAX_IMAGES ? (
           <div className="grid grid-cols-2 gap-2">
             <label
               className={cn(
@@ -349,23 +383,68 @@ export function ReceiptApp({
             </label>
           </div>
         ) : null}
+        {pdf ? (
+          <div className="flex min-h-14 items-center gap-3 rounded-xl border pl-3" data-testid="receipt-pdf">
+            <FileText className="size-5 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{pdf.name}</span>
+              <span className="block text-xs text-muted-foreground">PDF · {fileSize(pdf.size)}</span>
+            </span>
+            <button
+              type="button"
+              aria-label="PDF'i kaldır"
+              disabled={reading}
+              onClick={() => {
+                setPdf(null);
+                setError(null);
+              }}
+              className="flex size-12 shrink-0 items-center justify-center rounded-xl hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              <X className="size-5" aria-hidden />
+            </button>
+          </div>
+        ) : photos.length === 0 ? (
+          <label
+            className={cn(
+              "flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed px-3 text-sm font-medium hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring",
+              preparing && "pointer-events-none opacity-50",
+            )}
+          >
+            <FileText className="size-5" aria-hidden />
+            PDF fatura seç
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              data-testid="receipt-pdf-input"
+              disabled={preparing}
+              onChange={(e) => {
+                void addPdf(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        ) : null}
         {error ? (
           <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm" data-testid="receipt-error">
             {error}
           </p>
         ) : null}
-        <Button className="h-12 w-full" disabled={photos.length === 0 || reading || preparing} aria-busy={reading} onClick={readPhotos} data-testid="receipt-read">
+        <Button className="h-12 w-full" disabled={(photos.length === 0 && !pdf) || reading || preparing} aria-busy={reading} onClick={readFiles} data-testid="receipt-read">
           {reading ? (
             <>
-              <Loader2 className="animate-spin" aria-hidden /> Fiş okunuyor…
+              <Loader2 className="animate-spin" aria-hidden /> {pdf ? "Fatura okunuyor…" : "Fiş okunuyor…"}
             </>
+          ) : pdf ? (
+            "Faturayı oku"
           ) : (
             "Fişi oku"
           )}
         </Button>
         <p className="text-xs text-muted-foreground">
-          Fotoğraflar yalnızca okunmak için Anthropic&apos;e (Claude, ABD) gönderilir. Kiler fotoğrafları saklamaz; okunan satırlar siz “Stoğa ekle”ye
-          basana kadar yalnızca bu ekranda durur. Her okuma, hanenin günlük fotoğraf okuma hakkından düşer.
+          Fotoğraf ya da PDF yalnızca okunmak için Anthropic&apos;e (Claude, ABD) gönderilir. Faturada yazan ad, adres ve T.C. kimlik no gibi bilgiler de
+          dosyayla birlikte gider; Kiler bunları almaz, dosyayı saklamaz. Okunan satırlar siz “Stoğa ekle”ye basana kadar yalnızca bu ekranda durur. Her
+          okuma, hanenin günlük okuma hakkından düşer.
         </p>
       </div>
     </section>

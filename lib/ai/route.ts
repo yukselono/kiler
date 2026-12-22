@@ -10,11 +10,19 @@ import { z } from "zod";
 import { canWrite, getCurrentUser, getMemberships, HOUSEHOLD_COOKIE } from "@/lib/dal";
 import { db } from "@/lib/db/client";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { RECEIPT_MAX_PDF_BYTES, RECEIPT_MAX_PDF_PAGES } from "@/lib/receipt/lines";
 import { LABEL_IMAGE_TYPES, type LabelImage, type LabelImageType, LabelReadError, type LabelUsage } from "./label";
+import { type PdfProblem, pdfProblem } from "./pdf";
 import { aiEnabled, checkAiQuota, recordAiUsage } from "./quota";
 
 export const NO_STORE = { "Cache-Control": "private, no-store" };
 export const MAX_IMAGE_BYTES = 2_500_000;
+
+const PDF_ERRORS: Record<PdfProblem, string> = {
+  not_pdf: "Bu dosya bir PDF değil. Faturanın PDF halini seçin.",
+  encrypted: "Bu PDF şifreli, açılamıyor. Şifresiz halini indirin ya da faturanın fotoğrafını çekin.",
+  too_many_pages: `Bu PDF çok uzun: en fazla ${RECEIPT_MAX_PDF_PAGES} sayfa okunabilir.`,
+};
 
 export function fail(status: number, code: string, error: string, headers: Record<string, string> = {}) {
   return Response.json({ error, code }, { status, headers: { ...NO_STORE, ...headers } });
@@ -36,6 +44,8 @@ export interface AiRequest {
   householdId: string;
   timezone: string;
   images: LabelImage[];
+  /** PDF fatura (base64); yalnızca `pdf: true` ile açılan uçta gelir ve o zaman `images` boştur */
+  pdf: string | null;
   remaining: number;
   /** Kullanımı ai_usage'a yazar (hata yutulur: kayıt yazılamazsa okuma sonucu yine döner) */
   record: (u: LabelUsage, ok: boolean) => Promise<void>;
@@ -44,7 +54,7 @@ export interface AiRequest {
 /** İsteği doğrular; geçmezse hazır hata yanıtını döndürür. */
 export async function openAiRequest(
   request: NextRequest,
-  opts: { kind: "label" | "receipt"; maxImages: number; tag: string },
+  opts: { kind: "label" | "receipt"; maxImages: number; tag: string; pdf?: boolean },
 ): Promise<AiRequest | Response> {
   if (request.headers.get("sec-fetch-site") === "cross-site") return fail(403, "forbidden_origin", "Bu istek kabul edilmedi.");
   if (!aiEnabled()) return fail(503, "disabled", "Fotoğraftan okuma şu an kapalı.");
@@ -59,7 +69,12 @@ export async function openAiRequest(
     return fail(400, "invalid_request", "Fotoğraflar okunamadı.");
   }
   const files = form.getAll("foto").filter((f): f is File => f instanceof File);
-  if (files.length === 0 || files.length > opts.maxImages) {
+  const pdfs = opts.pdf ? form.getAll("pdf").filter((f): f is File => f instanceof File) : [];
+  if (pdfs.length > 1 || (pdfs.length === 1 && files.length > 0)) {
+    return fail(400, "invalid_request", "Tek seferde bir PDF ya da fotoğraflar gönderin.");
+  }
+  if (pdfs.some((f) => f.size > RECEIPT_MAX_PDF_BYTES)) return fail(413, "too_large", "PDF çok büyük: en fazla 4 MB olabilir.");
+  if (pdfs.length === 0 && (files.length === 0 || files.length > opts.maxImages)) {
     return fail(400, "invalid_request", `1 ile ${opts.maxImages} arasında fotoğraf gönderin.`);
   }
   if (files.some((f) => !LABEL_IMAGE_TYPES.includes(f.type as LabelImageType))) {
@@ -72,6 +87,14 @@ export async function openAiRequest(
   if (!member) return fail(403, "not_member", "Bu haneye üye değilsiniz.");
   if (!canWrite(member.membership.role)) return fail(403, "viewer", "İzleyiciler ürün ekleyemez.");
   const householdId = member.household.id;
+
+  let pdf: string | null = null;
+  if (pdfs.length) {
+    const bytes = Buffer.from(await pdfs[0].arrayBuffer());
+    const problem = pdfProblem(bytes);
+    if (problem) return fail(422, problem, PDF_ERRORS[problem]);
+    pdf = bytes.toString("base64");
+  }
 
   const burst = await consumeRateLimit(db, `ai-label:m:${user.id}`, { windowMs: 60_000, max: 6 });
   if (!burst.allowed) return fail(429, "rate_limited", "Biraz yavaş: bir dakika sonra tekrar deneyin.", { "Retry-After": "60" });
@@ -94,6 +117,7 @@ export async function openAiRequest(
     householdId,
     timezone: member.household.timezone,
     images,
+    pdf,
     remaining: quota.remaining,
     record: (u, ok) =>
       recordAiUsage(db, { householdId, userId: user.id, kind: opts.kind, ...u, ok }).catch((err) => console.error(`[${opts.tag}] kullanım kaydı`, err)),
@@ -117,5 +141,6 @@ export async function aiFailure(err: unknown, req: AiRequest, model: string, opt
     return fail(503, "disabled", "Fotoğraftan okuma şu an kullanılamıyor.");
   }
   console.error(`[${opts.tag}]`, err);
+  if (req.pdf) return fail(502, "failed", "PDF okunamadı. Faturanın fotoğrafını çekebilir ya da ürünleri elle ekleyebilirsiniz.");
   return fail(502, "failed", "Fotoğraf okunamadı. Bilgileri elle girebilirsiniz.");
 }

@@ -8,6 +8,12 @@ export const RECEIPT_MAX_IMAGES = 3;
 /** Fiş uzun ve yazısı küçük: etiketten daha büyük gönderilir (yüksek çözünürlüklü modeller 2576 px'e kadar okur). */
 export const RECEIPT_MAX_EDGE = 2400;
 
+/** PDF fatura: tek dosya. Vercel istek gövdesini 4,5 MB'ta keser. */
+export const RECEIPT_MAX_PDF_BYTES = 4_000_000;
+export const RECEIPT_MAX_PDF_PAGES = 20;
+
+export type ReceiptSource = "fis" | "fatura";
+
 export interface ReceiptLine {
   text: string;
   name: string | null;

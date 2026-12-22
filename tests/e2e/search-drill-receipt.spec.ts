@@ -4,6 +4,7 @@
  */
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { sampleInvoice } from "../fixtures/invoice";
 import { waitForHydration } from "./helpers";
 
 test("arama: büyüteç ve / kısayolu; konum ve sayfa bulunur, sonuç yoksa söylenir", async ({ page }) => {
@@ -124,4 +125,62 @@ test("fiş: menüden açılır, okunan satırlar gözden geçirilip stoğa eklen
   await saved.getByRole("link", { name: "Envantere git" }).click();
   await page.waitForURL(/\/envanter$/);
   await expect(page.getByText("İçme suyu").first()).toBeVisible();
+});
+
+test("PDF fatura: seçilir, kaldırılır, okunur; uygun olmayan dosya modele gitmeden reddedilir", async ({ page }) => {
+  await page.goto("/envanter/fis");
+  const pdfInput = page.getByTestId("receipt-pdf-input");
+  test.skip((await page.getByTestId("receipt-pick").count()) === 0, "Fotoğraf okuma kapalı (ANTHROPIC_API_KEY yok).");
+  const read = page.getByTestId("receipt-read");
+  await waitForHydration(read);
+  await expect(read).toBeDisabled();
+
+  // Tarayıcıda: PDF olmayan ve çok büyük dosya
+  await pdfInput.setInputFiles({ name: "fatura.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html></html>") });
+  await expect(page.getByTestId("receipt-error")).toContainText("bir PDF değil");
+  await pdfInput.setInputFiles({ name: "fatura.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(4_100_000, "%PDF-") });
+  await expect(page.getByTestId("receipt-error")).toContainText("en fazla 4 MB");
+
+  // Sunucuda: şifreli, çok uzun ve sahte PDF (gerçek uç nokta; model çağrılmadan döner)
+  const post = async (buffer: Buffer) => {
+    const res = await page.request.post("/api/fis-oku", { multipart: { pdf: { name: "fatura.pdf", mimeType: "application/pdf", buffer } } });
+    return { status: res.status(), code: ((await res.json()) as { code: string }).code };
+  };
+  expect(await post(await sampleInvoice({ userPassword: "1234" }))).toEqual({ status: 422, code: "encrypted" });
+  expect(await post(await sampleInvoice({ pages: 21 }))).toEqual({ status: 422, code: "too_many_pages" });
+  expect(await post(Buffer.from("sahte"))).toEqual({ status: 422, code: "not_pdf" });
+
+  // Seçilen PDF fotoğraf düğmelerinin yerini alır; kaldırınca geri gelirler
+  const file = { name: "siparis-faturasi.pdf", mimeType: "application/pdf", buffer: await sampleInvoice() };
+  await pdfInput.setInputFiles(file);
+  await expect(page.getByTestId("receipt-pdf")).toContainText("siparis-faturasi.pdf");
+  await expect(page.getByTestId("receipt-input")).toHaveCount(0);
+  await page.getByRole("button", { name: "PDF'i kaldır" }).click();
+  await expect(page.getByTestId("receipt-input")).toHaveCount(1);
+  await pdfInput.setInputFiles(file);
+
+  let sent = "";
+  await page.route("**/api/fis-oku", async (route) => {
+    sent = route.request().postDataBuffer()?.toString("latin1") ?? "";
+    await route.fulfill({
+      json: {
+        reading: {
+          isReceipt: true,
+          store: "Örnek Market",
+          purchasedOn: null,
+          note: null,
+          lines: [{ text: "Pınar Kaynak Suyu 5 L", name: "Kaynak suyu", brand: "Pınar", count: 4, packSize: 5, packUnit: "L", totalPrice: 199.62, catalogItemId: null }],
+        },
+        remaining: 28,
+      },
+    });
+  });
+  await expect(read).toHaveText("Faturayı oku");
+  await read.click();
+  await expect(page.getByTestId("receipt-review")).toContainText("Örnek Market: 1 satır okundu");
+  await expect(page.getByRole("list", { name: "Fatura satırları" })).toBeVisible();
+  // Tek PDF gider; kişisel bilgi taşıyabilen dosya adı gitmez
+  expect(sent).toContain('name="pdf"; filename="fatura.pdf"');
+  expect(sent).not.toContain("siparis-faturasi");
+  expect(sent).not.toContain('name="foto"');
 });

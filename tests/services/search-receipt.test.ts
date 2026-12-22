@@ -112,6 +112,15 @@ describe("fişten toplu ekleme", () => {
     expect(list[0].checked).toBe(true);
   });
 
+  it("PDF faturadan eklenen lotun notu “Fatura” der", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const water = await catalogId(db, "icme-suyu");
+    await addReceiptLots(db, id, u.id, { source: "fatura", store: "Trendyol", rows: [{ catalogItemId: water, quantity: 20, unit: "L", text: "Su 5 L" }] }, TODAY);
+    const [lot] = await db.select().from(schema.lot).where(eq(schema.lot.householdId, id));
+    expect(lot.note).toBe("Fatura (Trendyol): Su 5 L");
+  });
+
   it("geçersiz ya da başka hanenin kalemi: hiçbir satır yazılmaz", async () => {
     const u = await makeUser(db);
     const id = await onboard(db, u.id);

@@ -104,6 +104,18 @@ describe("readReceipt", () => {
     expect(opts).toMatchObject({ maxRetries: 1 });
   });
 
+  it("PDF fatura tek belge olarak gider, fotoğraf eklenmez", async () => {
+    const { client, parse } = fakeClient({ stop_reason: "end_turn", parsed_output: out({ lines: [line({ catalogIndex: 0, count: 4 })] }) });
+    await readReceipt({ images: [], pdf: "JVBERi0=", catalog: CATALOG, today: TODAY, client });
+    const [params] = parse.mock.calls[0] as [Record<string, unknown>];
+    const content = (params.messages as { content: Record<string, unknown>[] }[])[0].content;
+    expect(content.slice(1)).toEqual([
+      { type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0=" } },
+      { type: "text", text: "This PDF is one invoice or receipt. Read it." },
+    ]);
+    expect(params.system).toContain("Never put the buyer's name");
+  });
+
   it("ret ve yarım çıktı LabelReadError olur (belirteçler kaydedilsin diye)", async () => {
     const refused = fakeClient({ stop_reason: "refusal", parsed_output: null });
     await expect(readReceipt({ images, catalog: CATALOG, today: TODAY, client: refused.client })).rejects.toBeInstanceOf(LabelReadError);

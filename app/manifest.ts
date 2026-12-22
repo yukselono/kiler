@@ -31,7 +31,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Ara", short_name: "Ara", description: "Stok, kalem, konum, liste ve sayfalarda ara", url: "/ara", icons: icon("ara") },
       { name: "Tur modu", short_name: "Tur", description: "Raf raf dolaşıp tarihleri girin (çevrimdışı da çalışır)", url: "/tur", icons: icon("tur") },
-      { name: "Fişten toplu ekle", short_name: "Fiş", description: "Market fişinin fotoğrafından stoğa ekleyin", url: "/envanter/fis", icons: icon("fis") },
+      { name: "Fişten toplu ekle", short_name: "Fiş", description: "Fiş fotoğrafından ya da PDF faturadan stoğa ekleyin", url: "/envanter/fis", icons: icon("fis") },
       { name: "Kesinti modu", short_name: "Kesinti", description: "Elektrik, su ya da doğalgaz kesintisinde ne yapılır", url: "/kesinti", icons: icon("kesinti") },
       { name: "Deprem sonrası", short_name: "Deprem", description: "Herkes iyi mi, gaz ve su kontrolü, artçılara hazırlık", url: "/deprem", icons: icon("deprem") },
       { name: "Alışveriş listesi", short_name: "Liste", description: "Alınacaklar, mağazaya göre", url: "/liste", icons: icon("liste") },

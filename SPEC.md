@@ -271,10 +271,10 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 
 ### 5.15 Fişten toplu ekleme
 
-- Market fişinin 1–3 fotoğrafı (uzun fiş parça parça) Claude'a gönderilir (etiket okumayla aynı model, kota ve sınırlar; fotoğraf saklanmaz). Model mağazayı, alış tarihini ve ürün satırlarını (kısaltması açılmış ad, marka, adet, paket boyutu, satır tutarı, hanenin katalog kalemi) döndürür; toplam, KDV, ödeme ve indirim satırları atlanır.
+- Market fişinin 1–3 fotoğrafı (uzun fiş parça parça) ya da tek bir PDF fatura (en çok 4 MB, 20 sayfa, şifresiz) Claude'a gönderilir (etiket okumayla aynı model, kota ve sınırlar; fotoğraf ve PDF saklanmaz). Model mağazayı, alış tarihini ve ürün satırlarını (kısaltması açılmış ad, marka, adet, paket boyutu, satır tutarı, hanenin katalog kalemi) döndürür; toplam, KDV, ödeme, kargo ve indirim satırları atlanır. Faturada satır tutarı KDV dahil alınır; alıcının adı, adresi ve kimlik/vergi numarası istenmez.
 - Doğrulama: gelecekteki ya da iki yıldan eski alış tarihi atılır; adet tam sayı değilse 1; akla yatmayan paket boyutu ve tutar null olur.
 - Gözden geçirme: kalemle eşleşen satırlar seçili gelir, diğerleri için kalem seçilebilir ya da satır atlanır; miktar düzeltilebilir (paket boyutu biliniyorsa adet × boyut, o birimde; yoksa adet). Konum ve alış tarihi tüm satırlar için seçilir.
-- "Stoğa ekle" tek işlemde her satırı lot yapar (kalemin tarih türüyle, tarihsiz; fiyat ve alış günüyle; not: fişteki satır) ve alışveriş listesinden düşer (§5.6). Son kullanma tarihleri tur modunda girilir.
+- "Stoğa ekle" tek işlemde her satırı lot yapar (kalemin tarih türüyle, tarihsiz; fiyat ve alış günüyle; not: "Fiş" ya da "Fatura", mağaza ve belgedeki satır) ve alışveriş listesinden düşer (§5.6). Son kullanma tarihleri tur modunda girilir.
 
 ### 5.16 Genel arama
 

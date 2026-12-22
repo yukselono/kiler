@@ -17,6 +17,8 @@ export const RECEIPT_MAX_ROWS = 80;
 export const receiptAddSchema = z.object({
   locationId: z.uuid().nullish(),
   acquiredOn: optionalIsoDate,
+  /** Okunan belge: lot notunda "Fiş" ya da "Fatura" yazar */
+  source: z.enum(["fis", "fatura"]).default("fis"),
   store: z.string().trim().max(80).nullish(),
   rows: z
     .array(
@@ -43,7 +45,8 @@ export async function addReceiptLots(db: Db, householdId: string, userId: string
   const ids = [...new Set(input.rows.map((r) => r.catalogItemId))];
   const items = await db.select({ id: catalogItem.id, dateTypeDefault: catalogItem.dateTypeDefault }).from(catalogItem).where(inArray(catalogItem.id, ids));
   const dateType = new Map(items.map((i) => [i.id, i.dateTypeDefault]));
-  const origin = input.store ? `Fiş (${input.store})` : "Fiş";
+  const doc = input.source === "fatura" ? "Fatura" : "Fiş";
+  const origin = input.store ? `${doc} (${input.store})` : doc;
 
   return db.transaction(async (tx) => {
     const settled: SettledListItem[] = [];

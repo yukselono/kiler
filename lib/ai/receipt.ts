@@ -1,11 +1,11 @@
 /**
- * Market fişinin fotoğrafından alınan ürünleri okuma (Claude Haiku 5.5; `AI_LABEL_MODEL` ile Sonnet 5.5): mağaza,
+ * Market fişinin fotoğrafından ya da PDF faturadan alınan ürünleri okuma (Claude Haiku 5.5; `AI_LABEL_MODEL` ile Sonnet 5.5): mağaza,
  * alış tarihi ve satırlar (ürün, marka, adet, paket boyutu, satır tutarı, hanenin katalog kalemi). Sonuç gözden
  * geçirme ekranını doldurur; kullanıcı satırları seçip düzeltir, sonra stoğa toplu eklenir (SPEC §5.15).
  *
  * Etiket okumayla aynı ilkeler (lib/ai/label.ts): fotoğraf ve yanıt saklanmaz (yalnızca ai_usage), yapılandırılmış
  * çıktı sıkı doğrulanır, okunamayan ya da akla yatmayan alan null olur. Fişte son kullanma tarihi yoktur: tarih
- * sonra tur modunda girilir.
+ * sonra tur modunda girilir. Faturadaki alıcı bilgileri (ad, adres, vergi/T.C. kimlik no) şemada yoktur, istenmez.
  *
  * Next.js'e bağlı değildir (testler sahte istemciyle çalıştırır).
  */
@@ -20,20 +20,20 @@ import { type LabelCatalogItem, type LabelImage, LabelReadError, type LabelModel
 export const RECEIPT_MAX_LINES = 80;
 
 const lineSchema = z.object({
-  text: z.string().describe("The line exactly as printed on the receipt"),
+  text: z.string().describe("The product line exactly as printed"),
   name: z.string().nullable().describe("What the product is, in plain Turkish without brand or abbreviations"),
   brand: z.string().nullable().describe("Brand only, if recognisable"),
   count: z.number().nullable().describe("Number of packages bought (the multiplier, e.g. 3 for '3 X 12,50'); null if not printed"),
   packSize: z.number().nullable().describe("Net quantity of one package if printed (1 for '1L', 500 for '500G'); for weighed goods the weight"),
   packUnit: z.enum(PACK_UNITS).nullable().describe("Unit of packSize"),
-  totalPrice: z.number().nullable().describe("Line total in TL after any line discount"),
+  totalPrice: z.number().nullable().describe("Line total in TL including VAT, after any line discount"),
   catalogIndex: z.number().int().nullable().describe("Number of the matching household catalog item, or null"),
 });
 
 /** Modelin doldurduğu şema (alan açıklamaları modele gider). */
 export const receiptOutputSchema = z.object({
-  isReceipt: z.boolean().describe("false if the photos do not show a shopping receipt"),
-  store: z.string().nullable().describe("Store or chain name printed at the top"),
+  isReceipt: z.boolean().describe("false if this is not a shopping receipt or an invoice for purchased products"),
+  store: z.string().nullable().describe("Store, chain or online marketplace that sold the goods"),
   purchaseYear: z.number().int().nullable(),
   purchaseMonth: z.number().int().nullable(),
   purchaseDay: z.number().int().nullable(),
@@ -42,16 +42,18 @@ export const receiptOutputSchema = z.object({
 });
 export type ReceiptOutput = z.infer<typeof receiptOutputSchema>;
 
-export const RECEIPT_SYSTEM_PROMPT = `You read photos of a shopping receipt (fiş) from a store in Turkey. A household is adding what it bought to its emergency-supply inventory. Fill the JSON fields from what is printed.
+export const RECEIPT_SYSTEM_PROMPT = `You read a shopping receipt (fiş, as photos) or an invoice (fatura, e-Arşiv, e-Fatura; as photos or a PDF) from a store in Turkey. A household is adding what it bought to its emergency-supply inventory. Fill the JSON fields from what is printed.
 
 Read, don't guess: when a value is not legible, return null.
 
-- lines: one entry per purchased product, in printed order. Skip totals (TOPLAM, ARA TOPLAM), VAT (KDV, TOPKDV), payment (NAKİT, KREDİ KARTI, PARA ÜSTÜ), discount-only lines (İNDİRİM), loyalty, bag fees (POŞET) and footer text. When the same product is printed on several lines, keep them separate.
+- lines: one entry per purchased product, in printed order. Skip totals (TOPLAM, ARA TOPLAM), VAT (KDV, TOPKDV), payment (NAKİT, KREDİ KARTI, PARA ÜSTÜ), discount-only lines (İNDİRİM), loyalty, bag fees (POŞET), shipping and service fees (KARGO, HİZMET BEDELİ) and footer text. When the same product is printed on several lines, keep them separate.
 - text: the product line as printed (e.g. "PNR SUT Y.YAGLI 1L"), without the price.
 - name: what the product is in plain Turkish without brand or abbreviations, as a shopper would say it ("Yarım yağlı süt", "Nohut konservesi", "Alkalin pil AA"). brand: the brand when recognisable from the abbreviation (PNR → Pınar), else null.
 - count: the package multiplier ("3 AD X 12,50" or "3 X 12,50" on the line or the line above → 3). null when no multiplier is printed.
 - packSize + packUnit: the net quantity of one package when printed in the line (1L, 500G, 5 LT, 4'LÜ → 4 adet). For goods sold by weight ("0,742 KG X 89,90"), packSize is the weight (0.742, kg) and count is null.
 - totalPrice: the line total in TL after a discount printed directly under it. Turkish receipts use a decimal comma (12,50 → 12.5).
+- On an invoice, lines are the rows of the goods table (Mal Hizmet). count is the Miktar column when its unit is pieces (Adet, C62, Paket, Koli); a quantity in kg or litres is the packSize instead. totalPrice includes VAT: use the VAT-inclusive amount when printed, otherwise add the row's KDV to its Mal Hizmet Tutarı. The purchase date is Fatura Tarihi (or Sipariş Tarihi), never the due date. store is the seller (or the marketplace, e.g. Trendyol), never the buyer (SAYIN, Alıcı). Set isReceipt to false for bills with no products (electricity, water, gas, phone, subscriptions).
+- Never put the buyer's name, address, phone, tax or ID number in any field, including note.
 - Dates on receipts are day-month-year (14.12.2026, 14/12/26). Two-digit years mean 20xx.
 - catalogIndex: the number of the household catalog item (listed in the message) this product is a stock of, or null. Most groceries (fresh bread, vegetables, cleaning sprays…) have no catalog item: return null rather than a loose match.
 - note: only for something the user should check (e.g. "Fişin alt kısmı fotoğrafta yok."); otherwise null.`;
@@ -103,9 +105,16 @@ export interface ReceiptReadResult extends LabelUsage {
   reading: ReceiptReading;
 }
 
-/** Fiş fotoğraflarını okur. İstemci verilmezse ANTHROPIC_API_KEY ile oluşturulur. Hata: `LabelReadError`. */
+const readInstruction = (images: number, pdf: boolean) => {
+  if (pdf) return "This PDF is one invoice or receipt. Read it.";
+  return images > 1 ? "These photos are parts of one receipt, top to bottom. Read it." : "Read this receipt.";
+};
+
+/** Fiş fotoğraflarını ya da PDF faturayı okur. İstemci verilmezse ANTHROPIC_API_KEY ile oluşturulur. Hata: `LabelReadError`. */
 export async function readReceipt(opts: {
   images: readonly LabelImage[];
+  /** PDF fatura (base64); verilirse fotoğraf gönderilmez */
+  pdf?: string | null;
   catalog: readonly LabelCatalogItem[];
   today: string;
   model?: LabelModel;
@@ -127,11 +136,13 @@ export async function readReceipt(opts: {
           role: "user",
           content: [
             { type: "text", text: labelContextText(opts.catalog, opts.today), cache_control: { type: "ephemeral" } },
-            ...opts.images.map((img) => ({
-              type: "image" as const,
-              source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
-            })),
-            { type: "text", text: opts.images.length > 1 ? "These photos are parts of one receipt, top to bottom. Read it." : "Read this receipt." },
+            ...(opts.pdf
+              ? [{ type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: opts.pdf } }]
+              : opts.images.map((img) => ({
+                  type: "image" as const,
+                  source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
+                }))),
+            { type: "text", text: readInstruction(opts.images.length, !!opts.pdf) },
           ],
         },
       ],

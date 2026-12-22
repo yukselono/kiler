@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Fişten toplu ekle" };
 export default async function ReceiptPage() {
   const ctx = await requireMember("/envanter/fis");
   if (!canWrite(ctx.role)) redirect("/envanter");
-  const header = <PageHeader title="Fişten toplu ekle" description="Market fişinin fotoğrafından aldıklarınızı tek seferde stoğa ekleyin." />;
+  const header = <PageHeader title="Fişten toplu ekle" description="Market fişinin fotoğrafından ya da PDF faturadan aldıklarınızı tek seferde stoğa ekleyin." />;
   if (!aiEnabled()) {
     return (
       <div className="space-y-4">

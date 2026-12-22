@@ -119,7 +119,7 @@ export function QuickAdd({ locations, aiLabel }: { locations: { id: string; name
                     </div>
                     {aiLabel ? (
                       <Link href="/envanter/fis" className={rowClass} onClick={close} data-testid="quick-receipt">
-                        <Row icon="fis" title="Fişten toplu ekle" text="Market fişinin fotoğrafından, tek seferde" />
+                        <Row icon="fis" title="Fişten toplu ekle" text="Fiş fotoğrafından ya da PDF faturadan" />
                       </Link>
                     ) : null}
                   </section>
