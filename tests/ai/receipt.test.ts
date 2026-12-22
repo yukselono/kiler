@@ -21,6 +21,7 @@ const line = (over: Partial<Line>): Line => ({
   packUnit: null,
   totalPrice: null,
   catalogIndex: null,
+  category: "Gıda",
   ...over,
 });
 const out = (over: Partial<ReceiptOutput>): ReceiptOutput => ({
@@ -48,7 +49,7 @@ describe("toReceiptReading", () => {
       out({
         store: "  Migros   Jet ",
         lines: [
-          line({ text: "SU 5L", count: 2, packSize: 5, packUnit: "L", totalPrice: 59.9, catalogIndex: 0 }),
+          line({ text: "SU 5L", count: 2, packSize: 5, packUnit: "L", totalPrice: 59.9, catalogIndex: 0, category: "Su" }),
           line({ text: "DOMATES", name: "Domates", count: 0.742, packSize: null, packUnit: "kg", totalPrice: 66.7, catalogIndex: 7 }),
           line({ text: "   ", name: null }),
           line({ text: "NOHUT 400G", name: "Nohut konservesi", brand: "Tat", count: -1, packSize: 400, packUnit: "g", totalPrice: -5, catalogIndex: 1 }),
@@ -59,9 +60,9 @@ describe("toReceiptReading", () => {
     );
     expect(r.store).toBe("Migros Jet");
     expect(r.lines).toEqual([
-      { text: "SU 5L", name: "İçme suyu", brand: null, count: 2, packSize: 5, packUnit: "L", totalPrice: 59.9, catalogItemId: CATALOG[0].id },
-      { text: "DOMATES", name: "Domates", brand: null, count: 1, packSize: null, packUnit: null, totalPrice: 66.7, catalogItemId: null },
-      { text: "NOHUT 400G", name: "Nohut konservesi", brand: "Tat", count: 1, packSize: 400, packUnit: "g", totalPrice: null, catalogItemId: CATALOG[1].id },
+      { text: "SU 5L", name: "İçme suyu", brand: null, count: 2, packSize: 5, packUnit: "L", totalPrice: 59.9, catalogItemId: CATALOG[0].id, category: "Su" },
+      { text: "DOMATES", name: "Domates", brand: null, count: 1, packSize: null, packUnit: null, totalPrice: 66.7, catalogItemId: null, category: "Gıda" },
+      { text: "NOHUT 400G", name: "Nohut konservesi", brand: "Tat", count: 1, packSize: 400, packUnit: "g", totalPrice: null, catalogItemId: CATALOG[1].id, category: "Gıda" },
     ]);
   });
 

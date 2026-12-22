@@ -91,8 +91,8 @@ test("fiş: menüden açılır, okunan satırlar gözden geçirilip stoğa eklen
           purchasedOn: null,
           note: null,
           lines: [
-            { text: "SU 5L", name: "İçme suyu", brand: null, count: 2, packSize: 5, packUnit: "L", totalPrice: 59.9, catalogItemId: null },
-            { text: "EKMEK", name: "Ekmek", brand: null, count: 1, packSize: null, packUnit: null, totalPrice: 15, catalogItemId: null },
+            { text: "SU 5L", name: "İçme suyu", brand: null, count: 2, packSize: 5, packUnit: "L", totalPrice: 59.9, catalogItemId: null, category: "Su" },
+            { text: "EKMEK", name: "Ekmek", brand: null, count: 1, packSize: null, packUnit: null, totalPrice: 15, catalogItemId: null, category: "Gıda" },
           ],
         },
         remaining: 29,
@@ -108,23 +108,24 @@ test("fiş: menüden açılır, okunan satırlar gözden geçirilip stoğa eklen
   const review = page.getByTestId("receipt-review");
   await expect(review).toContainText("2 satır okundu, 0 tanesi bir kalemle eşleşti");
   const save = page.getByTestId("receipt-save");
-  await expect(save).toHaveText("Stoğa ekle (0)");
-  await expect(save).toBeDisabled();
+  // Eşleşmeyen satırlar da kategorili ve seçili gelir
+  await expect(save).toHaveText("Stoğa ekle (2)");
+  await expect(review.getByLabel("Ekmek: kalem")).toHaveValue("yeni:Gıda");
 
-  // Su satırına kalem seçilir: satır seçili olur, miktar 2 × 5 L = 10 L
+  // Su satırına mevcut kalem seçilir, miktar 2 × 5 L = 10 L
   const water = page.getByTestId("receipt-row").filter({ hasText: "SU 5L" });
   await water.getByLabel("İçme suyu: kalem").selectOption({ label: "İçme suyu (Su)" });
   await expect(water.getByLabel("İçme suyu stoğa eklensin")).toBeChecked();
   await expect(water.getByLabel("İçme suyu: miktar")).toHaveValue("10");
   await review.getByLabel("Nereye koyuyorsunuz?").selectOption({ label: "Mutfak dolabı" });
-  await expect(save).toHaveText("Stoğa ekle (1)");
   await save.click();
 
   const saved = page.getByTestId("receipt-saved");
-  await expect(saved).toContainText("1 ürün stoğa eklendi");
+  await expect(saved).toContainText("2 ürün stoğa eklendi");
   await saved.getByRole("link", { name: "Envantere git" }).click();
   await page.waitForURL(/\/envanter$/);
   await expect(page.getByText("İçme suyu").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Gıda" }).getByText("Ekmek", { exact: true }).first()).toBeVisible();
 });
 
 test("PDF fatura: seçilir, kaldırılır, okunur; uygun olmayan dosya modele gitmeden reddedilir", async ({ page }) => {
@@ -169,7 +170,7 @@ test("PDF fatura: seçilir, kaldırılır, okunur; uygun olmayan dosya modele gi
           store: "Örnek Market",
           purchasedOn: null,
           note: null,
-          lines: [{ text: "Pınar Kaynak Suyu 5 L", name: "Kaynak suyu", brand: "Pınar", count: 4, packSize: 5, packUnit: "L", totalPrice: 199.62, catalogItemId: null }],
+          lines: [{ text: "Pınar Kaynak Suyu 5 L", name: "Kaynak suyu", brand: "Pınar", count: 4, packSize: 5, packUnit: "L", totalPrice: 199.62, catalogItemId: null, category: "Su" }],
         },
         remaining: 28,
       },

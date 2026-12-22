@@ -14,7 +14,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { PACK_UNITS } from "@/lib/barcode/units";
 import { addDays, daysInMonth, isoDate } from "@/lib/dates";
-import type { ReceiptLine, ReceiptReading } from "@/lib/receipt/lines";
+import { RECEIPT_CATEGORIES, type ReceiptCategory, type ReceiptLine, type ReceiptReading } from "@/lib/receipt/lines";
 import { type LabelCatalogItem, type LabelImage, LabelReadError, type LabelModel, type LabelUsage, LABEL_MODEL, labelContextText } from "./label";
 
 export const RECEIPT_MAX_LINES = 80;
@@ -28,6 +28,7 @@ const lineSchema = z.object({
   packUnit: z.enum(PACK_UNITS).nullable().describe("Unit of packSize"),
   totalPrice: z.number().nullable().describe("Line total in TL including VAT, after any line discount"),
   catalogIndex: z.number().int().nullable().describe("Number of the matching household catalog item, or null"),
+  category: z.enum(RECEIPT_CATEGORIES as [ReceiptCategory, ...ReceiptCategory[]]).describe("Best-fitting category; always filled, also when catalogIndex is null"),
 });
 
 /** Modelin doldurduğu şema (alan açıklamaları modele gider). */
@@ -46,7 +47,7 @@ export const RECEIPT_SYSTEM_PROMPT = `You read a shopping receipt (fiş, as phot
 
 Read, don't guess: when a value is not legible, return null.
 
-- lines: one entry per purchased product, in printed order. Skip totals (TOPLAM, ARA TOPLAM), VAT (KDV, TOPKDV), payment (NAKİT, KREDİ KARTI, PARA ÜSTÜ), discount-only lines (İNDİRİM), loyalty, bag fees (POŞET), shipping and service fees (KARGO, HİZMET BEDELİ) and footer text. When the same product is printed on several lines, keep them separate.
+- lines: one entry per purchased product, in printed order. Skip totals (TOPLAM, ARA TOPLAM), VAT (KDV, TOPKDV), payment (NAKİT, KREDİ KARTI, PARA ÜSTÜ), discount-only lines (İNDİRİM), loyalty, the carrier-bag fee (POŞET, ALIŞVERİŞ POŞETİ; but ÇÖP POŞETİ, BUZDOLABI POŞETİ are products), shipping and service fees (KARGO, HİZMET BEDELİ) and footer text. When the same product is printed on several lines, keep them separate.
 - text: the product line as printed (e.g. "PNR SUT Y.YAGLI 1L"), without the price.
 - name: what the product is in plain Turkish without brand or abbreviations, as a shopper would say it ("Yarım yağlı süt", "Nohut konservesi", "Alkalin pil AA"). brand: the brand when recognisable from the abbreviation (PNR → Pınar), else null.
 - count: the package multiplier ("3 AD X 12,50" or "3 X 12,50" on the line or the line above → 3). null when no multiplier is printed.
@@ -55,7 +56,8 @@ Read, don't guess: when a value is not legible, return null.
 - On an invoice, lines are the rows of the goods table (Mal Hizmet). count is the Miktar column when its unit is pieces (Adet, C62, Paket, Koli); a quantity in kg or litres is the packSize instead. totalPrice includes VAT: use the VAT-inclusive amount when printed, otherwise add the row's KDV to its Mal Hizmet Tutarı. The purchase date is Fatura Tarihi (or Sipariş Tarihi), never the due date. store is the seller (or the marketplace, e.g. Trendyol), never the buyer (SAYIN, Alıcı). Set isReceipt to false for bills with no products (electricity, water, gas, phone, subscriptions).
 - Never put the buyer's name, address, phone, tax or ID number in any field, including note.
 - Dates on receipts are day-month-year (14.12.2026, 14/12/26). Two-digit years mean 20xx.
-- catalogIndex: the number of the household catalog item (listed in the message) this product is a stock of, or null. Most groceries (fresh bread, vegetables, cleaning sprays…) have no catalog item: return null rather than a loose match.
+- catalogIndex: the number of the household catalog item (listed in the message) this product is a stock of. Match by kind of product, ignoring brand, size, flavour and wording ("Koroplast çöp torbası büyük" is the rubbish-bag item). Return null only when the catalog has no item of that kind; never pick a different kind of product just to fill the field.
+- category: always choose the best-fitting one, even when catalogIndex is null. Su: drinking water. Gıda: all food and other drinks (soup, bread, vegetables, tea). Bebek: baby food, nappies. Hijyen: cleaning, laundry, paper goods, rubbish bags, personal care, pet litter. Sağlık: medicine, first aid. Pişirme: cookware, foil, food bags, stove fuel. Isınma: blankets, clothing, heaters. Enerji: batteries, torches, candles, chargers. İletişim: radio, phone. Para & belge: stationery, documents. Güvenlik: tools, detectors and any household item that fits nowhere else.
 - note: only for something the user should check (e.g. "Fişin alt kısmı fotoğrafta yok."); otherwise null.`;
 
 const clean = (s: string | null, max: number) => {
@@ -93,6 +95,7 @@ export function toReceiptReading(out: ReceiptOutput, catalog: readonly LabelCata
       packUnit: packSize !== null ? l.packUnit : null,
       totalPrice: inRange(l.totalPrice, 0, 1_000_000) ?? (l.totalPrice === 0 ? 0 : null),
       catalogItemId: item?.id ?? null,
+      category: l.category,
     });
   }
 
@@ -125,7 +128,7 @@ export async function readReceipt(opts: {
   const response = await client.beta.messages.parse(
     {
       model,
-      // Uzun fişte satır başına ~60 belirteç + düşünme payı
+      // Uzun fişte satır başına ~70 belirteç + düşünme payı
       max_tokens: 16000,
       ...(model === "claude-sonnet-5-5" ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       // Kısaltmaları açmak ve kalemle eşleştirmek biraz düşünme ister

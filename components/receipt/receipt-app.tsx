@@ -2,7 +2,7 @@
 
 /**
  * Fişten toplu ekleme (SPEC §5.15): fotoğraf(lar) ya da PDF fatura → okuma (/api/fis-oku) → satırları gözden geçirme → stoğa ekleme.
- * Kalemle eşleşen satırlar seçili gelir; eşleşmeyenler için kalem seçilebilir ya da satır atlanır. Hiçbir şey
+ * Bütün satırlar seçili gelir: kalemle eşleşmeyenler için AI'ın seçtiği kategoride yeni kalem açılır. Hiçbir şey
  * "Stoğa ekle"ye basılmadan yazılmaz.
  */
 import { Camera, CheckCircle2, FileText, ImagePlus, Loader2, X } from "lucide-react";
@@ -16,9 +16,11 @@ import { Button } from "@/components/ui/button";
 import { type PreparedPhoto, preparePhoto, readReceiptFiles } from "@/lib/ai/photo-client";
 import { formatNumber } from "@/lib/i18n/tr";
 import {
+  RECEIPT_CATEGORIES,
   RECEIPT_MAX_EDGE,
   RECEIPT_MAX_IMAGES,
   RECEIPT_MAX_PDF_BYTES,
+  type ReceiptCategory,
   type ReceiptReading,
   type ReceiptSource,
   receiptLineQuantity,
@@ -36,11 +38,17 @@ interface Row {
   include: boolean;
   text: string;
   label: string;
-  catalogItemId: string;
+  /** Yeni kalem açılırsa adı */
+  name: string;
+  /** Katalog kalemi kimliği ya da `yeni:<kategori>` */
+  item: string;
   quantity: string;
   unit: string;
   price: number | null;
 }
+
+const NEW = "yeni:";
+const NEW_OPTIONS = RECEIPT_CATEGORIES.map((c) => ({ value: `${NEW}${c}`, label: `Yeni kalem · ${c}` }));
 
 type Phase = "pick" | "review" | "saved";
 
@@ -56,10 +64,11 @@ function toRows(reading: ReceiptReading): Row[] {
     const q = receiptLineQuantity(l);
     return {
       key: String(i),
-      include: !!l.catalogItemId,
+      include: true,
       text: l.text,
       label: [l.brand, l.name].filter(Boolean).join(" ") || l.text,
-      catalogItemId: l.catalogItemId ?? "",
+      name: l.name || l.text,
+      item: l.catalogItemId ?? `${NEW}${l.category}`,
       quantity: String(q.quantity).replace(".", ","),
       unit: q.unit,
       price: l.totalPrice,
@@ -94,10 +103,10 @@ export function ReceiptApp({
   const { pending, run } = useAction();
 
   const options = useMemo(
-    () => [...catalog].sort((a, b) => a.name.localeCompare(b.name, "tr")).map((c) => ({ value: c.id, label: `${c.name} (${c.category})` })),
+    () => [...NEW_OPTIONS, ...[...catalog].sort((a, b) => a.name.localeCompare(b.name, "tr")).map((c) => ({ value: c.id, label: `${c.name} (${c.category})` }))],
     [catalog],
   );
-  const chosen = rows.filter((r) => r.include && r.catalogItemId);
+  const chosen = rows.filter((r) => r.include);
 
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -173,7 +182,7 @@ export function ReceiptApp({
           acquiredOn,
           source,
           store: read?.store ?? null,
-          rows: chosen.map((r) => ({ catalogItemId: r.catalogItemId, quantity: parseQty(r.quantity)!, unit: r.unit, price: r.price, text: r.text })),
+          rows: chosen.map((r) => ({ ...(r.item.startsWith(NEW) ? { newItem: { name: r.name, category: r.item.slice(NEW.length) as ReceiptCategory } } : { catalogItemId: r.item }), quantity: parseQty(r.quantity)!, unit: r.unit, price: r.price, text: r.text })),
         }),
       {
         success: (d) => (d.settled.length ? null : `${d.created} ürün stoğa eklendi.`),
@@ -223,13 +232,13 @@ export function ReceiptApp({
   }
 
   if (phase === "review" && read) {
-    const matched = rows.filter((r) => r.catalogItemId).length;
+    const matched = rows.filter((r) => !r.item.startsWith(NEW)).length;
     return (
       <section className="space-y-4" data-testid="receipt-review">
         <div className="space-y-3 rounded-2xl border bg-card p-4">
           <p className="text-sm">
-            {read.store ? <strong>{read.store}</strong> : source === "fatura" ? "Fatura" : "Fiş"}: {rows.length} satır okundu, {matched} tanesi bir kalemle eşleşti. Eşleşmeyenler için kalem
-            seçebilir ya da atlayabilirsiniz.
+            {read.store ? <strong>{read.store}</strong> : source === "fatura" ? "Fatura" : "Fiş"}: {rows.length} satır okundu, {matched} tanesi bir kalemle eşleşti.
+            {matched < rows.length ? " Kalanlar için seçilen kategoride yeni kalem açılır." : ""} İstemediğiniz satırın işaretini kaldırın.
           </p>
           {read.note ? <p className="rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">{read.note}</p> : null}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -256,7 +265,6 @@ export function ReceiptApp({
                   type="checkbox"
                   className="mt-1 size-5 shrink-0 accent-primary"
                   checked={r.include}
-                  disabled={!r.catalogItemId}
                   onChange={(e) => update(r.key, { include: e.target.checked })}
                   aria-label={`${r.label} stoğa eklensin`}
                 />
@@ -271,9 +279,8 @@ export function ReceiptApp({
               <div className="grid grid-cols-[1fr_auto] gap-2 pl-8">
                 <NativeSelect
                   aria-label={`${r.label}: kalem`}
-                  value={r.catalogItemId}
-                  onChange={(e) => update(r.key, { catalogItemId: e.target.value, include: !!e.target.value })}
-                  placeholder="Kalem seçin"
+                  value={r.item}
+                  onChange={(e) => update(r.key, { item: e.target.value, include: true })}
                   options={options}
                   className="min-w-0"
                 />

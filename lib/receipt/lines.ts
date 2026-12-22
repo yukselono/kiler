@@ -3,6 +3,7 @@
  * Anthropic SDK'sını içermez, tarayıcı paketine girebilir).
  */
 import type { PackUnit } from "@/lib/barcode/units";
+import { CATEGORIES } from "@/lib/i18n/tr";
 
 export const RECEIPT_MAX_IMAGES = 3;
 /** Fiş uzun ve yazısı küçük: etiketten daha büyük gönderilir (yüksek çözünürlüklü modeller 2576 px'e kadar okur). */
@@ -11,6 +12,10 @@ export const RECEIPT_MAX_EDGE = 2400;
 /** PDF fatura: tek dosya. Vercel istek gövdesini 4,5 MB'ta keser. */
 export const RECEIPT_MAX_PDF_BYTES = 4_000_000;
 export const RECEIPT_MAX_PDF_PAGES = 20;
+
+/** Satırın alabileceği kategoriler: görevler ("Yapılacak") stoğa girmez. */
+export const RECEIPT_CATEGORIES = CATEGORIES.filter((c) => c !== "Yapılacak");
+export type ReceiptCategory = Exclude<(typeof CATEGORIES)[number], "Yapılacak">;
 
 export type ReceiptSource = "fis" | "fatura";
 
@@ -23,6 +28,8 @@ export interface ReceiptLine {
   packUnit: PackUnit | null;
   totalPrice: number | null;
   catalogItemId: string | null;
+  /** Her satırda dolu: kalem eşleşmezse bu kategoride yeni hane kalemi açılır */
+  category: ReceiptCategory;
 }
 
 /** Doğrulanmış okuma: istemciye giden biçim. */

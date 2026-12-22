@@ -121,6 +121,32 @@ describe("fişten toplu ekleme", () => {
     expect(lot.note).toBe("Fatura (Trendyol): Su 5 L");
   });
 
+  it("katalogda olmayan satır kategorisiyle hane kalemi olur; aynı ad ikinci kez açılmaz", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const add = (rows: Parameters<typeof addReceiptLots>[3]["rows"]) => addReceiptLots(db, id, u.id, { source: "fatura", rows }, TODAY);
+    await add([
+      { newItem: { name: "Domates çorbası", category: "Gıda" }, quantity: 2, unit: "adet" },
+      { newItem: { name: "domates ÇORBASI", category: "Gıda" }, quantity: 1, unit: "adet" },
+      { newItem: { name: "Buzdolabı poşeti", category: "Pişirme" }, quantity: 1, unit: "adet" },
+      // Genel katalogda aynı adlı kalem var: yenisi açılmaz
+      { newItem: { name: "İçme suyu", category: "Su" }, quantity: 5, unit: "L" },
+    ]);
+    await add([{ newItem: { name: "Domates çorbası", category: "Gıda" }, quantity: 3, unit: "adet" }]);
+
+    const own = await db.select().from(schema.catalogItem).where(eq(schema.catalogItem.householdId, id));
+    expect(own.map((i) => [i.name, i.category, i.dateTypeDefault]).sort()).toEqual([
+      ["Buzdolabı poşeti", "Pişirme", "none"],
+      ["Domates çorbası", "Gıda", "TETT"],
+    ]);
+    const lots = await db.select().from(schema.lot).where(eq(schema.lot.householdId, id));
+    const soup = own.find((i) => i.name === "Domates çorbası")!;
+    expect(lots.filter((l) => l.catalogItemId === soup.id).map((l) => [l.quantity, l.dateType]).sort()).toEqual([[1, "TETT"], [2, "TETT"], [3, "TETT"]]);
+    expect(lots.some((l) => l.quantity === 5)).toBe(true);
+    // Ne kalem ne yeni ad: reddedilir
+    await expect(add([{ quantity: 1, unit: "adet" }])).rejects.toThrow();
+  });
+
   it("geçersiz ya da başka hanenin kalemi: hiçbir satır yazılmaz", async () => {
     const u = await makeUser(db);
     const id = await onboard(db, u.id);
