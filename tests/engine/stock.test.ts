@@ -239,6 +239,10 @@ describe("Birim dönüşümü (lot → hedef birimi)", () => {
     ).toBe(2);
   });
 
+  it("paketinde kaç tane olduğu bilinmeyen sayım birimi 1'e 1 sayılır (2 paket gaz kartuşu)", () => {
+    expect(convertLotToTargetUnit(lot({ id: "p2", slug: "kamp-ocagi-kartus", quantity: 2, unit: "paket" }), "adet", catalogItem("kamp-ocagi-kartus"), V)).toBe(2);
+  });
+
   it("çevrilemeyen birim: 'unconvertible', sayılmaz", () => {
     const l = line("powerbank", [lot({ id: "x", slug: "powerbank", quantity: 3, unit: "kg" })]);
     expect(l.lots[0]).toMatchObject({ state: "unconvertible", counted: 0 });

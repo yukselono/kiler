@@ -1,19 +1,23 @@
 "use client";
 
-import { ChevronDown, ListPlus, Pencil, RotateCcw, TriangleAlert } from "lucide-react";
+import { ChevronDown, ListPlus, PackagePlus, Pencil, RotateCcw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { addToListAction, setTargetOverrideAction } from "@/app/(app)/plan/actions";
 import { TextInput } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
+import { type StockCatalogItem, StockDrawer } from "@/components/list/stock-drawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { receiveDefaults } from "@/lib/catalog/picker";
 import type { PackInfo, Priority, TraceStep } from "@/lib/engine/types";
 import { formatNumber, priorityLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
+import type { UncountedLot } from "@/lib/plan/uncounted";
 import { cn } from "@/lib/utils";
 import { PrefButton, type PrefDrawerData } from "./pref-drawer";
+import { UncountedRow } from "./uncounted";
 
 export interface TargetRowData {
   planId: string;
@@ -41,6 +45,18 @@ export interface TargetRowData {
   stockNote?: string | null;
   /** Kalem tercihleri çekmecesi verisi (yalnızca düzenleyiciye) */
   prefs?: PrefDrawerData | null;
+  /** Stoğa eklenebilen kalem (yalnızca düzenleyiciye; görevlerde yok) */
+  stock?: StockCatalogItem | null;
+  /** Envanterde olup bu kaleme sayılmayan kayıtlar */
+  uncounted: UncountedLot[];
+}
+
+/** Stok ekleme çekmecesinin bütün satırlarda ortak verisi */
+export interface StockContext {
+  locations: { id: string; name: string }[];
+  today: string;
+  /** Acil çanta planı: eklenen stok çantaya girer */
+  inBag: boolean;
 }
 
 const priorityStyle: Record<Priority, string> = {
@@ -68,8 +84,21 @@ function packText(pack: PackInfo | null, quantity: number, unit: string) {
 }
 
 /** `hidePriority`: başlığı zaten "kritik eksik" olan kartta öncelik satırda yinelenmez. */
-export function TargetRow({ t, writable, hidePriority, className }: { t: TargetRowData; writable: boolean; hidePriority?: boolean; className?: string }) {
+export function TargetRow({
+  t,
+  writable,
+  stockContext,
+  hidePriority,
+  className,
+}: {
+  t: TargetRowData;
+  writable: boolean;
+  stockContext: StockContext;
+  hidePriority?: boolean;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
+  const [stocking, setStocking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(String(t.quantity).replace(".", ","));
   const { pending, run } = useAction();
@@ -89,7 +118,7 @@ export function TargetRow({ t, writable, hidePriority, className }: { t: TargetR
     });
   }
 
-  const warn = t.expiringSoon > 0 || t.expiredTett > 0 || !!t.stockNote;
+  const warn = t.expiringSoon > 0 || t.expiredTett > 0 || !!t.stockNote || t.uncounted.length > 0;
 
   return (
     <li data-testid="target-row" className={className}>
@@ -147,6 +176,13 @@ export function TargetRow({ t, writable, hidePriority, className }: { t: TargetR
             {t.stockNote}
           </p>
         ) : null}
+        {t.uncounted.length ? (
+          <div className="space-y-4 rounded-xl border border-warning/40 bg-warning/10 p-3">
+            {t.uncounted.map((u) => (
+              <UncountedRow key={u.lotId} u={u} writable={writable} />
+            ))}
+          </div>
+        ) : null}
         <div data-testid="target-reason" className="space-y-2">
           <p>{t.reason}</p>
           {t.isOverride ? (
@@ -181,6 +217,11 @@ export function TargetRow({ t, writable, hidePriority, className }: { t: TargetR
 
         {writable ? (
           <div className="flex flex-wrap gap-2">
+            {t.stock ? (
+              <Button variant={done ? "outline" : "default"} className="h-11" onClick={() => setStocking(true)}>
+                <PackagePlus /> Stok ekle
+              </Button>
+            ) : null}
             {!done && t.listable ? (
               <Button variant="outline" className="h-11" disabled={pending} onClick={addToList}>
                 <ListPlus /> Listeye ekle
@@ -216,6 +257,19 @@ export function TargetRow({ t, writable, hidePriority, className }: { t: TargetR
           </form>
         ) : null}
       </div>
+      ) : null}
+      {stocking && t.stock ? (
+        <StockDrawer
+          title={`Stok ekle: ${t.name}`}
+          item={t.stock}
+          defaultsFor={(i) => receiveDefaults(i, 1)}
+          inBag={stockContext.inBag}
+          success={(i) => `${i.name} ${stockContext.inBag ? "acil çantaya" : "stoğa"} eklendi.`}
+          locations={stockContext.locations}
+          today={stockContext.today}
+          open
+          onOpenChange={(o) => !o && setStocking(false)}
+        />
       ) : null}
     </li>
   );

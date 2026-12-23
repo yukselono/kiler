@@ -164,6 +164,8 @@ Her plan için hedef listesi üretir: `[{ kalem, miktar, birim, öncelik, gerek�
 - **Tarih hassasiyeti:** `gün` | `ay` | `yıl`. "08/2027" girilirse 2027-08-31 saklanır ve "ay" işaretlenir; arayüzde "Ağu 2027" gösterilir.
 - **Lot durumu:** `aktif` | `açıldı` (açıldıktan sonra X gün içinde tüket; X kullanıcı girer) | `tüketildi` | `atıldı` | `bağışlandı` | `çantada`.
 - **Geçerli stok:** Hedefle karşılaştırırken tarihi plan süresinin sonundan sonra olan lotlar tam sayılır. Plan bitmeden dolacak lotlar ayara göre kısmen ya da hiç sayılmaz (varsayılan: sayılmaz, "yakında dolacak" diye ayrı gösterilir).
+- **Sayılmayan kayıt:** Miktarı hedefin birimine çevrilemeyen (10 L kedi kumu ↔ kg) ya da adı plandaki eksik kalemi anlattığı halde başka bir kalemde duran kayıtlar planda "plana sayılmıyor" diye gösterilir; kullanıcı doğru miktarı girer ya da "Bu kaleme say" ile kaydı o kaleme bağlar (geri alınabilir). Kendiliğinden sayılmaz. Paketin içinde kaç tane olduğu bilinmeyen sayım birimleri 1'e 1 sayılır (2 paket → 2 kartuş).
+- **Plandan stok ekleme:** Plandaki her kalemde (yapılacak işler hariç) "Stok ekle" miktar, son tarih ve konum sorar; acil çanta planında eklenen kayıt çantaya girer.
 - **İlk giren ilk çıkar:** "Önce bunu tüket" listesi: tarihi en yakın lotlar, mutfakta gündelik kullanım için.
 - **Geçmiş:** Her değişiklik kimin, ne zaman yaptığıyla birlikte kaydedilir.
 

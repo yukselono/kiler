@@ -405,6 +405,20 @@ export function createMatcher<T extends MatchableItem>(
   };
 }
 
+const SURE_THRESHOLD = 0.9;
+
+/**
+ * Yapay zekânın "katalogda yok" dediği ürün için emniyet: aynı kategoride adı neredeyse birebir uyan kalem varsa o.
+ * "Kedi kumu" ↔ "Acil tuvalet: topaklaşan kedi kumu" gibi kalemlerde aynı ürüne ikinci bir kalem açılmasın diye.
+ */
+export function sureMatcher<T extends { name: string; category: string; slug?: string }>(catalog: readonly T[]): (name: string | null, category: string) => T | null {
+  const matcher = createMatcher(catalog.map((c) => ({ slug: c.slug ?? "", name: c.name, category: c.category, ref: c })));
+  return (name, category) => {
+    const m = name ? matcher.match(name, category).match : null;
+    return m && m.sameCategory && m.score >= SURE_THRESHOLD ? m.item.ref : null;
+  };
+}
+
 /** Tek seferlik eşleşme (çok satır için `createMatcher` kullanın). */
 export function matchCatalog<T extends MatchableItem>(name: string, category: string | null, catalog: T[]): MatchResult<T> {
   return createMatcher(catalog).match(name, category);

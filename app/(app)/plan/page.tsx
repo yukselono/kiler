@@ -8,7 +8,8 @@ import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-lis
 import { AddGapsButton, AddTargetButton } from "@/components/plan/plan-bulk";
 import { NewPlanButton, PlanEditButton, type PlanSummary, PlanTabs } from "@/components/plan/plan-controls";
 import type { PrefDrawerData } from "@/components/plan/pref-drawer";
-import { TargetRow, type TargetRowData } from "@/components/plan/target-row";
+import { type StockContext, TargetRow, type TargetRowData } from "@/components/plan/target-row";
+import { UncountedCard } from "@/components/plan/uncounted";
 import { Button } from "@/components/ui/button";
 import { isBuyable, TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { canWrite, requireMember } from "@/lib/dal";
@@ -24,7 +25,9 @@ import type { ListAddInput } from "@/lib/services/list";
 import { listItems } from "@/lib/services/list";
 import { productOptions } from "@/lib/services/catalog-options";
 import { buildEngineInput, type CatalogEntry, loadHouseholdModel, primaryPlan } from "@/lib/services/model";
+import { listLocations } from "@/lib/services/inventory";
 import { getPlanStock } from "@/lib/services/targets";
+import { uncountedLots } from "@/lib/services/uncounted";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Plan ve öneriler" };
@@ -76,11 +79,14 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   }
 
   const show = one(sp.goster) === "eksik" ? "eksik" : one(sp.goster) === "kritik" ? "kritik" : "hepsi";
-  const [stock, list, products] = await Promise.all([
+  const [stock, list, products, locations] = await Promise.all([
     getPlanStock(db, model, current, today),
     listItems(db, ctx.householdId),
     writable ? productOptions(db, ctx.householdId) : Promise.resolve([]),
+    writable ? listLocations(db, ctx.householdId) : Promise.resolve([]),
   ]);
+  const uncounted = await uncountedLots(db, model, stock, today);
+  const stockContext: StockContext = { locations: locations.map((l) => ({ id: l.id, name: l.name })), today, inBag: current.evacuation };
   const engine = computeTargets(buildEngineInput(model, current, today));
   const onList = new Set(list.map((l) => l.catalogItemId));
   const productsByItem = new Map<string, typeof products>();
@@ -135,6 +141,19 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         listable: isBuyable(entry.item, l.target.priority),
         stockNote: l.stockNote ?? null,
         prefs: writable && entry.item.category !== TASK_CATEGORY ? prefsFor(entry) : null,
+        stock:
+          writable && entry.item.category !== TASK_CATEGORY
+            ? {
+                id: entry.item.id,
+                name: entry.item.name,
+                category: entry.item.category,
+                unit: entry.item.unit,
+                dateTypeDefault: entry.item.dateTypeDefault,
+                packSize: entry.item.packSize,
+                packUnit: entry.item.packUnit,
+              }
+            : null,
+        uncounted: uncounted.filter((u) => u.itemId === l.catalogItemId),
         category: entry.item.category,
       };
       return row;
@@ -290,7 +309,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                         </summary>
                         <ul className="divide-y border-t">
                           {items.map((t) => (
-                            <TargetRow key={t.catalogItemId} t={t} writable={writable} />
+                            <TargetRow key={t.catalogItemId} t={t} writable={writable} stockContext={stockContext} />
                           ))}
                         </ul>
                       </details>
@@ -304,6 +323,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         </div>
 
         <div className="contents lg:grid lg:gap-5">
+          <UncountedCard items={uncounted} writable={writable} />
           {/* Kritik süzgeci açıkken aynı kalemler zaten listede */}
           {show !== "kritik" ? (
             <section aria-labelledby="kritik-eksikler" className="order-2 rounded-[1.375rem] bg-card py-5 dark:border lg:py-6" data-testid="plan-critical">
@@ -324,7 +344,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                 <>
                   <ul className="divide-y">
                     {critical.slice(0, CRITICAL_SHOWN).map((t, i) => (
-                      <TargetRow key={t.catalogItemId} t={t} writable={writable} hidePriority className={i >= CRITICAL_SHOWN_PHONE ? "max-lg:hidden" : undefined} />
+                      <TargetRow key={t.catalogItemId} t={t} writable={writable} stockContext={stockContext} hidePriority className={i >= CRITICAL_SHOWN_PHONE ? "max-lg:hidden" : undefined} />
                     ))}
                   </ul>
                   {writable && !welcome ? (

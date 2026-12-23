@@ -27,7 +27,7 @@ export async function catalogOptions(db: Db, householdId: string) {
 export async function stockOptions(db: Db, householdId: string) {
   return (await catalogOptions(db, householdId))
     .filter((c) => c.category !== "Yapılacak")
-    .map(({ id, name, category, unit, dateTypeDefault, packSize, packUnit }) => ({ id, name, category, unit, dateTypeDefault, packSize, packUnit }));
+    .map(({ id, slug, name, category, unit, dateTypeDefault, packSize, packUnit }) => ({ id, slug, name, category, unit, dateTypeDefault, packSize, packUnit }));
 }
 
 export async function productOptions(db: Db, householdId: string) {

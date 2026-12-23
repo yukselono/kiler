@@ -67,6 +67,8 @@ Read, don't guess: when a field is not legible in the photos, return null. A wro
 
 export interface LabelCatalogItem {
   id: string;
+  /** Eş anlamlı adlar için (modele gitmez) */
+  slug?: string;
   name: string;
   category: string;
 }

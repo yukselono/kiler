@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Stoğa geçirme çekmecesi: miktar, son tarih ve konum → lot oluşur. İki yerden açılır:
+ * Stoğa geçirme çekmecesi: miktar, son tarih ve konum → lot oluşur. Üç yerden açılır:
  * - Sipariş satırı teslim alınınca (SPEC §5.7): satır "geldi" olur (`ReceiveDrawer`).
  * - Alışveriş listesinde alınan kalemden (SPEC §5.6).
+ * - Plandaki kalemden (SPEC §5.4).
  * Satır elle yazılmışsa (katalog kalemine bağlı değilse) önce kalem seçilir; adı bir kaleme uyuyorsa seçili gelir.
  */
 import { Minus, PackageCheck, Plus } from "lucide-react";
@@ -40,8 +41,10 @@ interface StockDrawerProps {
   query?: string;
   /** Seçilen kalem için miktar önerisi */
   defaultsFor: (item: StockCatalogItem) => StockDefaults;
-  /** Lotun karşıladığı satır */
-  source: { orderLineId: string } | { listItemId: string };
+  /** Lotun karşıladığı satır; plandan doğrudan eklemede yok */
+  source?: { orderLineId: string } | { listItemId: string };
+  /** Acil çanta planından eklenen stok çantaya girer */
+  inBag?: boolean;
   /** Bildirim; `orderReceived`: bir sipariş satırı da teslim alındı */
   success: (item: StockCatalogItem, orderReceived: boolean) => string;
   /** Stoğa eklemeden bitirmek için düğme (envanterde karşılığı olmayan ürün) */
@@ -113,6 +116,7 @@ function StockForm({
   picker,
   defaultsFor,
   source,
+  inBag = false,
   success,
   skip,
   locations,
@@ -128,7 +132,7 @@ function StockForm({
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction();
   const qty = parseDecimal(quantity);
-  const sourceId = "orderLineId" in source ? source.orderLineId : source.listItemId;
+  const sourceId = !source ? item.id : "orderLineId" in source ? source.orderLineId : source.listItemId;
 
   function bump(dir: 1 | -1) {
     const next = roundQty((qty ?? 0) + dir * defaults.step);
@@ -148,7 +152,7 @@ function StockForm({
           expiresOn: tracksDate ? (date?.iso ?? null) : null,
           datePrecision: tracksDate && date ? date.precision : null,
           locationId: locationId || null,
-          status: "active",
+          status: inBag ? "in_bag" : "active",
           acquiredOn: today,
           ...source,
         }),

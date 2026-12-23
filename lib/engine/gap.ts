@@ -104,8 +104,8 @@ export function convertLotToTargetUnit(
       if (inPackUnit != null) return inPackUnit / pack.size;
     }
   }
-  // İki sayım birimi, paket bilgisi yok: 1'e 1 (ör. "1 adet" → "1 set")
-  if (isCountUnit(from) && isCountUnit(to) && packs.length === 0) return lot.quantity;
+  // İki sayım birimi, paketin içinde kaç tane olduğu bilinmiyor: 1'e 1 (ör. "1 adet" → "1 set", "2 paket" → 2 kartuş)
+  if (isCountUnit(from) && isCountUnit(to)) return lot.quantity;
   return null;
 }
 

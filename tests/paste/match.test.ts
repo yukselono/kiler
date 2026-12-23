@@ -102,7 +102,8 @@ describe("matchPaste", () => {
     expect(r.matches).toEqual([
       { lotId: "a", catalogItemId: "kuru", category: "Gıda" },
       { lotId: null, catalogItemId: "kuru", category: "Gıda" },
-      { lotId: null, catalogItemId: null, category: "Gıda" },
+      // Kalem numarası geçersiz ama ad katalogdakiyle aynı
+      { lotId: null, catalogItemId: "tuz", category: "Gıda" },
       { lotId: null, catalogItemId: null, category: "Gıda" },
     ]);
     const sent = JSON.stringify(parse.mock.calls[0][0]);

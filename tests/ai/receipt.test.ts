@@ -36,6 +36,12 @@ const out = (over: Partial<ReceiptOutput>): ReceiptOutput => ({
 });
 
 describe("toReceiptReading", () => {
+  it("model kalemi bulamasa da adı birebir uyan katalog kalemi seçilir, başka ürün seçilmez", () => {
+    const catalog: LabelCatalogItem[] = [...CATALOG, { id: "00000000-0000-4000-8000-000000000003", slug: "kedi-kumu", name: "Acil tuvalet: topaklaşan kedi kumu", category: "Hijyen" }];
+    const r = toReceiptReading(out({ lines: [line({ name: "Kedi kumu", category: "Hijyen" }), line({ name: "Kedi şampuanı", category: "Hijyen" })] }), catalog, TODAY);
+    expect(r.lines.map((l) => l.catalogItemId)).toEqual([catalog[2].id, null]);
+  });
+
   it("alış tarihini doğrular: gelecekteki, iki yıldan eski ya da geçersiz tarih atılır", () => {
     expect(toReceiptReading(out({}), CATALOG, TODAY).purchasedOn).toBe("2026-12-13");
     expect(toReceiptReading(out({ purchaseDay: 15 }), CATALOG, TODAY).purchasedOn).toBeNull();

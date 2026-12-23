@@ -12,6 +12,7 @@ import { type PlanForm, planSchema } from "@/lib/schemas";
 import { deletePlan, upsertPlan } from "@/lib/services/household";
 import { addToList, type ListAddInput, listAddItemsSchema } from "@/lib/services/list";
 import { recomputeTargets } from "@/lib/services/targets";
+import { countLotToward, CountTowardError, type CountTowardResult } from "@/lib/services/uncounted";
 
 /* Girdi doğrulaması: geçersiz uuid veritabanına gitmesin (500 yerine anlaşılır hata), sayılar sonlu ve sınırlı. */
 const planIdSchema = z.uuid("Plan bulunamadı.");
@@ -152,5 +153,18 @@ export async function addTargetAction(planId: string, catalogItemId: string, qua
       });
     refresh();
     return undefined;
+  });
+}
+
+/** Envanterdeki kaydı plandaki eksik kaleme sayar (kaydın kalemi değişir). */
+export async function countLotTowardAction(lotId: string, catalogItemId: string): Promise<ActionResult<CountTowardResult>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const id = parse(z.uuid("Kayıt bulunamadı."), lotId);
+    const res = await countLotToward(db, ctx.householdId, ctx.user.id, id, parse(itemIdSchema, catalogItemId)).catch((e: unknown) => {
+      throw e instanceof CountTowardError ? new UserError(e.message) : e;
+    });
+    refresh();
+    return res;
   });
 }

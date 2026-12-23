@@ -89,7 +89,7 @@ export function pasteDateType(current: DateType, item: { name: string; category:
 }
 
 /** Genel kalemde ("Kuru gıda") yeni kayıt nottaki adıyla görünsün: hanenin aynı adlı ürünü ya da yeni ürün. */
-async function ensureProduct(tx: Db, householdId: string, item: { id: string; name: string }, name: string): Promise<string | null> {
+export async function ensureProduct(tx: Db, householdId: string, item: { id: string; name: string }, name: string): Promise<string | null> {
   const key = normalizeForMatch(name);
   if (key === normalizeForMatch(item.name)) return null;
   const rows = await tx

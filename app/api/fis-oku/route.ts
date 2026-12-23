@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   if (req instanceof Response) return req;
 
   // Yalnızca stoğa girebilen kalemler (görevler eşleşmesin)
-  const catalog = (await stockOptions(db, req.householdId)).map((c) => ({ id: c.id, name: c.name, category: c.category }));
+  const catalog = (await stockOptions(db, req.householdId)).map((c) => ({ id: c.id, slug: c.slug, name: c.name, category: c.category }));
   const model = labelModel();
   try {
     const result = await readReceipt({ images: req.images, pdf: req.pdf, catalog, today: todayInTz(req.timezone), model });
