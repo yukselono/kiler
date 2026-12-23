@@ -9,7 +9,7 @@ import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { gapToListInput } from "@/lib/list-input";
 import { createLot } from "@/lib/services/lots";
-import { addToList, groupByStore, listItems, listPageRows } from "@/lib/services/list";
+import { addToList, groupByStore, listItems, listPageRows, restoreBoughtItem } from "@/lib/services/list";
 import { loadHouseholdModel, primaryPlan } from "@/lib/services/model";
 import { getPlanStock } from "@/lib/services/targets";
 import { createImportTestDb } from "../import/db";
@@ -156,5 +156,26 @@ describe("alışveriş listesi akışı", () => {
     await expect(addToList(db, householdId, userId, [{ catalogItemId: water, planId: foreignPlan.id, quantity: 1, unit: "L" }])).rejects.toThrow(
       /Plan bulunamadı/,
     );
+  });
+});
+
+describe("Silinen alınmış satırı geri alma", () => {
+  const bought = { id: "0b8f3c52-6c1d-4f0e-9a55-0d6b1b1f7a10", at: "2026-12-01T10:00:00.000Z" };
+  const row = { catalogItemId: null, title: "Kaydırılan", quantity: 2, unit: "adet", store: "Market" };
+
+  it("aynı kimlik ve tarihle alınmış olarak döner; ikinci kez basmak yineleme yapmaz", async () => {
+    await restoreBoughtItem(db, householdId, userId, row, bought);
+    await restoreBoughtItem(db, householdId, userId, row, bought);
+    const rows = await db.select().from(schema.listItem).where(eq(schema.listItem.id, bought.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ householdId, title: "Kaydırılan", quantity: 2, checked: true, store: "Market" });
+    expect(rows[0]!.checkedAt?.toISOString()).toBe(bought.at);
+  });
+
+  it("başka hanenin planına bağlanamaz", async () => {
+    const other = (await db.select().from(schema.plan).where(eq(schema.plan.householdId, otherHouseholdId)))[0]!;
+    await expect(
+      restoreBoughtItem(db, householdId, userId, { ...row, planId: other.id }, { ...bought, id: "0b8f3c52-6c1d-4f0e-9a55-0d6b1b1f7a11" }),
+    ).rejects.toThrow("Plan bulunamadı");
   });
 });

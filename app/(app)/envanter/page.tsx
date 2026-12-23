@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { headLink } from "@/components/dashboard/pano-card";
 import { BulkBar, BulkSelectProvider, GroupSelectAll, HideWhileSelecting, InventoryMenu, SelectToggle } from "@/components/inventory/bulk-select";
 import { InventoryFilters } from "@/components/inventory/filters";
+import { SwipeHint } from "@/components/app/swipe-hint";
 import { LotList, LotTableHead } from "@/components/inventory/lot-row";
 import { Button } from "@/components/ui/button";
 import { canWrite, requireMember } from "@/lib/dal";
@@ -106,6 +107,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
           }
         />
         <InventoryFilters locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
+        {writable && rows.length ? <SwipeHint right="tüketildi" left="atıldı" /> : null}
 
         {expired.length ? (
           <section aria-labelledby="gecen">
@@ -120,7 +122,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
               ) : null}
             </div>
             <LotTableHead />
-            <LotList rows={expired.slice(0, 3)} />
+            <LotList rows={expired.slice(0, 3)} writable={writable} />
           </section>
         ) : null}
 
@@ -137,7 +139,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
               ) : null}
             </div>
             {expired.length ? null : <LotTableHead />}
-            <LotList rows={fifo} />
+            <LotList rows={fifo} writable={writable} />
           </section>
         ) : null}
 
@@ -171,7 +173,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
               </div>
               {/* Sütun başlıkları yalnızca ilk tabloda */}
               {i === 0 && !fifo.length && !expired.length ? <LotTableHead /> : null}
-              <LotList rows={items} />
+              <LotList rows={items} writable={writable} />
             </section>
           ))
         )}

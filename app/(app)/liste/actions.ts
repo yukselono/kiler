@@ -9,7 +9,7 @@ import { db } from "@/lib/db/client";
 import { type ListItem, listItem } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { rememberStore } from "@/lib/services/catalog-prefs";
-import { addToList, MAX_BOUGHT_ROWS, renameStore, storeNameSchema } from "@/lib/services/list";
+import { addToList, MAX_BOUGHT_ROWS, renameStore, restoreBoughtItem, storeNameSchema } from "@/lib/services/list";
 import { createOrderFromList } from "@/lib/services/orders";
 
 const itemPatch = z.object({
@@ -86,7 +86,10 @@ export async function undoSettledAction(items: { id: string; quantity: number; n
 }
 
 /** Silinen kalemi geri eklemek için gereken alanlar ("Geri al"). */
-export type DeletedListItem = Pick<ListItem, "catalogItemId" | "planId" | "title" | "quantity" | "unit" | "store" | "link" | "note">;
+export type DeletedListItem = Pick<ListItem, "catalogItemId" | "planId" | "title" | "quantity" | "unit" | "store" | "link" | "note"> & {
+  /** Alınmış satır silindiyse: kimliği ve alındığı an (aynı yere döner) */
+  bought?: { id: string; at: string } | null;
+};
 
 /** Kalemi siler; geri alma için silinen kalemin alanlarını döndürür (`restoreListItemAction`). */
 export async function deleteListItemAction(id: string): Promise<ActionResult<DeletedListItem>> {
@@ -96,7 +99,8 @@ export async function deleteListItemAction(id: string): Promise<ActionResult<Del
     await db.delete(listItem).where(eq(listItem.id, id));
     refresh();
     const { catalogItemId, planId, title, quantity, unit, store, link, note } = row;
-    return { catalogItemId, planId, title, quantity, unit, store, link, note };
+    const bought = row.checked ? { id: row.id, at: (row.checkedAt ?? row.updatedAt).toISOString() } : null;
+    return { catalogItemId, planId, title, quantity, unit, store, link, note, bought };
   });
 }
 
@@ -107,7 +111,9 @@ export async function deleteListItemAction(id: string): Promise<ActionResult<Del
 export async function restoreListItemAction(item: DeletedListItem): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    await addToList(db, ctx.householdId, ctx.user.id, [item]);
+    const { bought, ...rest } = item ?? ({} as DeletedListItem);
+    if (bought) await restoreBoughtItem(db, ctx.householdId, ctx.user.id, rest, bought);
+    else await addToList(db, ctx.householdId, ctx.user.id, [rest]);
     refresh();
     return undefined;
   });

@@ -182,12 +182,30 @@ describe("büyüme, hamilelik, emzirme, ürün farkı", () => {
   it("hamilelik ve emzirme payı ekler, dönem bitince kalkar", () => {
     const pregnant = evIn([adult({ pregnancyDue: "2027-04-15" })]);
     expect(pregnant.at(today).eaters.meal).toBeGreaterThan(1.1);
-    expect(pregnant.at("2027-05-01").eaters.meal).toBe(1);
+    expect(pregnant.at("2027-05-01").eaters.meal).toBeLessThan(pregnant.at(today).eaters.meal);
     const nursing = evIn([adult({ breastfeedingForPersonId: "b" }), { id: "b", birthDate: "2026-12-15", infantFeeding: "breast" }]);
     expect(nursing.at(today).eaters.meal).toBeCloseTo(1 + 330 / 2200);
     expect(nursing.at(today).drinkers).toBeCloseTo(1 + 1 / 3);
     expect(nursing.at("2028-01-01").eaters.meal).toBeCloseTo(1.4);
     expect(nursing.at("2029-01-01").drinkers).toBeCloseTo(1 + 2 / 3);
+  });
+
+  it("doğacak bebek doğum gününden sonra sayılır; kişi olarak girilince iki kez sayılmaz", () => {
+    const due = "2027-04-15";
+    const mother = adult({ id: "a", pregnancyDue: due });
+    const expecting = evIn([mother]);
+    expect(expecting.at("2027-04-14").eaters.meal).toBeGreaterThan(1.1);
+    expect(expecting.at("2027-05-01").eaters.meal).toBeCloseTo(1 + 330 / 2200);
+    expect(expecting.at("2027-05-01").drinkers).toBeCloseTo(1 + 1 / 3);
+    expect(expecting.at("2027-04-14").jarsPerDay).toBe(0);
+    expect(expecting.at("2027-10-20").jarsPerDay).toBe(2);
+    expect(expecting.at("2028-05-01").eaters.meal).toBeCloseTo(1.4);
+    // Erken doğup girilen bebek: beklenen bebek ayrıca sayılmaz
+    const both = evIn([mother, { id: "b", birthDate: "2027-01-10", infantFeeding: "breast" }]);
+    expect(both.at("2028-05-01").eaters.meal).toBeCloseTo(1.4);
+    // Tarih yeni geçti, bebek henüz girilmedi: sayılır; uzun süre geçtiyse sayılmaz
+    expect(evIn([adult({ id: "a", pregnancyDue: "2027-01-01" })]).at("2028-05-01").eaters.meal).toBeCloseTo(1.4);
+    expect(evIn([adult({ id: "a", pregnancyDue: "2026-10-01" })]).at("2028-05-01").eaters.meal).toBe(1);
   });
 
   it("çocuk sütü yetişkinden çok, çayı hiç tüketmez; küçük bebek tuz yemez", () => {

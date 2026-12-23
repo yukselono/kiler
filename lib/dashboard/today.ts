@@ -13,12 +13,24 @@ const CHECK_TEXT: Record<CheckKind, { todo: string; done: string }> = {
   drill: { todo: "aile tatbikatı yapın", done: "Yaptım" },
 };
 
+interface ExpiredLot {
+  id: string;
+  title: string;
+  daysLeft: number | null;
+  locationName: string | null;
+  status: "active" | "opened" | "in_bag";
+  /** "4 kutu" */
+  amount: string;
+}
+
 export interface TodoItem {
   key: string;
   title: string;
   note: string;
   /** Gecikmiş ya da önemli: not kırmızı yazılır */
   late: boolean;
+  /** Satırın konusu (kaydırma işlemleri için); kontrollerde `action` yeterlidir */
+  subject?: { type: "alert"; id: string } | ({ type: "lot" } & Pick<ExpiredLot, "id" | "status" | "amount">);
   action: { type: "check"; checkId: string; label: string } | { type: "link"; href: string; label: string };
 }
 
@@ -26,7 +38,7 @@ export interface TodoInput {
   today: string;
   alerts: { id: string; title: string; href: string | null }[];
   /** Tarihi geçmiş lotlar (en eski önce); daysLeft < 0 */
-  expired: { id: string; title: string; daysLeft: number | null; locationName: string | null }[];
+  expired: ExpiredLot[];
   /** Önümüzdeki 7 günün ve gecikenlerin kontrolleri (tarih sırasında) */
   checks: { id: string; kind: CheckKind; subject: string | null; nextDueOn: string }[];
 }
@@ -39,7 +51,7 @@ export function todoItems(input: TodoInput): { due: TodoItem[]; upcoming: TodoIt
   const due: TodoItem[] = [];
   const upcoming: TodoItem[] = [];
   for (const a of input.alerts) {
-    due.push({ key: `u-${a.id}`, title: a.title, note: "Önemli uyarı", late: true, action: { type: "link", href: a.href ?? "/uyarilar", label: "Aç" } });
+    due.push({ key: `u-${a.id}`, title: a.title, note: "Önemli uyarı", late: true, subject: { type: "alert", id: a.id }, action: { type: "link", href: a.href ?? "/uyarilar", label: "Aç" } });
   }
   for (const l of input.expired) {
     const place = l.locationName ? ` · ${l.locationName}` : "";
@@ -48,6 +60,7 @@ export function todoItems(input: TodoInput): { due: TodoItem[]; upcoming: TodoIt
       title: l.title,
       note: `Tarihi ${-(l.daysLeft ?? 0)} gün geçti${place}`,
       late: true,
+      subject: { type: "lot", id: l.id, status: l.status, amount: l.amount },
       action: { type: "link", href: `/envanter/${l.id}`, label: "Bak" },
     });
   }

@@ -72,6 +72,44 @@ export const listAddInputSchema = z.object({
 
 export const listAddItemsSchema = z.array(listAddInputSchema).max(MAX_LIST_ADD, `Tek seferde en fazla ${MAX_LIST_ADD} kalem eklenebilir.`);
 
+const boughtRefSchema = z.object({ id: z.uuid(), at: z.iso.datetime() });
+
+/** Silinen "alındı" satırını aynı kimlik ve tarihle geri koyar (stoğa girdiyse bağı da döner). Kalem ve plan bu haneye görünür olmalı. */
+export async function restoreBoughtItem(db: Db, householdId: string, userId: string | null, raw: ListAddInput, rawBought: { id: string; at: string }): Promise<void> {
+  const i = listAddInputSchema.parse(raw);
+  const bought = boughtRefSchema.parse(rawBought);
+  if (i.planId) {
+    const [own] = await db.select({ id: plan.id }).from(plan).where(and(eq(plan.id, i.planId), eq(plan.householdId, householdId)));
+    if (!own) throw new Error("Plan bulunamadı.");
+  }
+  let title = i.title ?? "";
+  if (i.catalogItemId) {
+    const [item] = await db.select().from(catalogItem).where(eq(catalogItem.id, i.catalogItemId));
+    if (!item || (item.householdId && item.householdId !== householdId)) throw new Error("Kalem bulunamadı.");
+    title ||= item.name;
+  }
+  if (!title) throw new Error("Kalem adı boş olamaz.");
+  await db
+    .insert(listItem)
+    .values({
+      id: bought.id,
+      householdId,
+      catalogItemId: i.catalogItemId ?? null,
+      planId: i.planId ?? null,
+      title,
+      quantity: i.quantity,
+      unit: i.unit ?? "adet",
+      store: i.store ?? "Diğer",
+      link: i.link ?? null,
+      note: i.note ?? null,
+      checked: true,
+      checkedAt: new Date(bought.at),
+      checkedBy: userId,
+      createdBy: userId,
+    })
+    .onConflictDoNothing();
+}
+
 /* ------------------------------------------------------------------ */
 /* Listeye ekleme                                                      */
 /* ------------------------------------------------------------------ */

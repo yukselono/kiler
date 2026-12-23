@@ -6,7 +6,7 @@ describe("Bugün kartı", () => {
     const { due, upcoming } = todoItems({
       today: "2026-12-22",
       alerts: [{ id: "a", title: "Don uyarısı", href: null }],
-      expired: [{ id: "l", title: "Etimek", daysLeft: -6, locationName: "Mutfak" }],
+      expired: [{ id: "l", title: "Etimek", daysLeft: -6, locationName: "Mutfak", status: "active", amount: "2 paket" }],
       checks: [
         { id: "c1", kind: "recharge", subject: "Powerbank", nextDueOn: "2026-12-19" },
         { id: "c2", kind: "freeze_test", subject: null, nextDueOn: "2026-12-22" },

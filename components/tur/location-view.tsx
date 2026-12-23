@@ -1,7 +1,7 @@
 "use client";
 
 /** Bir konumdaki lotlar (SPEC §5.5 adım 2–5): büyük kartlar, alt kısımda ana düğmeler. */
-import { ChevronDown, LayoutList, MapPin, PackagePlus } from "lucide-react";
+import { Check, ChevronDown, LayoutList, MapPin, MapPinOff, PackagePlus } from "lucide-react";
 import { useState } from "react";
 import { useStartParam } from "@/components/app/use-start-param";
 import { formatNumber } from "@/lib/i18n/tr";
@@ -10,6 +10,7 @@ import { lotMissingDate, type TourLot } from "@/lib/offline/view";
 import { AddProduct } from "./add-product";
 import { DateDrawer } from "./date-drawer";
 import { LotActionsDrawer } from "./lot-actions-drawer";
+import { SwipeRow } from "@/components/app/swipe-row";
 import { LotCard } from "./lot-card";
 import type { TourActions } from "./use-tour-actions";
 
@@ -77,7 +78,14 @@ export function LocationView({
       ) : (
         <ul className="space-y-3">
           {lots.map((t) => (
-            <li key={t.lot.id}>
+            <SwipeRow
+              key={t.lot.id}
+              className="rounded-2xl"
+              contentClassName="rounded-2xl"
+              disabled={!actions.canEdit}
+              right={{ label: "Doğru", icon: Check, stays: true, run: () => actions.verify(t.lot.id).then(() => true) }}
+              left={{ label: "Burada değil", icon: MapPinOff, run: () => actions.notHere(t.lot.id, t.title).then(() => true) }}
+            >
               <LotCard
                 t={t}
                 today={today}
@@ -89,7 +97,7 @@ export function LocationView({
                 onVerify={() => void actions.verify(t.lot.id)}
                 onAdjust={(delta) => void actions.adjustQuantity(t.lot.id, delta)}
               />
-            </li>
+            </SwipeRow>
           ))}
         </ul>
       )}

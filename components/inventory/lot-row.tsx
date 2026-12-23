@@ -1,4 +1,4 @@
-import { LotRowShell } from "@/components/inventory/bulk-select";
+import { LotRowItem, LotRowShell } from "@/components/inventory/bulk-select";
 import { formatLotDate } from "@/lib/dates";
 import { dateTypeLabel, formatQuantity, lotStatusLabel } from "@/lib/i18n/tr";
 import { type DateStatus, remainingText } from "@/lib/inventory/status";
@@ -30,7 +30,7 @@ export function LotTableHead() {
 }
 
 /** Lot satırı: solda ad ve yer, sağda kalan süre. Satırlar `LotList` içinde ince çizgiyle ayrılır. */
-export function LotRow({ row }: { row: InventoryRow }) {
+export function LotRow({ row, writable }: { row: InventoryRow; writable: boolean }) {
   const l = row.lot;
   const quantity = formatQuantity(l.quantity, l.unit);
   const place = row.location?.name ?? "Konum yok";
@@ -39,7 +39,7 @@ export function LotRow({ row }: { row: InventoryRow }) {
   const type = l.dateType === "none" || l.dateType === "check" ? "" : `${dateTypeLabel[l.dateType]} `;
   const flags = [l.status !== "active" ? lotStatusLabel[l.status] : null, l.needsCheck ? "Kontrol et" : null].filter(Boolean).join(" · ");
   return (
-    <li>
+    <LotRowItem lotId={l.id} title={row.title} status={l.status === "opened" || l.status === "in_bag" ? l.status : "active"} amount={quantity} disabled={!writable}>
       <LotRowShell
         id={l.id}
         label={`${row.title}, ${quantity}`}
@@ -77,15 +77,15 @@ export function LotRow({ row }: { row: InventoryRow }) {
           ) : null}
         </span>
       </LotRowShell>
-    </li>
+    </LotRowItem>
   );
 }
 
-export function LotList({ rows }: { rows: InventoryRow[] }) {
+export function LotList({ rows, writable }: { rows: InventoryRow[]; writable: boolean }) {
   return (
     <ul className="divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border">
       {rows.map((r) => (
-        <LotRow key={r.lot.id} row={r} />
+        <LotRow key={r.lot.id} row={r} writable={writable} />
       ))}
     </ul>
   );

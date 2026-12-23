@@ -97,7 +97,7 @@ export default async function DashboardPage() {
     alerts: d.alerts
       .filter((a) => !NOT_TODAY.has(a.rule) && (a.severity === "critical" || a.severity === "high"))
       .map((a) => ({ id: a.id, title: a.title, href: alertLink(a).href })),
-    expired: d.expired,
+    expired: d.expired.map((l) => ({ ...l, amount: `${formatNumber(l.quantity, 2)} ${l.unit}` })),
     checks: d.checks,
   });
   const ps = d.primaryStock;

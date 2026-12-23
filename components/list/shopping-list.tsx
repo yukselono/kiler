@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CheckCheck, ExternalLink, PackageCheck, PackagePlus, Pencil, Plus, Share2, ShoppingCart, Trash2 } from "lucide-react";
+import { Check, CheckCheck, ExternalLink, PackageCheck, PackagePlus, Pencil, Plus, Share2, ShoppingCart, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import {
   addManualListItemAction,
   clearCheckedAction,
   createOrderFromListAction,
+  type DeletedListItem,
   deleteListItemAction,
   renameStoreAction,
   restoreListItemAction,
@@ -18,6 +19,8 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Field, TextArea, TextInput } from "@/components/app/form";
 import { MoreMenu, MoreMenuItem } from "@/components/app/more-menu";
 import { StoreInput } from "@/components/app/store-input";
+import { SwipeHint } from "@/components/app/swipe-hint";
+import { SwipeRow } from "@/components/app/swipe-row";
 import { useStartParam } from "@/components/app/use-start-param";
 import { type RunOptions, useAction } from "@/components/app/use-action";
 import { parseDecimal } from "@/components/app/household-editors";
@@ -167,6 +170,8 @@ export function ShoppingList({
         </MoreMenu>
       </div>
 
+      {writable && open.length ? <SwipeHint right="alındı" left="sil" /> : null}
+
       {open.length === 0 ? (
         <div className="space-y-2 rounded-[1.375rem] border border-dashed p-6 text-center text-muted-foreground">
           <p>Listede alınacak bir şey yok.</p>
@@ -200,7 +205,14 @@ export function ShoppingList({
               </div>
               <ul className={card}>
                 {rows.map((r) => (
-                  <li key={r.id} className="flex min-h-16 items-center gap-3 px-3 py-2 lg:px-4" data-testid="list-item">
+                  <SwipeRow
+                    key={r.id}
+                    disabled={!writable}
+                    contentClassName="flex min-h-16 items-center gap-3 px-3 py-2 lg:px-4"
+                    data-testid="list-item"
+                    right={{ label: "Alındı", icon: Check, run: () => runAction(() => toggleListItemAction(r.id, true), { onSuccess: () => showBoughtToast(r) }) }}
+                    left={{ label: "Sil", icon: Trash2, run: () => runAction(() => deleteListItemAction(r.id), deleted(r)) }}
+                  >
                     <button
                       type="button"
                       role="checkbox"
@@ -235,7 +247,7 @@ export function ShoppingList({
                         <ExternalLink className="size-5" />
                       </a>
                     ) : null}
-                  </li>
+                  </SwipeRow>
                 ))}
               </ul>
             </section>
@@ -313,6 +325,12 @@ export function ShoppingList({
   );
 }
 
+/** Silme bildirimi: "Geri al" satırı olduğu gibi (alındıysa alınmış olarak) geri koyar */
+const deleted = (r: ListRow) => ({
+  success: `“${r.title}” listeden silindi.`,
+  undo: (item: DeletedListItem) => ({ action: () => restoreListItemAction(item), success: "Listeye geri eklendi." }),
+});
+
 type Run = <T>(fn: () => Promise<ActionResult<T>>, ok?: string, after?: () => void, extra?: Pick<RunOptions<T>, "undo">) => void;
 
 /** Alındığı güne göre gruplar; satırlar en yeniden eskiye sıralı gelir. */
@@ -337,10 +355,18 @@ function DoneList({
   stockable: (r: ListRow) => boolean;
   onStock: (r: ListRow) => void;
 }) {
+  const { run: runAction } = useAction();
   return (
     <ul className={card}>
       {rows.map((r) => (
-        <li key={r.id} className="flex min-h-16 items-center gap-3 px-3 py-2 lg:px-4" data-testid="done-item">
+        <SwipeRow
+          key={r.id}
+          disabled={!writable}
+          contentClassName="flex min-h-16 items-center gap-3 px-3 py-2 lg:px-4"
+          data-testid="done-item"
+          right={{ label: "Listeye geri al", icon: Undo2, calm: true, run: () => runAction(() => toggleListItemAction(r.id, false), { success: `“${r.title}” yeniden alınacaklarda.` }) }}
+          left={{ label: "Sil", icon: Trash2, run: () => runAction(() => deleteListItemAction(r.id), deleted(r)) }}
+        >
           <button
             type="button"
             role="checkbox"
@@ -368,7 +394,7 @@ function DoneList({
               <PackagePlus /> Stoğa ekle
             </Button>
           ) : null}
-        </li>
+        </SwipeRow>
       ))}
     </ul>
   );
@@ -472,9 +498,7 @@ function EditDrawer({ row, onClose, run, pending, stores }: { row: ListRow | nul
             disabled={pending}
             onClick={() =>
               row &&
-              run(() => deleteListItemAction(row.id), `“${row.title}” listeden silindi.`, onClose, {
-                undo: (deleted) => ({ action: () => restoreListItemAction(deleted), success: "Listeye geri eklendi." }),
-              })
+              run(() => deleteListItemAction(row.id), deleted(row).success, onClose, { undo: deleted(row).undo })
             }
           >
             <Trash2 />

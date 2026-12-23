@@ -9,6 +9,8 @@ import { formatNumber } from "@/lib/i18n/tr";
 import { remainingText } from "@/lib/inventory/status";
 import type { Dashboard } from "@/lib/services/dashboard";
 import { cn } from "@/lib/utils";
+import { swipeGutter } from "@/lib/swipe";
+import { SwipeLot } from "@/components/inventory/swipe-lot";
 import { AddToListButton } from "./add-to-list-button";
 import { CardHead, PanoCard } from "./pano-card";
 
@@ -55,7 +57,15 @@ function dueNote(e: Entry): string {
 
 function DueRow({ e, writable }: { e: Entry; writable: boolean }) {
   return (
-    <li className="flex min-h-16 items-center justify-between gap-3 py-2.5" data-testid="timeline-due">
+    <SwipeLot
+      lotId={e.lotId}
+      title={e.title}
+      status={e.status}
+      amount={amount(e)}
+      disabled={!writable}
+      contentClassName={cn("flex min-h-16 items-center justify-between gap-3 py-2.5", swipeGutter)}
+      data-testid="timeline-due"
+    >
       <Link href={`/envanter/${e.lotId}`} className="block min-h-11 min-w-0">
         <span className="block leading-snug font-medium break-words">{e.title}</span>
         <span className="block text-sm text-muted-foreground">
@@ -68,7 +78,7 @@ function DueRow({ e, writable }: { e: Entry; writable: boolean }) {
       </Link>
       {/* Yetişmeyecek ürünün yenisi önerilmez */}
       {writable && !e.tooMany ? <AddToListButton title={e.title} item={{ catalogItemId: e.catalogItemId, quantity: e.quantity, unit: e.unit }} /> : null}
-    </li>
+    </SwipeLot>
   );
 }
 

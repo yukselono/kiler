@@ -6,13 +6,14 @@
  */
 import { ClipboardPaste, Ban, CheckCircle2, Circle, History, ListChecks, MapPin, PackageMinus, Printer, Utensils, X } from "lucide-react";
 import Link from "next/link";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { bulkLotAction, restoreLotsAction } from "@/app/(app)/envanter/actions";
 import { NativeSelect } from "@/components/app/form";
 import { MoreMenu, MoreMenuItem } from "@/components/app/more-menu";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { SwipeLot } from "./swipe-lot";
 import type { BulkLotPrev } from "@/lib/services/lots";
 import { cn } from "@/lib/utils";
 
@@ -118,6 +119,12 @@ export function SelectToggle() {
       )}
     </Button>
   );
+}
+
+/** Kaydırılabilir lot satırı; seçim kipinde ve izleyicide kaydırma kapalıdır. */
+export function LotRowItem({ disabled, ...props }: ComponentProps<typeof SwipeLot>) {
+  const selecting = useContext(BulkContext)?.selecting ?? false;
+  return <SwipeLot {...props} disabled={disabled || selecting} />;
 }
 
 /** Lot satırının kabuğu: normalde lot sayfasına bağlantı, seçim kipinde işaretlenebilir düğme. */

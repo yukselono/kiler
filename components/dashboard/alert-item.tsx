@@ -9,6 +9,8 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { acknowledgeAlertAction, type AlertPreviousState, restoreAlertAction, snoozeAlertAction } from "@/app/(app)/pano/actions";
 import { useAction } from "@/components/app/use-action";
+import { SwipeRow } from "@/components/app/swipe-row";
+import { useAlertSwipe } from "@/components/dashboard/use-alert-swipe";
 import { SEVERITY_ICON } from "@/components/dashboard/severity-icon";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/lib/actions/result";
@@ -67,6 +69,7 @@ export function SeverityTag({ severity }: { severity: Severity }) {
 export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean }) {
   const { pending, run } = useAction();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const swipe = useAlertSwipe(a.id);
   const snoozeId = useId();
   const WeatherIcon = a.weather ? WEATHER_ICON[a.weather] : null;
   /** Kapatma ve erteleme geri alınabilir: uyarı önceki durumuna döner. */
@@ -78,7 +81,7 @@ export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean
     });
   }
   return (
-    <li className={cn("rounded-xl border border-l-4 bg-card p-3", tone[a.severity])} data-testid="alert-item" data-severity={a.severity}>
+    <SwipeRow {...swipe} disabled={!writable} className="rounded-xl" contentClassName={cn("rounded-xl border border-l-4 p-3", tone[a.severity])} data-testid="alert-item" data-severity={a.severity}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-1.5 font-medium">
           {WeatherIcon ? <WeatherIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
@@ -134,6 +137,6 @@ export function AlertItem({ a, writable }: { a: AlertItemData; writable: boolean
           ))}
         </div>
       ) : null}
-    </li>
+    </SwipeRow>
   );
 }

@@ -196,6 +196,18 @@ Gereksinimler:
 - **Stoğa giren ürün listeden düşer:** ürün eklenince (fotoğraf, barkod, elle ya da sipariş teslimi) aynı katalog kaleminin açık satırı "alındı" olur; elle yazılan satırlar ürünün adıyla eşleştirilir. Eklenen miktar listedekinden azsa satır kalan miktarla açık kalır. Bildirimdeki "Geri al" satırı eski haline getirir.
 - Ürün bağlantısı saklanabilir; mağaza sepetine otomatik ekleme yapılmaz.
 
+**Satır kaydırma (dokunmatik ekran):** sağa "tamam", sola "çıkar". Her satırda aynı yön aynı anlama gelir, işlem düğmelerden de yapılabilir ve bildirimdeki "Geri al" ile döner (kontroller ve turdaki "Doğru" dışında).
+
+| Yer | Sağa | Sola |
+|---|---|---|
+| Alışveriş listesi | Alındı (Alınanlar'da: listeye geri al) | Sil |
+| Envanter, tarih çizelgesinin uyarıları, "Bugün"deki tarihi geçenler | Tüketildi | Atıldı |
+| Uyarılar | Gördüm | 7 gün ertele |
+| "Bugün"deki kontroller | Yaptım | – |
+| Tur | Doğru | Burada değil |
+
+Ekran kenarından 24 px içinde başlayan dokunuş sayılmaz (iOS geri hareketi). Çoklu seçimde ve izleyicide kaydırma kapalıdır. Ayarlar'daki kişi, konum ve cihazlar kaydırarak silinmez.
+
 ### 5.7 Siparişler
 
 - **Sipariş:** site, sipariş no, tarih, tahmini teslim, durum. **Satır:** ürün, adet, tutar, karşıladığı katalog kalemi.
@@ -313,7 +325,7 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 
 Son güne yakın gelen uyarı, birden çok paketi bitirmeye yetmez. Bu yüzden her lot için **tüketmeye başlama günü** hesaplanır (`lib/inventory/use-plan.ts`; pano ve `USE_SOON` uyarısı aynı hesabı kullanır):
 
-- **Tüketilen ürün (STT/TETT):** bitiş hedefi = son tarih − 30 gün pay; başlangıç = bitiş − miktar ÷ aylık hız. Hız ürüne göredir (`lib/inventory/use-rate.ts`; iki yetişkin: nohut 2, makarna ve hazır çorba 4, süt 8, pirinç 1,5, bulgur ve yağ 1, bal 0,5, tuz 0,3 paket/ay; tanınmayan ürün 2) ve evdekilerin yetişkin eşdeğerine oranlanır (`lib/inventory/household-use.ts`): 18+ yaş 1 (hamilelik ve emzirmenin ek kalorisi eklenir); 2–17 yaş kalori tablosundaki payı; 12–24 ay 0,4; 12 aydan küçük 0; kişi girilmemişse iki yetişkin. Sütte 1–17 yaş 1,5; çay ve kahvede 12 yaşa kadar 0, 12–17 yaş 0,5; tuz ve baharatta 24 aya kadar 0. Hesap ay ay yürür: çocukların büyümesi, hamilelik ve emzirmenin bitmesi hesaba girer. Kuru hayvan maması kayıtlı hayvanların günlük gramına göredir, kayıt yoksa tablo hızı (kg ve L: 1 birim = 1 paket; kcal ile girilen stok paket kalorisine bölünür), içme suyunda yetişkin başı günde 1,5 L (çocuk ve bebek su tablosundaki payıyla, mama suyu dahil). Bebek maması bebeğin günlük ml'sine, ek gıda kavanozu 6–24 aylık bebeğin öğün sayısına göre hesaplanır; böyle bir bebek yoksa tablo hızı geçerlidir. Örnek (iki yetişkin): 4 kutu nohut, Kasım 2027 → eylül başı. Ayarlar → Katsayılar'daki hız bütün ürünleri birlikte ölçekler; pay da oradan değişir.
+- **Tüketilen ürün (STT/TETT):** bitiş hedefi = son tarih − 30 gün pay; başlangıç = bitiş − miktar ÷ aylık hız. Hız ürüne göredir (`lib/inventory/use-rate.ts`; iki yetişkin: nohut 2, makarna ve hazır çorba 4, süt 8, pirinç 1,5, bulgur ve yağ 1, bal 0,5, tuz 0,3 paket/ay; tanınmayan ürün 2) ve evdekilerin yetişkin eşdeğerine oranlanır (`lib/inventory/household-use.ts`): 18+ yaş 1 (hamilelik ve emzirmenin ek kalorisi eklenir); 2–17 yaş kalori tablosundaki payı; 12–24 ay 0,4; 12 aydan küçük 0; kişi girilmemişse iki yetişkin. Sütte 1–17 yaş 1,5; çay ve kahvede 12 yaşa kadar 0, 12–17 yaş 0,5; tuz ve baharatta 24 aya kadar 0. Hesap ay ay yürür: çocukların büyümesi, hamilelik ve emzirmenin bitmesi hesaba girer. Doğacak bebek tahmini doğum gününden sonra sayılır (anne sütü varsayılır; kişi olarak girilince o kayıt geçerlidir, girilmezse 60 gün daha sayılır). Kuru hayvan maması kayıtlı hayvanların günlük gramına göredir, kayıt yoksa tablo hızı (kg ve L: 1 birim = 1 paket; kcal ile girilen stok paket kalorisine bölünür), içme suyunda yetişkin başı günde 1,5 L (çocuk ve bebek su tablosundaki payıyla, mama suyu dahil). Bebek maması bebeğin günlük ml'sine, ek gıda kavanozu 6–24 aylık bebeğin öğün sayısına göre hesaplanır; böyle bir bebek yoksa tablo hızı geçerlidir. Örnek (iki yetişkin): 4 kutu nohut, Kasım 2027 → eylül başı. Ayarlar → Katsayılar'daki hız bütün ürünleri birlikte ölçekler; pay da oradan değişir.
 - **Hanenin girdiği hız:** lot sayfasındaki "Tüketim hızı"ndan bir ürün için ayda kaç birim tüketildiği girilir (`use_rate`; kalem, ürün adı ve birim başına). Tahminin yerine geçer, kişi sayısı ve genel hızla ölçeklenmez; "Tahmine dön" ile silinir.
 - **Aynı üründen birden çok lot:** ilk giren ilk çıkar; öndeki lot, sonrakine yer açacak kadar erken başlar.
 - **Yetişmeyecek miktar:** "daha sık kullanın ya da bir kısmını bağışlayın" denir.

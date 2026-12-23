@@ -2,7 +2,7 @@
  * Evin tüketimi, yetişkin eşdeğeriyle ve tarihe göre (saf; SPEC §5.21). Yaş, hamilelik, emzirme ve bebek katsayıları ihtiyaç
  * motorununkiyle aynıdır (kalori ve su tablosu, mama tozu, ek gıda öğünü; Katsayılar'dan değişir).
  */
-import { maxIso } from "@/lib/dates";
+import { addDays, maxIso } from "@/lib/dates";
 import {
   ageMonthsAt,
   ageYearsAt,
@@ -29,6 +29,10 @@ const ADULT_REFERENCE_YEARS = 30;
 const CHILD_MILK_SHARE = 1.5;
 const TEA_MIN_YEARS = 12;
 const TEEN_TEA_SHARE = 0.5;
+/** Tahmini tarihten bu kadar gün önce doğup kişi olarak girilen bebek, beklenen bebektir (iki kez sayılmaz) */
+const EARLY_BIRTH_DAYS = 120;
+/** Tahmini tarih geçti ama bebek henüz girilmedi: bu süre boyunca doğmuş sayılır */
+const UNREGISTERED_DAYS = 60;
 /** Evde o ürünü tüketen yoksa (ör. yalnızca çocuklar ve çay) süre sonsuza gitmesin */
 const MIN_EATERS = 0.25;
 
@@ -52,7 +56,7 @@ export interface DayUse {
 export interface HouseholdUse {
   /** O günkü tüketim: çocuklar büyür, hamilelik ve emzirme biter. Geçmiş gün bugün sayılır. */
   at: (iso: string) => DayUse;
-  /** Bugün mama yiyen / 24 aydan küçük bebek var mı: yoksa tablo hızı geçerlidir */
+  /** Bugün mama yiyen / 24 aydan küçük ya da doğacak bebek var mı: yoksa tablo hızı geçerlidir */
   hasFormulaBaby: boolean;
   hasBaby: boolean;
   /** Kayıtlı hayvanların günlük kuru maması (g), kalem slug'ına göre */
@@ -66,17 +70,36 @@ const PET_SLUG = { cat: "kedi-mamasi-kuru", dog: "kopek-mamasi-kuru", other: "ev
 export function householdUse(people: readonly UsePerson[], today: string, useParams: UseParams, pets: readonly UsePet[] = []): HouseholdUse {
   const params = useParams as Params;
   const inputs: PersonInput[] = people.map((p, i) => ({ ...p, id: p.id ?? String(i), nickname: "", sex: "unspecified" }));
+  // Doğacak bebekler: tahmini doğum gününden sonra hesaba girer. Beslenmesi bilinmediği için anne sütü varsayılır.
+  const expected = inputs.flatMap((parent): { parentId: string; baby: PersonInput }[] => {
+    const due = parent.pregnancyDue;
+    if (!due || due < addDays(today, -UNREGISTERED_DAYS)) return [];
+    if (inputs.some((p) => p.birthDate >= addDays(due, -EARLY_BIRTH_DAYS))) return [];
+    return [{ parentId: parent.id, baby: { id: `dogacak-${parent.id}`, nickname: "", sex: "unspecified", birthDate: due, infantFeeding: "breast" } }];
+  });
+  /** O gün evde olanlar; doğan bebeği annesi emzirir */
+  const peopleOn = (on: string): PersonInput[] => {
+    const born = expected.filter((e) => e.baby.birthDate <= on);
+    if (!born.length) return inputs;
+    return [
+      ...inputs.map((p) => {
+        const own = born.find((e) => e.parentId === p.id);
+        return own ? { ...p, breastfeedingForPersonId: own.baby.id } : p;
+      }),
+      ...born.map((e) => e.baby),
+    ];
+  };
   const mean = (years: number) => {
     const band = kcalBand(params.food.kcalTable, years);
     return band ? (band.female + band.male) / 2 : 0;
   };
   const adultKcal = mean(ADULT_REFERENCE_YEARS);
 
-  const shares = (p: PersonInput, on: string): Record<Diet, number> => {
+  const shares = (p: PersonInput, on: string, all: PersonInput[]): Record<Diet, number> => {
     const months = ageMonthsAt(p, on);
     if (months < TABLE_FOOD_MONTHS) return { meal: 0, milk: 0, tea: 0, salt: 0 };
     if (isAdult(p, on)) {
-      const extra = pregnancyExtraKcal(p, on, params).kcal + breastfeedingExtraKcal(p, inputs, on, params).kcal;
+      const extra = pregnancyExtraKcal(p, on, params).kcal + breastfeedingExtraKcal(p, all, on, params).kcal;
       const meal = 1 + (adultKcal > 0 ? extra / adultKcal : 0);
       return { meal, milk: meal, tea: 1, salt: 1 };
     }
@@ -87,12 +110,13 @@ export function householdUse(people: readonly UsePerson[], today: string, usePar
   };
 
   const compute = (on: string): DayUse => {
-    const sum = (f: (p: PersonInput) => number) => inputs.reduce((t, p) => t + f(p), 0);
-    const each = inputs.map((p) => shares(p, on));
+    const all = peopleOn(on);
+    const sum = (f: (p: PersonInput) => number) => all.reduce((t, p) => t + f(p), 0);
+    const each = all.map((p) => shares(p, on, all));
     const eaters = (diet: Diet) => (inputs.length ? Math.max(MIN_EATERS, each.reduce((t, s) => t + s[diet], 0)) : BASE_PEOPLE);
     // Emzirme eki bebek 24 aylık olunca biter (motor bugüne bakar, burada ileri tarihler de hesaplanır)
     const nursing = (p: PersonInput) => {
-      const baby = inputs.find((b) => b.id === p.breastfeedingForPersonId);
+      const baby = all.find((b) => b.id === p.breastfeedingForPersonId);
       return !!baby && ageMonthsAt(baby, on) < INFANT_MAX_MONTHS;
     };
     const litres = sum((p) =>
@@ -125,7 +149,7 @@ export function householdUse(people: readonly UsePerson[], today: string, usePar
   return {
     at,
     hasFormulaBaby: at(today).formulaGPerDay > 0,
-    hasBaby: params.food.complementaryMealsPerDay > 0 && inputs.some((p) => ageMonthsAt(p, today) < INFANT_MAX_MONTHS),
+    hasBaby: params.food.complementaryMealsPerDay > 0 && (expected.length > 0 || inputs.some((p) => ageMonthsAt(p, today) < INFANT_MAX_MONTHS)),
     petFoodGPerDay,
   };
 }
