@@ -22,3 +22,5 @@ overrides:
   "@esbuild-kit/core-utils>esbuild": ^0.25.12
   # Yalnızca derlemede (GHSA-rfgr-cjwv-66j6)
   "@serwist/turbopack>semver": ^7.8.6
+  # E-postanın düz metnini üreten zincir (react-email > html-to-text > htmlparser2); derin iç içe HTML'de yavaşlama ve çökme.
+  "htmlparser2>domutils": ^4.1.2
