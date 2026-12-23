@@ -460,6 +460,7 @@ const SECTION_RULES: { title: string; rules: string[] }[] = [
   { title: "Deprem", rules: ["QUAKE_NEARBY"] },
   { title: "Tarihi geçenler", rules: ["EXPIRED_STT", "EXPIRED_SKT", "EXPIRED_TETT"] },
   { title: "Tarihi yaklaşanlar", rules: ["EXPIRY_SOON"] },
+  { title: "Tüketmeye başlayın", rules: ["USE_SOON"] },
   { title: "Kritik eksikler", rules: ["MISSING_CRITICAL"] },
   { title: "Zamanı gelen kontroller", rules: ["CHECK_DUE"] },
   { title: "Mevsim ve hava durumu", rules: ["SEASON_WINTER", "SEASON_SUMMER", "LOCATION_RISK", "FROST_FORECAST", "HEAT_FORECAST", "STORM_FORECAST"] },
@@ -514,8 +515,9 @@ async function buildDigest(
   );
   if (score === null && !included.length && !first.length) return null;
   const unsubscribe = newActionToken({ householdId: hh.id, userId: u.id, alertId: null, action: "unsubscribe" }, now);
+  const toUse = alerts.filter((a) => a.rule === "USE_SOON" || a.rule === "EXPIRY_SOON").length;
   return {
-    subject: `[Kiler] Haftalık özet${score != null ? ` — hazırlık %${Math.round(score * 100)}` : ""}`,
+    subject: `[Kiler] Haftalık özet${toUse ? ` — ${toUse} ürünün zamanı geldi` : ""}${score != null ? ` — hazırlık %${Math.round(score * 100)}` : ""}`,
     included,
     unsubscribe,
     react: DigestEmail({

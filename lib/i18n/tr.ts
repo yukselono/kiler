@@ -125,6 +125,7 @@ export const severityLabel = {
 
 export const alertRuleLabel: Record<string, string> = {
   EXPIRY_SOON: "Tarihi yaklaşıyor",
+  USE_SOON: "Tüketmeye başlayın",
   EXPIRED_STT: "STT geçti",
   EXPIRED_TETT: "TETT geçti",
   EXPIRED_SKT: "SKT geçti",

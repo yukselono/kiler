@@ -4,6 +4,7 @@
  */
 import type { PGlite } from "@electric-sql/pglite";
 import { and, eq } from "drizzle-orm";
+import { render, toPlainText } from "react-email";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
@@ -12,7 +13,7 @@ import { evaluateHousehold } from "@/lib/services/alerts";
 import { dispatchHousehold, dispatchSlot, TOKEN_TTL_MS, UNSUBSCRIBE_TTL_MS, unsubscribeHeaders } from "@/lib/services/notify";
 import { createImportTestDb } from "../import/db";
 import { addMember, makeUser } from "../settings/db";
-import { DAY, deliveriesFor, HOUR, makeAlertingHousehold, NOW, withEnv } from "./helpers";
+import { catalogId, DAY, deliveriesFor, HOUR, makeAlertingHousehold, NOW, withEnv } from "./helpers";
 
 const mail = vi.hoisted(() => ({
   sent: [] as SendEmailInput[],
@@ -234,5 +235,36 @@ describe("dispatchHousehold: yeni hane", () => {
     expect(instantMails()).toHaveLength(1);
     const sent = (await deliveriesFor(db, ctx.userId)).filter((d) => critical.has(d.alertId) && d.channel === "instant");
     expect(sent.length).toBe(critical.size);
+  });
+});
+
+describe("haftalık özet: tüketim planı (SPEC §5.21)", () => {
+  it("tüketmeye başlanacak ürün haftada bir özete girer, anlık e-posta üretmez; konu satırında sayısı yazar", async () => {
+    const ctx = await makeAlertingHousehold(db);
+    await db.delete(schema.lot).where(eq(schema.lot.id, ctx.lotId));
+    await db.insert(schema.lot).values({
+      householdId: ctx.householdId,
+      catalogItemId: await catalogId(db, "baklagil-konservesi"),
+      quantity: 6,
+      unit: "kutu",
+      dateType: "TETT",
+      expiresOn: "2027-03-31",
+      datePrecision: "month",
+      createdBy: ctx.userId,
+      updatedBy: ctx.userId,
+    });
+    await evaluateHousehold(db, ctx.householdId, { now: NOW });
+    const digests = () => mail.sent.filter((m) => m.kind === "digest");
+    expect(await dispatchHousehold(db, ctx.householdId, NOW)).toMatchObject({ digestEmails: 1 });
+    expect(digests()).toHaveLength(1);
+    expect(digests()[0].subject).toContain("1 ürünün zamanı geldi");
+    const text = toPlainText(await render(digests()[0].react));
+    expect(text).toContain("Tüketmeye başlayın");
+    expect(text).toContain("6 kutu · TETT Mar 2027");
+    expect(instantMails().every((m) => !m.subject.includes("tüketmeye"))).toBe(true);
+
+    // Ertesi gün yinelenmez, bir sonraki özet gününde yeniden hatırlatılır
+    expect(await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + DAY))).toMatchObject({ digestEmails: 0 });
+    expect(await dispatchHousehold(db, ctx.householdId, new Date(NOW.getTime() + 5 * DAY))).toMatchObject({ digestEmails: 1 });
   });
 });

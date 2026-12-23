@@ -83,6 +83,7 @@ export async function buildAlertState(
     category: item.category,
     quantity: l.quantity,
     unit: l.unit,
+    kcalPerPack: p?.kcalPerPack ?? item.kcalPerPack,
     status: l.status,
     dateType: l.dateType,
     expiresOn: l.expiresOn,

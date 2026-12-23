@@ -40,6 +40,14 @@ export function expiredAdvice(dateType: DateType, source: "label" | "opened"): s
   return source === "opened" ? `${ADVICE.expiredOpenedPrefix} ${base}` : base;
 }
 
+export const startUsingTitle = (name: string) => `${name}: tüketmeye başlayın`;
+
+export function startUsingAdvice(tooMany: boolean): string {
+  return tooMany
+    ? "Bu miktar normal hızla tarihine yetişmez; daha sık kullanın ya da bir kısmını bağışlayın."
+    : "Öne alıp kullanmaya başlayın, bittikçe yenisini alın.";
+}
+
 export function expirySoonTitle(name: string, daysLeft: number): string {
   return daysLeft === 0 ? `${name}: tarihi bugün doluyor` : `${name}: tarihine ${daysLeft} gün kaldı`;
 }

@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, Bell, CalendarClock, ChefHat, Hourglass, IdCard, ListChecks, Printer, ReceiptText, ScanLine, Search, Settings, Snowflake, Sun, Upload } from "lucide-react";
+import { Activity, ArrowRight, Bell, ChefHat, Hourglass, IdCard, ListChecks, Printer, ReceiptText, ScanLine, Search, Settings, Snowflake, Sun, Upload } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AppBadge } from "@/components/app/app-badge";
@@ -7,7 +7,8 @@ import { LogoMark } from "@/components/app/logo";
 import { ProgressBar } from "@/components/app/score";
 import { alertLink } from "@/components/dashboard/alert-link";
 import { AutonomyDetails } from "@/components/dashboard/autonomy-card";
-import { ExpiryTimeline, Sparkline, SpendingBars } from "@/components/dashboard/charts";
+import { Sparkline, SpendingBars } from "@/components/dashboard/charts";
+import { DateTimeline } from "@/components/dashboard/date-timeline";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
 import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
 import { CardHead, headLink, PanoCard } from "@/components/dashboard/pano-card";
@@ -22,7 +23,7 @@ import type { AlertRule, SeasonPayload } from "@/lib/alerts";
 import { badgeCount } from "@/lib/alerts/badge";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todoItems } from "@/lib/dashboard/today";
-import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
+import { formatDateTr, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { isFamilyCardEmpty } from "@/lib/family-card/types";
 import { DISCLAIMER, formatNumber, seasonLabel } from "@/lib/i18n/tr";
@@ -41,6 +42,7 @@ export const metadata: Metadata = { title: "Pano" };
 const STOCK: AlertRule[] = ["MISSING_CRITICAL", "BELOW_TARGET"];
 const OWN_PLACE: AlertRule[] = [
   "EXPIRY_SOON",
+  "USE_SOON",
   "EXPIRED_STT",
   "EXPIRED_TETT",
   "EXPIRED_SKT",
@@ -173,47 +175,12 @@ export default async function DashboardPage() {
         </p>
       ) : null}
 
-      {/* Telefonda tek sütun ve öncelik sırası (kaç gün → bugün → yakında → eksik); geniş ekranda iki sütun. */}
+      {/* Telefonda tek sütun ve öncelik sırası (kaç gün → bugün → çizelge ve tüketilecekler → eksik); geniş ekranda iki sütun. */}
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[7fr_5fr] lg:items-start lg:gap-5">
         <div className="contents lg:grid lg:gap-5">
           {ps ? <SupplyHero autonomy={mainAutonomy} plan={ps.plan} score={ps.score} /> : null}
 
-          <PanoCard labelledBy="yakinda" className="order-3">
-            <CardHead
-              id="yakinda"
-              title="Yakında tüketin"
-              action={
-                d.expiring.length > 4 ? (
-                  <Link href="/envanter?tarih=soon" className={headLink}>
-                    Tümü ({d.expiring.length})
-                  </Link>
-                ) : null
-              }
-            />
-            {d.expiring.length === 0 ? (
-              <p className="text-muted-foreground">Önümüzdeki 30 günde tarihi dolan ürün yok.</p>
-            ) : (
-              <ul className="divide-y">
-                {d.expiring.slice(0, 4).map((l) => (
-                  <li key={l.id}>
-                    <Link href={`/envanter/${l.id}`} className="flex min-h-16 items-center justify-between gap-3 py-2.5">
-                      <span className="min-w-0">
-                        <span className="block leading-snug font-medium break-words">{l.title}</span>
-                        <span className="block text-sm text-muted-foreground">
-                          {formatNumber(l.quantity, 2)} {l.unit}
-                          {l.locationName ? ` · ${l.locationName}` : ""}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right whitespace-nowrap">
-                        <span className="block font-medium tabular-nums">{l.daysLeft === 0 ? "bugün" : `${l.daysLeft} gün`}</span>
-                        <span className="block text-sm text-muted-foreground">{formatLotDate(l.expiry, l.datePrecision)}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </PanoCard>
+          <DateTimeline entries={d.timeline} today={today} writable={writable} className="order-3" />
         </div>
 
         <div className="contents lg:grid lg:gap-5">
@@ -349,9 +316,6 @@ export default async function DashboardPage() {
             Hane&apos;den değiştirebilirsiniz.
           </p>
         )}
-          </MoreDetails>
-          <MoreDetails icon={CalendarClock} title="Tarih çizelgesi" note="Önümüzdeki 12 ay">
-            <ExpiryTimeline months={d.months} />
           </MoreDetails>
           {d.spending.length ? (
             <MoreDetails icon={ReceiptText} title="Harcama" note="Siparişlerden">

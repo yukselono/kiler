@@ -19,12 +19,14 @@ import { orderDueRule } from "./rules/orders";
 import { quakeRule } from "./rules/quake";
 import { seasonRules } from "./rules/season";
 import { stockRules } from "./rules/stock";
+import { useSoonRule } from "./rules/useSoon";
 import { weatherRules } from "./rules/weather";
 
 export type RuleFn = (ctx: RuleContext) => AlertCandidate[];
 
 export const RULE_FUNCTIONS: readonly RuleFn[] = [
   expiryRules, // EXPIRY_SOON, EXPIRED_STT, EXPIRED_TETT, EXPIRED_SKT
+  useSoonRule, // USE_SOON
   stockRules, // MISSING_CRITICAL, BELOW_TARGET
   noDateRule, // NO_DATE
   checkDueRule, // CHECK_DUE

@@ -1,11 +1,13 @@
-/** Pano verisi (SPEC §5.13): skorlar, "bu hafta" kartları, mevsim, 12 aylık tarih çizelgesi, harcama. */
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+/** Pano verisi (SPEC §5.13): skorlar, "bu hafta" kartları, mevsim, tarih çizelgesi, harcama. */
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { alertParams } from "@/lib/alerts/rules/common";
 import { isBuyable } from "@/lib/catalog/buyable";
-import { addDays, annualDate, monthKey, parseIso } from "@/lib/dates";
+import { addDays, annualDate, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
-import { catalogItem, check, location, lot, orderLine, orders, product, scoreSnapshot } from "@/lib/db/schema";
+import { alert, catalogItem, check, location, lot, orderLine, orders, product, scoreSnapshot } from "@/lib/db/schema";
 import { checkKindLabel } from "@/lib/i18n/tr";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
+import { buildUsePlan } from "@/lib/inventory/use-plan";
 import { openAlerts } from "./alerts";
 import { activePlans, loadHouseholdModel, primaryPlan } from "./model";
 import { getPlanStock } from "./targets";
@@ -37,7 +39,7 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
   const stocks = await Promise.all(plans.map((p) => getPlanStock(db, model, p, today)));
   const primaryStock = stocks.find((s) => s.plan.id === primary?.id) ?? stocks[0] ?? null;
 
-  const [lotRows, checkRows, spendRows, history, alerts] = await Promise.all([
+  const [lotRows, checkRows, spendRows, history, alerts, closedAlerts] = await Promise.all([
     db
       .select({ lot, item: catalogItem, product, location })
       .from(lot)
@@ -74,6 +76,16 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
           .limit(60)
       : Promise.resolve([]),
     openAlerts(db, householdId),
+    db
+      .select({ subjectId: alert.subjectId })
+      .from(alert)
+      .where(
+        and(
+          eq(alert.householdId, householdId),
+          inArray(alert.rule, ["USE_SOON", "EXPIRY_SOON"]),
+          or(eq(alert.state, "acknowledged"), and(eq(alert.state, "snoozed"), gt(alert.snoozeUntil, new Date()))),
+        ),
+      ),
   ]);
 
   const lotView = lotRows.map(({ lot: l, item, product: p, location: loc }) => ({
@@ -91,28 +103,42 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
     dateStatus: dateStatus(l, today),
   }));
 
-  const expiring = lotView
-    .filter((l) => l.daysLeft !== null && l.daysLeft >= 0 && l.daysLeft <= 30)
-    .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
   const expired = lotView.filter((l) => l.daysLeft !== null && l.daysLeft < 0).sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
 
-  // 12 aylık çizelge: bu aydan başlayarak her ay kaç lotun tarihi doluyor.
-  const months: { key: string; count: number; critical: number }[] = [];
-  const { y, m } = parseIso(today);
-  for (let i = 0; i < 12; i++) {
-    const mm = ((m - 1 + i) % 12) + 1;
-    const yy = y + Math.floor((m - 1 + i) / 12);
-    months.push({ key: `${yy}-${String(mm).padStart(2, "0")}`, count: 0, critical: 0 });
-  }
-  const monthIdx = new Map(months.map((mo, i) => [mo.key, i]));
-  for (const l of lotRows) {
-    const exp = effectiveExpiry(l.lot);
-    if (!exp) continue;
-    const i = monthIdx.get(monthKey(exp));
-    if (i === undefined) continue;
-    months[i].count++;
-    if (l.item.defaultPriority === "kritik") months[i].critical++;
-  }
+  // Tarih çizelgesi ve tüketim planı (SPEC §5.21): USE_SOON uyarısıyla aynı hesap.
+  const params = alertParams(model.params);
+  const hidden = new Set(closedAlerts.map((a) => a.subjectId));
+  const lotById = new Map(lotRows.map((r) => [r.lot.id, r]));
+  const viewById = new Map(lotView.map((l) => [l.id, l]));
+  const timeline = buildUsePlan(
+    lotRows.map(({ lot: l, item, product: p }) => ({
+      id: l.id,
+      slug: item.slug,
+      name: viewById.get(l.id)?.title ?? item.name,
+      category: item.category,
+      quantity: l.quantity,
+      unit: l.unit,
+      kcalPerPack: p?.kcalPerPack ?? item.kcalPerPack,
+      dateType: l.dateType,
+      expiry: effectiveExpiry(l),
+    })),
+    today,
+    { packsPerMonth: params.usePacksPerMonth, marginDays: params.useMarginDays, people: model.people.length },
+  ).map((e) => {
+    const { lot: l } = lotById.get(e.lotId)!;
+    return {
+      ...e,
+      title: viewById.get(e.lotId)?.title ?? "",
+      locationName: viewById.get(e.lotId)?.locationName ?? null,
+      catalogItemId: l.catalogItemId,
+      quantity: l.quantity,
+      unit: l.unit,
+      // Açılmış lotta sınır gün hassasiyetindedir
+      datePrecision: e.expiry === l.expiresOn ? l.datePrecision : ("day" as const),
+      /** "Gördüm" denmiş ya da ertelenmiş uyarı */
+      hidden: hidden.has(e.lotId),
+    };
+  });
 
   const checks = checkRows.map(({ check: c, item, location: loc, lot: l }) => ({
     id: c.id,
@@ -161,9 +187,8 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
     primaryStock,
     otherStocks: stocks.filter((s) => s !== primaryStock),
     lotCount: lotRows.length,
-    expiring,
     expired,
-    months,
+    timeline,
     checks,
     criticalGaps,
     spending: [...spending.entries()].sort((a, b) => b[1] - a[1]),

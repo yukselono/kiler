@@ -439,6 +439,8 @@ export const PARAM_SECTIONS: ParamSection[] = [
             max: 730,
             hint: "Yukarıdaki eşiklerden hangilerinde anlık e-posta gider. Boş: yalnızca haftalık özet.",
           },
+          n("alerts.usePacksPerMonth", "Bir üründen ayda tüketilen", "paket", 0.5, 60, "Tüketmeye başlama zamanı buna göre hesaplanır. Çok üründe “başlayın” uyarısı erken geliyorsa artırın."),
+          int("alerts.useMarginDays", "Tarihten önce bitirme payı", "gün", 0, 365, "Ürün, son tarihinden bu kadar gün önce bitecek şekilde planlanır."),
           pct("alerts.belowTargetRatio", "Hedefin altında uyarısı", 0, 1, "Kritik olmayan kalemler bu oranın altına inince özete eklenir."),
           int("alerts.noDateGraceDays", "Tarih girilmemiş lot için bekleme", "gün", 0, 365),
         ],

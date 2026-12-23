@@ -191,6 +191,10 @@ export interface Params {
     expiryThresholds: number[];
     /** Bu eşiklerde anlık e-posta */
     instantExpiryThresholds: number[];
+    /** Tüketim planı: bir üründen ayda kaç paket tüketilir (kg ve L: 1 birim = 1 paket) */
+    usePacksPerMonth: number;
+    /** Tüketim planı: son tarihten kaç gün önce bitmiş olsun */
+    useMarginDays: number;
     /** BELOW_TARGET oranı */
     belowTargetRatio: number;
     /** NO_DATE: tarih girilmemiş lot için bekleme (gün) */
@@ -372,6 +376,8 @@ export const DEFAULT_PARAMS: Params = {
   alerts: {
     expiryThresholds: [60, 30, 14, 7],
     instantExpiryThresholds: [14, 7],
+    usePacksPerMonth: 2,
+    useMarginDays: 30,
     belowTargetRatio: 0.8,
     noDateGraceDays: 7,
     checkIntervals: {

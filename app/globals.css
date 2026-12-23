@@ -241,14 +241,6 @@
   transform-origin: center;
   animation: kiler-twinkle 2.8s ease-in-out infinite;
 }
-/* Grafiklerde renge ek ayırt edici: çapraz çizgili desen (ör. kritik kalemli sütunlar) */
-.kiler-stripes {
-  background-image: repeating-linear-gradient(
-    135deg,
-    transparent 0 4px,
-    color-mix(in oklch, var(--foreground) 40%, transparent) 4px 6px
-  );
-}
 /* Panodaki öne çıkan kart */
 .kiler-hero {
   background-image: linear-gradient(135deg, var(--hero-1), var(--hero-2) 55%, var(--hero-3));

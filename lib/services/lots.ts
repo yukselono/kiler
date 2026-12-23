@@ -270,7 +270,7 @@ export async function updateLot(
   }
   if ("expiresOn" in set || "dateType" in set) {
     // Tarihi değişen lotun eski eşik uyarıları bir sonraki değerlendirmede yeniden üretilir; eskileri kapat.
-    await resolveLotAlerts(db, householdId, lotId, ["EXPIRY_SOON", "EXPIRED_STT", "EXPIRED_TETT", "EXPIRED_SKT", "NO_DATE"]);
+    await resolveLotAlerts(db, householdId, lotId, ["EXPIRY_SOON", "USE_SOON", "EXPIRED_STT", "EXPIRED_TETT", "EXPIRED_SKT", "NO_DATE"]);
   }
   return { lot: row, conflicts };
 }

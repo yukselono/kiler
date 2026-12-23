@@ -19,6 +19,7 @@ import type { StorageRiskKind, StorageRiskSeverity } from "@/lib/season/sensitiv
 /** SPEC §7.1 sırasıyla (sıralamada ikinci anahtar). *_FORECAST: Open-Meteo tahminine dayalı hava uyarıları. */
 export const ALERT_RULES = [
   "EXPIRY_SOON",
+  "USE_SOON",
   "EXPIRED_STT",
   "EXPIRED_TETT",
   "EXPIRED_SKT",
@@ -65,6 +66,8 @@ export interface AlertLot {
   category: string;
   quantity: number;
   unit: string;
+  /** Paket kalorisi (ürün, yoksa katalog) — USE_SOON */
+  kcalPerPack?: number | null;
   /** Yalnızca active | opened | in_bag lotlar değerlendirilir; diğerleri yok sayılır */
   status: LotStatus;
   dateType: DateType;
@@ -258,6 +261,18 @@ export type ExpiryPayload = {
   advice: string;
 };
 
+/** USE_SOON: tüketmeye başlama zamanı (SPEC §5.21) */
+export type UseSoonPayload = {
+  lot: AlertLotRef;
+  effectiveExpiry: string;
+  effectiveExpiryText: string;
+  /** Hesaplanan en geç başlangıç günü */
+  startOn: string;
+  /** Bu hızla son tarihe kadar yetişmez */
+  tooMany: boolean;
+  advice: string;
+};
+
 export type NoDatePayload = {
   lot: AlertLotRef;
   /** Lot eklendiğinden beri geçen gün */
@@ -437,6 +452,7 @@ export type OrderDuePayload = {
 
 export interface AlertPayloadMap {
   EXPIRY_SOON: ExpiryPayload;
+  USE_SOON: UseSoonPayload;
   EXPIRED_STT: ExpiryPayload;
   EXPIRED_TETT: ExpiryPayload;
   EXPIRED_SKT: ExpiryPayload;

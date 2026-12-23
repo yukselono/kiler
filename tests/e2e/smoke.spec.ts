@@ -1,6 +1,9 @@
 /** Ana ekranlar açılıyor mu (mobil görünüm)? */
 import { expect, test } from "@playwright/test";
-import { waitForHydration } from "./helpers";
+import { eq } from "drizzle-orm";
+import { addDays, todayInTz } from "@/lib/dates";
+import * as schema from "@/lib/db/schema";
+import { openDb, waitForHydration } from "./helpers";
 
 test("pano, plan ve liste açılır", async ({ page }) => {
   await page.goto("/pano");
@@ -37,4 +40,30 @@ test("manifest ve service worker sunulur", async ({ request }) => {
   const sw = await request.get("/serwist/sw.js");
   expect(sw.ok()).toBeTruthy();
   expect(sw.headers()["content-type"]).toContain("javascript");
+});
+
+test("panoda tarih çizelgesi: tüketmeye başlanacak ürün görünür ve yenisi listeye eklenir", async ({ page }) => {
+  // 300 gün sonra dolan 19 paket: ayda 2 ile yetişir ama başlama zamanı gelmiştir
+  const expiresOn = addDays(todayInTz(), 300);
+  await page.goto("/envanter/yeni?kalem=kedi-mamasi-kuru&miktar=19");
+  await page.getByTestId("lot-save").click();
+  await page.waitForURL(/\/envanter\/[0-9a-f-]{36}/);
+  const { pool, db } = openDb();
+  try {
+    await db
+      .update(schema.lot)
+      .set({ status: "active", quantity: 19, unit: "adet", dateType: "TETT", expiresOn, datePrecision: "day" })
+      .where(eq(schema.lot.id, page.url().match(/[0-9a-f-]{36}/)![0]));
+  } finally {
+    await pool.end();
+  }
+  await page.goto("/pano");
+  const card = page.getByTestId("date-timeline").locator("..");
+  await expect(card.getByRole("heading", { name: "Tüketin ve yenileyin" })).toBeVisible();
+  const add = card.getByRole("button", { name: /Yenisini listeye ekle: .*mama/i }).first();
+  const more = card.getByText(/ürün daha$/);
+  if ((await more.count()) && !(await add.isVisible())) await more.click();
+  await waitForHydration(add);
+  await add.click();
+  await expect(page.getByText(/Alışveriş listesine eklendi|Zaten listede/).first()).toBeVisible();
 });

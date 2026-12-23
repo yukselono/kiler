@@ -259,7 +259,7 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 
 - **Hazırlık skoru:** `Σ(ağırlık × min(1, mevcut/hedef)) / Σ ağırlık`; ağırlıklar Kritik 3, Önemli 2, İyi olur 1. Ayrıca yalnızca Kritik kalemler için ayrı yüzde.
 - **Bu hafta:** Tarihi 30 gün içinde dolacaklar, zamanı gelen kontroller, kritik eksikler, mevsim kartı.
-- **Tarih zaman çizelgesi:** Önümüzdeki 12 ay için her ay kaç lotun tarihi doluyor; planlı tüketim ve yenileme için.
+- **Tarih çizelgesi:** Tarihli lotlar ortak bir zaman ekseninde; altında tüketmeye başlanacaklar ve sıradakiler (§5.21).
 - **Harcama:** Sipariş tutarlarının toplamı, kategoriye göre.
 - **İlk adımlar:** Yeni hanede panonun en üstünde altı adımlık kart (ilerleme çubuğuyla): stoğu girin, eksikleri alışveriş listesine ekleyin, aile kartını doldurun, konumlara QR etiketi yapıştırın, telefon bildirimlerini açın, hane üyesi davet edin. Her adımın tamamı veriden çıkarılır (lot var mı, liste kullanıldı mı, kart dolu mu, etiket PDF'i en az bir kez indirildi mi, bu kullanıcının anlık bildirim aboneliği var mı, haneye ikinci üye ya da davet var mı). Hepsi bitince ya da kart kapatılınca görünmez (kapatma "Geri al" ile geri alınır). İzleyicilere gösterilmez.
 
@@ -308,6 +308,17 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 - Eşleştirme: Claude (etiket okumayla aynı model, kota ve sınırlar) her satır için stoktaki kaydı, katalog kalemini ve kategoriyi önerir. Yalnızca ürün satırları, kayıtların adı, miktarı, tarihi ve fiş/fatura satırı gönderilir; kullanıcının kayda yazdığı not gönderilmez. Yapay zekâ kapalı, meşgul ya da hakkı doluysa ad benzerliği kullanılır ve ekranda söylenir. Bir kayıt en çok bir satıra verilir.
 - Gözden geçirme: her satırda "Güncellenir", "Yeni" ya da "Aynı" ve önce → sonra değerleri görünür; "Düzelt" ile kayıt, miktar ve tarih değiştirilir. Kayıt ölçüyle (g, L) tutuluyorsa paket sayısı paket boyutuyla çevrilir; boyut bilinmiyorsa kayıttaki miktar kalır.
 - "Envantere işle" tek işlemde yazar: eşleşen kaydın yalnızca miktarı ve tarihi değişir (geçmişe yazılır), diğerleri seçilen konumda yeni kayıt olur ve alışveriş listesinden düşer (§5.6). Genel bir kalemde açılan yeni kayıt nottaki adı ürün adı olarak alır. Tarih türü kaydın, yoksa kalemin türüdür.
+
+### 5.21 Tüketim planı ve tarih çizelgesi
+
+Son güne yakın gelen uyarı, birden çok paketi bitirmeye yetmez. Bu yüzden her lot için **tüketmeye başlama günü** hesaplanır (`lib/inventory/use-plan.ts`; pano ve `USE_SOON` uyarısı aynı hesabı kullanır):
+
+- **Tüketilen ürün (STT/TETT):** bitiş hedefi = son tarih − 30 gün pay; başlangıç = bitiş − miktar ÷ aylık hız. Hız varsayılanı ürün başına ayda 2 paket (kg ve L: 1 birim = 1 paket; kcal ile girilen stok paket kalorisine bölünür), içme suyunda kişi başı günde 1,5 L. Örnek: 4 kutu nohut, Kasım 2027 → eylül başı. Hız ve pay Ayarlar → Katsayılar'dan değişir.
+- **Aynı üründen birden çok lot:** ilk giren ilk çıkar; öndeki lot, sonrakine yer açacak kadar erken başlar.
+- **Yetişmeyecek miktar:** "daha sık kullanın ya da bir kısmını bağışlayın" denir.
+- **Değiştirilen ürün (ilaç, pil, filtre):** miktardan bağımsız, 60 gün kala "yenisini alın".
+- **Pano:** her satır bir lot; çubuk bugünden son tarihe uzanır, koyu bölümü tüketme zamanıdır (en çok 36 ay). Altında "Tüketin ve yenileyin" ("Listeye ekle" yenisini listeye yazar) ve sıradakiler. "Gördüm" denen ya da ertelenen uyarı, son 30 güne kadar burada da görünmez.
+- **E-posta:** haftalık özetin "Tüketmeye başlayın" bölümü; konu satırında zamanı gelen ürün sayısı yazar.
 
 ---
 
@@ -463,6 +474,7 @@ Hane: **Yetişkin A** (erkek, 40), **Yetişkin B** (kadın, 35, emziriyor), **Be
 | Kod | Tetikleyici | Varsayılan eşik | Önem | Kanal |
 |---|---|---|---|---|
 | `EXPIRY_SOON` | Lotun tarihi yaklaşıyor | 60, 30, 14, 7 gün (her eşikte bir kez) | 14 ve 7 gün: yüksek | Özet; 14 ve 7 gün anlık |
+| `USE_SOON` | Miktarı tarihine kadar bitirmek için tüketmeye başlama zamanı (§5.21) | 60 günden uzak tarihler; sonrasını `EXPIRY_SOON` üstlenir | Orta | Özet: "öne alın, bittikçe yenisini alın" |
 | `EXPIRED_STT` | STT geçti | 0 gün | Kritik | Anlık: "tüketmeyin, atın" |
 | `EXPIRED_TETT` | TETT geçti | 0 gün | Orta | Özet: "kalite düşmüş olabilir; kontrol edip tüketin ya da yenileyin" |
 | `EXPIRED_SKT` | Gıda dışı SKT geçti (ilaç, CO sensörü, yangın tüpü) | 0 gün | Kritik | Anlık |
@@ -528,7 +540,7 @@ Uygulamada aç: https://…/lots?ids=…
 Bildirim ayarları · Abonelikten çık
 ```
 
-Haftalık özet bölümleri: hazırlık skoru (geçen haftaya göre değişim), tarihi yaklaşanlar, kritik eksikler, zamanı gelen kontroller, mevsim kartı, "önce bunu tüket" listesi.
+Haftalık özet bölümleri: hazırlık skoru (geçen haftaya göre değişim), tarihi yaklaşanlar, tüketmeye başlanacaklar, kritik eksikler, zamanı gelen kontroller, mevsim kartı, "önce bunu tüket" listesi.
 
 - **E-postadaki düğmeler:** İmzalı, tek kullanımlık, 7 gün geçerli bağlantılar. Tehlikeli olmayan işlemler (tüketildi, ertele, listeye ekle) girişsiz yapılabilir; silme ya da paylaşım gibi işlemler giriş ister.
 - Her e-postada abonelikten çıkma bağlantısı; kişisel bildirim ayarları.
@@ -692,7 +704,7 @@ erDiagram
 Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano, kesinti modu, plan, liste ve ayarlar iki sütun olur.
 
 1. **Karşılama (ilk kurulum):** hane adı → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → plan ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
-2. **Pano:** yeni hanede "İlk adımlar" kartı; su ve gıdanın kaç gün yeteceği (kavanozlar) ile hazırlık skoru (genel ve yalnızca Kritik); "Bugün" (tarihi geçenler, zamanı gelen kontroller, önemli uyarılar), "Yakında tüketin" ve kritik eksik kartları; "Daha fazlası" listesinde uyarılar, aile kartı, tarifler, hesabın gerekçesi, mevsim ve tarih çizelgesi; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
+2. **Pano:** yeni hanede "İlk adımlar" kartı; su ve gıdanın kaç gün yeteceği (kavanozlar) ile hazırlık skoru (genel ve yalnızca Kritik); "Bugün" (tarihi geçenler, zamanı gelen kontroller, önemli uyarılar), tarih çizelgesi (altında tüketilecek ve yenilenecekler) ve kritik eksik kartları; "Daha fazlası" listesinde uyarılar, aile kartı, tarifler, hesabın gerekçesi ve mevsim; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
 3. **Plan ve öneriler:** üstte tek cümle ("58 kalemin 9'u tamam"), altında kritik eksikler (su ve gıda önce), sonra kapalı gelen kategoriler; filtreli bağlantıda (`?goster=kritik|eksik`) kategoriler açıktır. Satırda mevcut / hedef ve eksik; dokununca gerekçe, hesap, "Listeye ekle", hedefi değiştirme ve tercihler açılır. Süre (3 gün · 1 hafta · 2 hafta · 1 ay · 3 ay · 1 yıl · özel) ve senaryo "Planı düzenle" çekmecesindedir. Bütçe, hesabın dayandığı bilgiler ve döner kiler takvimi "Daha fazlası"nda.
 4. **Envanter:** arama ve tek "Filtrele" düğmesi (gruplama: kategori ya da konum; kategori, konum, tarih durumu, öncelik, tüketilenler); açık filtreler dokununca kalkan etiketlerdir. Satırda solda ad, miktar ve yer, sağda kalan süre ve tarih; geniş ekranda sütunlu tablo. Lot detayı (geçmişiyle).
 5. **Tur modu:** konum seç / QR okut → büyük kartlar → ay/yıl seçici, −/+, taşı, tüketildi; barkodla ekle; tur özeti.

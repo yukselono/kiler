@@ -182,6 +182,8 @@ alerts:
   instantExpiryThresholds:
     - 14
     - 7
+  usePacksPerMonth: 2
+  useMarginDays: 30
   belowTargetRatio: 0.8
   noDateGraceDays: 7
   checkIntervals:
