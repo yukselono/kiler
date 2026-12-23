@@ -312,6 +312,7 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 ### 5.19 Ana ekran kısayolları ve rozet
 
 - Yüklü uygulamanın simgesine basılı tutunca (Android ilk dördünü gösterir): Ara, Tur modu, Fişten toplu ekle, Kesinti modu, Deprem sonrası, Alışveriş listesi, Envanter. Simgeler uygulama içi simgelerden üretilir (`pnpm brand:shortcuts`).
+- **Açılış logosu:** Ana ekrandan açılınca sayfa gelene kadar kavanoz ve "kiler" yazısı görünür. iPhone'da ekran boyuna ve sistem temasına göre hazır görsel (`lib/splash.ts`, `pnpm brand:splash`), Android'de manifest'teki simge. Sayfanın içinde perde ya da animasyon yoktur; açılışı bekletmez. Görseller çevrimdışı önbelleğe alınmaz, iOS kendisi saklar.
 - Rozet (Badging API; destekleyen yüklü uygulamalarda): açık önemli uyarı sayısı (anlık kanaldaki uyarılar ve yakın deprem). Pano açılınca ve bildirim gelince güncellenir; sayı sıfırsa rozet kalkar.
 
 ### 5.20 Nottan güncelleme

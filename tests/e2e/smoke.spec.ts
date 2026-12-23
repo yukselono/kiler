@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { addDays, todayInTz } from "@/lib/dates";
 import * as schema from "@/lib/db/schema";
 import { openDb, waitForHydration } from "./helpers";
+import { splashFile, splashScreens } from "@/lib/splash";
 
 test("pano, plan ve liste açılır", async ({ page }) => {
   await page.goto("/pano");
@@ -37,7 +38,18 @@ test("manifest ve service worker sunulur", async ({ request }) => {
     expect(icon.ok(), s.icons[0].src).toBeTruthy();
     expect(icon.headers()["content-type"]).toContain("image/png");
   }
+  // iPhone açılış logosu: her ekran boyu için gerçek boyutta görsel; çevrimdışı önbelleğe girmez
+  const html = await (await request.get("/giris")).text();
+  expect(html).toContain('name="apple-mobile-web-app-capable"');
+  for (const [w, h, dpr] of splashScreens)
+    for (const theme of ["light", "dark"] as const) {
+      const file = splashFile(w, h, dpr, theme);
+      expect(html).toContain(file);
+      const png = await (await request.get(file)).body();
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([w * dpr, h * dpr]);
+    }
   const sw = await request.get("/serwist/sw.js");
+  expect(await sw.text()).not.toContain("/splash/");
   expect(sw.ok()).toBeTruthy();
   expect(sw.headers()["content-type"]).toContain("javascript");
 });

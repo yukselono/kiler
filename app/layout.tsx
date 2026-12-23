@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { SiteAnalytics } from "@/components/app/site-analytics";
 import { Providers } from "@/components/providers";
 import { env, isProductionDeployment } from "@/lib/env";
+import { startupImages } from "@/lib/splash";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
   title: { default: "Kiler", template: "%s · Kiler" },
   description,
   applicationName: "Kiler",
-  appleWebApp: { capable: true, title: "Kiler", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Kiler", statusBarStyle: "default", startupImage: startupImages },
+  // Next yalnızca `mobile-web-app-capable` yazar; iOS açılış görselini eski adlı etiket yoksa göstermeyebiliyor.
+  other: { "apple-mobile-web-app-capable": "yes" },
   formatDetection: { telephone: false },
   openGraph: { type: "website", locale: "tr_TR", siteName: "Kiler", title: "Kiler", description },
   twitter: { card: "summary_large_image", title: "Kiler", description },

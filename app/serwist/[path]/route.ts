@@ -20,6 +20,8 @@ function offlineRevision() {
 const serwist = createSerwistRoute({
   swSrc: "app/sw.ts",
   useNativeEsbuild: true,
+  // iPhone açılış görselleri: her telefona yalnızca kendi boyu gerekir, onu da iOS saklar
+  globIgnores: ["**/node_modules/**/*", "public/splash/**/*"],
   additionalPrecacheEntries: [{ url: "/cevrimdisi", revision: offlineRevision() }],
 });
 
