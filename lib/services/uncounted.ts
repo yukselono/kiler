@@ -1,5 +1,5 @@
 /** Plana sayılmayan kayıtlar (SPEC §5.4): bulma ve kaydı doğru kaleme bağlama. */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { TASK_CATEGORY } from "@/lib/catalog/buyable";
 import type { Db } from "@/lib/db/client";
 import { catalogItem, lot, product } from "@/lib/db/schema";
@@ -32,6 +32,7 @@ export async function uncountedLots(db: Db, model: HouseholdModel, stock: PlanSt
       unit: r.lot.unit,
       location: r.location?.name ?? null,
       inBag: r.lot.status === "in_bag",
+      notItemIds: r.lot.notItemIds,
     })),
   });
 }
@@ -64,4 +65,18 @@ export async function countLotToward(db: Db, householdId: string, userId: string
       settled: await settleListForLot(tx, householdId, userId, updated),
     };
   });
+}
+
+/**
+ * Yanlış öneriyi gizler ya da geri getirir. Kaydın kendisi (miktar, sürüm, geçmiş) değişmez; gizleme bütün hanede geçerlidir.
+ * Dizi tek sorguda değişir: aynı anda gizlenen iki öneri birbirini ezmez.
+ */
+export async function setSuggestionHidden(db: Db, householdId: string, lotId: string, itemId: string, hidden: boolean): Promise<void> {
+  const without = sql`array_remove(${lot.notItemIds}, ${itemId}::uuid)`;
+  const rows = await db
+    .update(lot)
+    .set({ notItemIds: hidden ? sql`array_append(${without}, ${itemId}::uuid)` : without, updatedAt: sql`${lot.updatedAt}` })
+    .where(and(eq(lot.id, lotId), eq(lot.householdId, householdId)))
+    .returning({ id: lot.id });
+  if (!rows.length) throw new CountTowardError("Kayıt bulunamadı.");
 }

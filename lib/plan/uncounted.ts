@@ -20,6 +20,8 @@ export interface UncountedLotInput {
   unit: string;
   location: string | null;
   inBag: boolean;
+  /** Kullanıcının gizlediği öneriler (kalem kimlikleri) */
+  notItemIds: readonly string[];
 }
 
 export interface UncountedItem {
@@ -108,7 +110,7 @@ export function findUncounted(input: { lines: readonly Line[]; lots: readonly Un
     for (const name of new Set([lot.title, lot.receiptText, lot.itemName])) {
       if (!name) continue;
       const g = guess(name, lot.category);
-      if (!g || g.item.id === lot.itemId) continue;
+      if (!g || g.item.id === lot.itemId || lot.notItemIds.includes(g.item.id)) continue;
       const line = lineByItem.get(g.item.id);
       if (!line || line.gap <= 0) continue;
       // Kayıt planda başka bir kaleme sayılıyorsa çok emin olmadan yerinden oynatılması önerilmez

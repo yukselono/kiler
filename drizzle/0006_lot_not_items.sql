@@ -1,0 +1,1 @@
+ALTER TABLE "lot" ADD COLUMN "not_item_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

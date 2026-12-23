@@ -12,7 +12,7 @@ import { type PlanForm, planSchema } from "@/lib/schemas";
 import { deletePlan, upsertPlan } from "@/lib/services/household";
 import { addToList, type ListAddInput, listAddItemsSchema } from "@/lib/services/list";
 import { recomputeTargets } from "@/lib/services/targets";
-import { countLotToward, CountTowardError, type CountTowardResult } from "@/lib/services/uncounted";
+import { countLotToward, CountTowardError, type CountTowardResult, setSuggestionHidden } from "@/lib/services/uncounted";
 
 /* Girdi doğrulaması: geçersiz uuid veritabanına gitmesin (500 yerine anlaşılır hata), sayılar sonlu ve sınırlı. */
 const planIdSchema = z.uuid("Plan bulunamadı.");
@@ -166,5 +166,18 @@ export async function countLotTowardAction(lotId: string, catalogItemId: string)
     });
     refresh();
     return res;
+  });
+}
+
+/** "Bu kaleme say" önerisini gizler (`hidden: false` → geri getirir). */
+export async function hideSuggestionAction(lotId: string, catalogItemId: string, hidden = true): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const id = parse(z.uuid("Kayıt bulunamadı."), lotId);
+    await setSuggestionHidden(db, ctx.householdId, id, parse(itemIdSchema, catalogItemId), hidden === true).catch((e: unknown) => {
+      throw e instanceof CountTowardError ? new UserError(e.message) : e;
+    });
+    refresh();
+    return undefined;
   });
 }

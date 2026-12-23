@@ -10,7 +10,7 @@ import { createLot, type LotCreateInput, updateLot } from "@/lib/services/lots";
 import { loadHouseholdModel } from "@/lib/services/model";
 import { addReceiptLots } from "@/lib/services/receipt";
 import { getPlanStock, recomputeTargets } from "@/lib/services/targets";
-import { CountTowardError, countLotToward, uncountedLots } from "@/lib/services/uncounted";
+import { CountTowardError, countLotToward, setSuggestionHidden, uncountedLots } from "@/lib/services/uncounted";
 import { createImportTestDb } from "../import/db";
 import { makeUser } from "../settings/db";
 import { catalogId, onboard, TODAY } from "./helpers";
@@ -83,6 +83,22 @@ describe("plana sayılmayan kayıtlar", () => {
     await add("kuru-gida", { quantity: 1, unit: "kg" });
     expect((await read()).found.map((f) => f.title)).toEqual(["Ever Clean kedi kumu"]);
     expect((await read(true)).found).toEqual([]);
+  });
+
+  it("gizlenen öneri bir daha çıkmaz, geri alınabilir; kaydın sürümü değişmez, başka hane gizleyemez", async () => {
+    const { id, read, receipt } = await setup();
+    await receipt("Kedi kumu", "Hijyen", 10, "kg");
+    const [s] = (await read()).found;
+    const lotRow = async () => (await db.select().from(schema.lot).where(eq(schema.lot.id, s.lotId)))[0];
+    const { version, updatedAt } = await lotRow();
+    await setSuggestionHidden(db, id, s.lotId, s.itemId, true);
+    await setSuggestionHidden(db, id, s.lotId, s.itemId, true);
+    expect((await read()).found).toEqual([]);
+    expect(await lotRow()).toMatchObject({ version, updatedAt, notItemIds: [s.itemId] });
+    const other = await setup();
+    await expect(setSuggestionHidden(db, other.id, s.lotId, s.itemId, false)).rejects.toBeInstanceOf(CountTowardError);
+    await setSuggestionHidden(db, id, s.lotId, s.itemId, false);
+    expect((await read()).found).toHaveLength(1);
   });
 
   it("başka hanenin kaydı ve kalemi reddedilir", async () => {

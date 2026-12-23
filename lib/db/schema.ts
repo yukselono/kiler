@@ -458,6 +458,8 @@ export const lot = pgTable(
     orderLineId: uuid("order_line_id"),
     note: text("note"),
     needsCheck: boolean("needs_check").notNull().default(false),
+    /** Kullanıcının "bu kalem değil" dediği plan kalemleri: planda bir daha önerilmez (SPEC §5.4) */
+    notItemIds: uuid("not_item_ids").array().notNull().default(sql`'{}'::uuid[]`),
     lastVerifiedAt: ts("last_verified_at"),
     createdAt: createdAt(),
     createdBy: text("created_by"),

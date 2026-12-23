@@ -43,6 +43,13 @@
       "when": 1797257298991,
       "tag": "0005_quake",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798033200426,
+      "tag": "0006_lot_not_items",
+      "breakpoints": true
     }
   ]
 }

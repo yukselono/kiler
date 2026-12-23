@@ -4,7 +4,7 @@
 import { ChevronDown, Link2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { updateLotAction } from "@/app/(app)/envanter/actions";
-import { countLotTowardAction } from "@/app/(app)/plan/actions";
+import { countLotTowardAction, hideSuggestionAction } from "@/app/(app)/plan/actions";
 import { TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { showSettledToast } from "@/components/app/settled-toast";
@@ -26,6 +26,13 @@ export function UncountedRow({ u, writable, showItem }: { u: UncountedLot; writa
       success: `${u.title} artık bu kaleme sayılıyor.`,
       undo: (d) => ({ action: () => updateLotAction(u.lotId, d.prev), success: "Kayıt eski kalemine döndü." }),
       onSuccess: (d) => showSettledToast(d.settled),
+    });
+  }
+
+  function hide() {
+    void run(() => hideSuggestionAction(u.lotId, u.itemId), {
+      success: "Öneri gizlendi.",
+      undo: { action: () => hideSuggestionAction(u.lotId, u.itemId, false), success: "Öneri geri geldi." },
     });
   }
 
@@ -57,9 +64,14 @@ export function UncountedRow({ u, writable, showItem }: { u: UncountedLot; writa
           : `${amount} kaç ${u.askUnit} ediyor, bilinmiyor.${writable ? " Ambalajda yazan toplamı girin." : ""}`}
       </p>
       {!writable ? null : u.reason === "item" ? (
-        <Button variant="outline" className="h-11" disabled={pending} onClick={count}>
-          <Link2 /> Bu kaleme say
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" className="h-11" disabled={pending} onClick={count}>
+            <Link2 /> Bu kaleme say
+          </Button>
+          <Button variant="ghost" className="h-11" disabled={pending} onClick={hide}>
+            Öneriyi gizle
+          </Button>
+        </div>
       ) : (
         <form
           onSubmit={(e) => {
