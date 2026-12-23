@@ -5,6 +5,7 @@
  * aynı ürün için iki uyarı birden durmaz. Haftalık özetle gider. Eşik = son tarih: tarih değişirse yeni uyarı açılır.
  */
 import { buildUsePlan } from "@/lib/inventory/use-plan";
+import { eaterCount } from "@/lib/inventory/use-rate";
 import { formatDateTr } from "@/lib/dates";
 import { startUsingAdvice, startUsingTitle } from "@/lib/alerts/messages";
 import type { AlertCandidate } from "@/lib/alerts/types";
@@ -16,7 +17,7 @@ export function useSoonRule(ctx: RuleContext): AlertCandidate[] {
   const plan = buildUsePlan(
     ctx.activeLots.map((l) => ({ ...l, expiry: effectiveExpiry(l)?.date ?? null })),
     ctx.today,
-    { packsPerMonth: usePacksPerMonth, marginDays: useMarginDays, people: ctx.state.people?.length ?? 1 },
+    { packsPerMonth: usePacksPerMonth, marginDays: useMarginDays, people: eaterCount(ctx.state.people ?? [], ctx.today) },
   );
   const out: AlertCandidate[] = [];
   for (const e of plan) {

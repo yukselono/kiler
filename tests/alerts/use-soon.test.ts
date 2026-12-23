@@ -4,7 +4,7 @@ import { evaluate } from "@/lib/alerts/evaluate";
 import { mergeParams } from "@/lib/engine/params";
 import { timelineScale } from "@/lib/dashboard/timeline";
 import { buildUsePlan, type UseLot } from "@/lib/inventory/use-plan";
-import { monthlyRate } from "@/lib/inventory/use-rate";
+import { eaterCount, monthlyRate } from "@/lib/inventory/use-rate";
 import { makeLot, makeState } from "./helpers";
 
 const S = { packsPerMonth: 2, marginDays: 30, people: 2 };
@@ -93,6 +93,22 @@ describe("monthlyRate", () => {
     ["Bilinmeyen marka", "ozel-kalem", 2],
   ])("%s", (name, slug, rate) => {
     expect(monthlyRate(slug, name)).toBe(rate);
+  });
+
+  it("kişi sayısına oranlanır: 4 kutu nohut 1 kişide 4 ay, 2 kişide 2 ay, 4 kişide 1 ay; hayvan ve bebek maması değişmez", () => {
+    const start = (people: number, over: Partial<UseLot> = {}) => buildUsePlan([lot("x", "2027-11-30", over)], "2027-01-01", { ...S, people })[0].start;
+    expect([1, 2, 4].map((n) => start(n))).toEqual(["2027-07-03", "2027-09-01", "2027-10-01"]);
+    const cat = { slug: "kedi-mamasi-kuru", name: "Kuru kedi maması" };
+    expect(start(4, cat)).toBe(start(1, cat));
+    const baby = { slug: "bebek-mamasi", name: "Bebek maması", category: "Bebek" };
+    expect(start(4, baby)).toBe(start(1, baby));
+  });
+
+  it("eaterCount: 12 aydan küçük bebek sayılmaz, doğum gününde sayılır; kişi yoksa iki", () => {
+    const people = [{ birthDate: "1990-05-01" }, { birthDate: "2020-05-01" }, { birthDate: "2026-06-15" }];
+    expect(eaterCount(people, "2027-06-14")).toBe(2);
+    expect(eaterCount(people, "2027-06-15")).toBe(3);
+    expect(eaterCount([], "2027-01-01")).toBe(2);
   });
 
   it("aynı miktar ve tarihte tuz, makarnadan önce başlar; genel hız ikisini de ölçekler", () => {

@@ -9,7 +9,7 @@
 import { addDays, diffDays, normalizeTr } from "@/lib/dates";
 import { convertUnit } from "@/lib/engine/units";
 import type { DateType } from "@/lib/engine/types";
-import { BASE_RATE, monthlyRate } from "./use-rate";
+import { BASE_PEOPLE, BASE_RATE, monthlyRate, scalesWithPeople } from "./use-rate";
 
 export const REPLACE_DAYS = 60;
 const MONTH = 30;
@@ -34,10 +34,11 @@ export interface UseLot {
 }
 
 export interface UseSettings {
-  /** Orta hızdaki üründen ayda kaç paket; diğer ürünlerin hızı buna oranlanır */
+  /** İki kişilik evde orta hızdaki üründen ayda kaç paket; diğer ürünlerin hızı buna oranlanır */
   packsPerMonth: number;
   /** Son tarihten kaç gün önce bitmiş olsun */
   marginDays: number;
+  /** Kilerden yiyen kişi (`eaterCount`) */
   people: number;
 }
 
@@ -61,7 +62,8 @@ function monthsToUse(l: UseLot, s: UseSettings): number {
   }
   const kcal = convertUnit(l.quantity, l.unit, "kcal");
   const packs = kcal !== null ? kcal / (l.kcalPerPack && l.kcalPerPack > 0 ? l.kcalPerPack : KCAL_PER_PACK) : litres ?? convertUnit(l.quantity, l.unit, "kg") ?? l.quantity;
-  return packs / (monthlyRate(l.slug, l.name) * Math.max(0.05, s.packsPerMonth / BASE_RATE));
+  const people = scalesWithPeople(l.slug, l.category) ? Math.max(1, s.people) / BASE_PEOPLE : 1;
+  return packs / (monthlyRate(l.slug, l.name) * people * Math.max(0.05, s.packsPerMonth / BASE_RATE));
 }
 
 /** Tarihi geçmemiş, tarihli lotlar; son tarihe göre sıralı. */

@@ -1,11 +1,14 @@
 /**
  * Ürüne göre tüketim hızı (saf; SPEC §5.21): ayda kaç paket (kg ve L: 1 birim = 1 paket).
- * Kabaca iki kişilik bir ev için tahmindir. Önce ada bakılır (ilk eşleşen kural geçerli), bulunamazsa katalog kalemine.
+ * Tablo iki kişilik ev içindir, kişi sayısına oranlanır. Önce ada bakılır (ilk eşleşen kural geçerli), bulunamazsa katalog kalemine.
  */
-import { normalizeTr } from "@/lib/dates";
+import { ageInMonths, normalizeTr } from "@/lib/dates";
 
 /** Orta hız: tanınmayan ürün. Katsayılar'daki değer buna oranlanıp bütün hızları birlikte ölçekler. */
 export const BASE_RATE = 2;
+/** Tablodaki hızların kişi sayısı */
+export const BASE_PEOPLE = 2;
+const BABY_MONTHS = 12;
 
 /** Sıra önemli: "mercimek çorbası" çorbadır, "tuzlu kraker" tuz değildir. Ad sadeleştirilmiş gelir (ğ → g, ı → i). */
 const BY_NAME: readonly [RegExp, number][] = [
@@ -56,4 +59,12 @@ export function monthlyRate(slug: string, name: string): number {
   const n = normalizeTr(name.replace(/\([^)]*\)/g, " "));
   const byName = BY_NAME.find(([re]) => re.test(n))?.[1];
   return byName || (BY_SLUG[slug] ?? BASE_RATE);
+}
+
+/** Hız kişi sayısına oranlanır mı? Hayvan ve bebek maması evdeki kişi sayısıyla artmaz. */
+export const scalesWithPeople = (slug: string, category: string): boolean => category !== "Bebek" && !/^(kedi|kopek|evcil)-/.test(slug);
+
+/** Kilerden yiyen kişi sayısı: 12 aydan küçük bebekler sayılmaz; kişi girilmemişse iki kişi varsayılır. */
+export function eaterCount(people: readonly { birthDate: string }[], today: string): number {
+  return people.filter((p) => ageInMonths(p.birthDate, today) >= BABY_MONTHS).length || BASE_PEOPLE;
 }

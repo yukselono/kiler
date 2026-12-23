@@ -8,6 +8,7 @@ import { alert, catalogItem, check, location, lot, orderLine, orders, product, s
 import { checkKindLabel } from "@/lib/i18n/tr";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
 import { buildUsePlan } from "@/lib/inventory/use-plan";
+import { eaterCount } from "@/lib/inventory/use-rate";
 import { openAlerts } from "./alerts";
 import { activePlans, loadHouseholdModel, primaryPlan } from "./model";
 import { getPlanStock } from "./targets";
@@ -123,7 +124,7 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
       expiry: effectiveExpiry(l),
     })),
     today,
-    { packsPerMonth: params.usePacksPerMonth, marginDays: params.useMarginDays, people: model.people.length },
+    { packsPerMonth: params.usePacksPerMonth, marginDays: params.useMarginDays, people: eaterCount(model.people, today) },
   ).map((e) => {
     const { lot: l } = lotById.get(e.lotId)!;
     return {
