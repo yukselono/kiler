@@ -7,6 +7,7 @@ import { CardHead, headLink } from "@/components/dashboard/pano-card";
 import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
 import { AddGapsButton, AddTargetButton } from "@/components/plan/plan-bulk";
 import { NewPlanButton, PlanEditButton, type PlanSummary, PlanTabs } from "@/components/plan/plan-controls";
+import type { PicksData } from "@/components/plan/picks";
 import type { PrefDrawerData } from "@/components/plan/pref-drawer";
 import { type StockContext, TargetRow, type TargetRowData } from "@/components/plan/target-row";
 import { UncountedCard } from "@/components/plan/uncounted";
@@ -20,6 +21,8 @@ import { computeTargets } from "@/lib/engine";
 import type { Outage } from "@/lib/engine/types";
 import { CATEGORIES, DISCLAIMER, durationLabel, formatNumber, outageLabel, priorityOrder, seasonLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
+import { isVegetarian } from "@/lib/engine/needs";
+import { picksFor } from "@/lib/plan/picks";
 import { planHeadline } from "@/lib/plan-view";
 import type { ListAddInput } from "@/lib/services/list";
 import { listItems } from "@/lib/services/list";
@@ -114,6 +117,14 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
     })),
   });
 
+  const vegetarianOnly = model.people.length > 0 && model.people.every(isVegetarian);
+  const picksOf = ({ item }: CatalogEntry): PicksData | null => {
+    const options = item.householdId ? [] : picksFor(item.slug, { vegetarianOnly });
+    if (!options.length) return null;
+    const mine = list.filter((r) => r.catalogItemId === item.id && options.some((o) => o.title === r.title));
+    return { options, listed: Object.fromEntries(mine.map((r) => [r.title, r.quantity])) };
+  };
+
   const rows = stock.lines
     .map((l) => {
       const entry = model.byId.get(l.catalogItemId);
@@ -153,6 +164,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                 packUnit: entry.item.packUnit,
               }
             : null,
+        picks: l.target.unit === "kcal" && l.gap > 0 && isBuyable(entry.item, l.target.priority) ? picksOf(entry) : null,
         uncounted: uncounted.filter((u) => u.itemId === l.catalogItemId),
         category: entry.item.category,
       };

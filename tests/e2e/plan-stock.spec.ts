@@ -1,7 +1,7 @@
 /** Plandan doğrudan stok ekleme ve envanterde olup plana sayılmayan kayıt (SPEC §5.4). */
 import { expect, test } from "@playwright/test";
 import * as schema from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { openDb, waitForHydration } from "./helpers";
 
 test("plandaki kaleme stok eklenir; kg'a çevrilemeyen kayıt uyarıyla görünür ve düzeltilir", async ({ page }) => {
@@ -68,4 +68,53 @@ test("yanlış öneri gizlenir, geri alınır; gizlenince yenilemeden sonra da �
   await page.reload();
   await expect(page.getByTestId("plan-hero")).toBeVisible();
   await expect(row).toHaveCount(0);
+});
+
+test("kalori eksiği için ürünler seçilir, listeye ayrı satırlar olarak girer; alınan kendi adıyla stoğa geçer", async ({ page }) => {
+  // Ortak hanede bu hedef dolu: test kendi eksiğini açar
+  const { pool, db } = openDb();
+  const { user } = await (await page.request.get("/api/auth/get-session")).json();
+  const [m] = await db.select().from(schema.membership).where(eq(schema.membership.userId, user.id));
+  const [ready] = await db.select().from(schema.catalogItem).where(eq(schema.catalogItem.slug, "hazir-yemek-konservesi"));
+  const plans = await db.select({ id: schema.plan.id }).from(schema.plan).where(eq(schema.plan.householdId, m.householdId));
+  await db
+    .update(schema.target)
+    .set({ isOverride: true, overrideQuantity: 24_000 })
+    .where(and(eq(schema.target.catalogItemId, ready.id), inArray(schema.target.planId, plans.map((p) => p.id))));
+  await pool.end();
+
+  await page.goto("/plan");
+  const category = page.getByTestId("plan-category").filter({ hasText: "Gıda" });
+  const row = category.getByTestId("target-row").filter({ hasText: "Hazır yemek konservesi" });
+  const toggle = row.getByRole("button").first();
+  await category.locator("summary").first().click();
+  await waitForHydration(toggle);
+  await toggle.click();
+  const picks = row.getByTestId("picks");
+  await expect(picks).toContainText("Barbunya pilaki 400 g");
+  await picks.getByRole("button", { name: "Ürünleri seç" }).click();
+
+  const drawer = page.getByRole("dialog").filter({ hasText: "Ne almalı?" });
+  await expect(drawer.getByTestId("picks-total")).toContainText("Eksiği karşılıyor");
+  const sarma = drawer.getByRole("group", { name: "Yaprak sarma 400 g adedi" });
+  const count = Number(await sarma.locator("output").innerText());
+  await sarma.getByRole("button", { name: "Azalt" }).click();
+  await sarma.getByRole("button", { name: "Azalt" }).click();
+  await expect(drawer.getByTestId("picks-total")).toContainText("eksik kalır");
+  await drawer.getByRole("button", { name: "Listeye ekle" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(picks).toContainText("Listenizde");
+
+  await page.goto("/liste");
+  await expect(page.getByTestId("list-item").filter({ hasText: "Yaprak sarma 400 g" })).toContainText(`${count - 2} adet`);
+  await expect(page.getByTestId("list-item").filter({ hasText: "Hazır yemek konservesi" })).toHaveCount(0);
+
+  // Alınan ürün kendi adıyla stoğa girer, diğer önerileri düşürmez
+  await page.getByRole("checkbox", { name: "Yaprak sarma 400 g alındı", exact: true }).click();
+  await page.locator("[data-sonner-toast]").filter({ hasText: "Yaprak sarma" }).getByRole("button", { name: "Stoğa ekle" }).click();
+  await page.getByTestId("stock-save").click();
+  await expect(page.getByTestId("stock-save")).toHaveCount(0);
+  await expect(page.getByTestId("list-item").filter({ hasText: "Barbunya pilaki 400 g" })).toBeVisible();
+  await page.goto("/envanter");
+  await expect(page.getByRole("main").getByText("Yaprak sarma 400 g").first()).toBeVisible();
 });

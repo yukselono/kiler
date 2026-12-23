@@ -2,9 +2,10 @@
  * Alışveriş listesi (SPEC §5.6): eksikler listeye eklenir, mağazaya göre gruplanır,
  * "alındı" işaretlenince isteğe bağlı lot oluşturulur.
  */
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
+import { PICK_TITLES, pickByTitle } from "@/lib/plan/picks";
 import { type CatalogItem, catalogItem, catalogPref, type ListItem, listItem, type Lot, lot, plan, product } from "@/lib/db/schema";
 import { STORE_NAME_MAX } from "@/lib/i18n/tr";
 import { listTitleMatches, noteForQuantity, remainingAfter, type SettledListItem } from "@/lib/list-settle";
@@ -144,14 +145,20 @@ export async function addToList(db: Db, householdId: string, userId: string | nu
         .from(listItem)
         .where(and(eq(listItem.householdId, householdId), eq(listItem.checked, false), inArray(listItem.catalogItemId, ids)))
     : [];
-  const existingByItem = new Map(existing.map((e) => [e.catalogItemId, e]));
+  // Ürün önerisinden gelen satırlar (SPEC §5.3) kalemin genel satırı değildir: birbirlerinin miktarını değiştirmezler
+  const existingByItem = new Map(existing.filter((e) => !pickByTitle(e.title)).map((e) => [e.catalogItemId, e]));
+  const existingPicks = existing.filter((e) => pickByTitle(e.title));
 
   let added = 0;
   let updated = 0;
   for (const i of items) {
     const c = i.catalogItemId ? byId.get(i.catalogItemId) : undefined;
     if (i.catalogItemId && c && c.item.householdId && c.item.householdId !== householdId) continue;
-    const prev = i.catalogItemId ? existingByItem.get(i.catalogItemId) : undefined;
+    const picks = existingPicks.filter((e) => e.catalogItemId === i.catalogItemId);
+    const isPick = !!i.title && !!pickByTitle(i.title);
+    const prev = isPick ? picks.find((e) => e.title === i.title) : i.catalogItemId ? existingByItem.get(i.catalogItemId) : undefined;
+    // Kalemin eksiği için ürünler zaten seçilmiş: genel satır aynı eksiği ikinci kez aldırır
+    if (!prev && !i.title && picks.length) continue;
     const quantity = Math.max(0, Math.round(i.quantity * 1000) / 1000);
     if (prev) {
       if (quantity > prev.quantity || prev.unit !== i.unit) {
@@ -212,7 +219,7 @@ export async function settleListForLot(
 
   const settled: SettledListItem[] = [];
   for (const row of open) {
-    if (!row.catalogItemId && !listTitleMatches(row.title, stocked)) continue;
+    if ((!row.catalogItemId || pickByTitle(row.title)) && !listTitleMatches(row.title, stocked)) continue;
     const remaining = remainingAfter(row, { quantity: l.quantity, unit: l.unit, product: p ?? null, item });
     const done = remaining <= 0;
     if (!done && remaining >= row.quantity) continue; // bir paketin küçük bir parçası: satır değişmez
@@ -240,6 +247,14 @@ export async function linkBoughtItem(db: Db, householdId: string, listItemId: st
     .where(and(eq(listItem.id, listItemId), eq(listItem.householdId, householdId), eq(listItem.checked, true), isNull(listItem.catalogItemId)));
 }
 
+export async function listItemTitle(db: Db, householdId: string, listItemId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ title: listItem.title })
+    .from(listItem)
+    .where(and(eq(listItem.id, listItemId), eq(listItem.householdId, householdId)));
+  return row?.title ?? null;
+}
+
 /** Geçmişte gösterilen en fazla alınmış kalem. */
 export const MAX_BOUGHT_ROWS = 200;
 
@@ -262,6 +277,8 @@ export async function listPageRows(db: Db, householdId: string) {
           select 1 from ${lot}
           where ${lot.householdId} = ${listItem.householdId} and ${lot.catalogItemId} = ${listItem.catalogItemId}
             and ${lot.createdAt} >= ${listItem.checkedAt} - interval '1 minute'
+            and (${notInArray(listItem.title, [...PICK_TITLES])}
+              or exists (select 1 from ${product} where ${product.id} = ${lot.productId} and ${product.name} = ${listItem.title}))
         )`,
       })
       .from(listItem)

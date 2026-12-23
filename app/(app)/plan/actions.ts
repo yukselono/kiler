@@ -11,6 +11,7 @@ import { catalogItem, plan, target } from "@/lib/db/schema";
 import { type PlanForm, planSchema } from "@/lib/schemas";
 import { deletePlan, upsertPlan } from "@/lib/services/household";
 import { addToList, type ListAddInput, listAddItemsSchema } from "@/lib/services/list";
+import { PickError, picksSchema, type PickUndo, pickUndoSchema, setPicks, undoPicks } from "@/lib/services/picks";
 import { recomputeTargets } from "@/lib/services/targets";
 import { countLotToward, CountTowardError, type CountTowardResult, setSuggestionHidden } from "@/lib/services/uncounted";
 
@@ -176,6 +177,31 @@ export async function hideSuggestionAction(lotId: string, catalogItemId: string,
     const id = parse(z.uuid("Kayıt bulunamadı."), lotId);
     await setSuggestionHidden(db, ctx.householdId, id, parse(itemIdSchema, catalogItemId), hidden === true).catch((e: unknown) => {
       throw e instanceof CountTowardError ? new UserError(e.message) : e;
+    });
+    refresh();
+    return undefined;
+  });
+}
+
+/** Kalori eksiği için seçilen ürünleri listeye yazar; dönen önceki hal "Geri al" içindir. */
+export async function setPicksAction(planId: string, catalogItemId: string, picks: { title: string; count: number }[]): Promise<ActionResult<PickUndo>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const [p, itemId, data] = [parse(planIdSchema, planId), parse(itemIdSchema, catalogItemId), parse(picksSchema, picks)];
+    const undo = await setPicks(db, ctx.householdId, ctx.user.id, p, itemId, data).catch((e: unknown) => {
+      throw e instanceof PickError ? new UserError(e.message) : e;
+    });
+    refresh();
+    return undo;
+  });
+}
+
+export async function undoPicksAction(planId: string, catalogItemId: string, before: PickUndo): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const [p, itemId, data] = [parse(planIdSchema, planId), parse(itemIdSchema, catalogItemId), parse(pickUndoSchema, before)];
+    await undoPicks(db, ctx.householdId, ctx.user.id, p, itemId, data).catch((e: unknown) => {
+      throw e instanceof PickError ? new UserError(e.message) : e;
     });
     refresh();
     return undefined;

@@ -16,6 +16,7 @@ import { formatNumber, priorityLabel } from "@/lib/i18n/tr";
 import { gapToListInput } from "@/lib/list-input";
 import type { UncountedLot } from "@/lib/plan/uncounted";
 import { cn } from "@/lib/utils";
+import { Picks, type PicksData } from "./picks";
 import { PrefButton, type PrefDrawerData } from "./pref-drawer";
 import { UncountedRow } from "./uncounted";
 
@@ -47,6 +48,8 @@ export interface TargetRowData {
   prefs?: PrefDrawerData | null;
   /** Stoğa eklenebilen kalem (yalnızca düzenleyiciye; görevlerde yok) */
   stock?: StockCatalogItem | null;
+  /** Kalori eksiği için ürün önerileri; eksik yoksa null */
+  picks?: PicksData | null;
   /** Envanterde olup bu kaleme sayılmayan kayıtlar */
   uncounted: UncountedLot[];
 }
@@ -163,6 +166,7 @@ export function TargetRow({
             {pt ? <span className="text-muted-foreground"> · {pt}</span> : null}
           </span>
         </div>
+        {t.picks ? <Picks planId={t.planId} catalogItemId={t.catalogItemId} name={t.name} gap={t.gap} data={t.picks} writable={writable} /> : null}
         {t.expiringSoon > 0 ? (
           <p className="text-sm text-warning-foreground dark:text-warning">
             {q(t.expiringSoon, t.unit)} plan bitmeden doluyor; sayılmadı (yakında dolacak).
@@ -218,11 +222,11 @@ export function TargetRow({
         {writable ? (
           <div className="flex flex-wrap gap-2">
             {t.stock ? (
-              <Button variant={done ? "outline" : "default"} className="h-11" onClick={() => setStocking(true)}>
+              <Button variant={done || t.picks ? "outline" : "default"} className="h-11" onClick={() => setStocking(true)}>
                 <PackagePlus /> Stok ekle
               </Button>
             ) : null}
-            {!done && t.listable ? (
+            {!done && t.listable && !t.picks ? (
               <Button variant="outline" className="h-11" disabled={pending} onClick={addToList}>
                 <ListPlus /> Listeye ekle
               </Button>

@@ -10,7 +10,8 @@ import { db } from "@/lib/db/client";
 import type { SettledListItem } from "@/lib/list-settle";
 import { evaluateHousehold } from "@/lib/services/alerts";
 import { setLotUseRate } from "@/lib/services/use-rates";
-import { linkBoughtItem, settleListForLot } from "@/lib/services/list";
+import { linkBoughtItem, listItemTitle, settleListForLot } from "@/lib/services/list";
+import { productForPick } from "@/lib/services/picks";
 import { addReceiptLots, type ReceiptAddInput, type ReceiptAddResult } from "@/lib/services/receipt";
 import {
   type BulkLotInput,
@@ -54,7 +55,10 @@ export async function createLotAction(
     // Ürün, lot, sipariş ve liste satırı tek işlemde: biri başarısız olursa hiçbiri yazılmaz.
     const result = await db.transaction(async (tx): Promise<CreatedLot> => {
       const orderLineId = ownLine ? ownLine.line.id : boughtId ? await pendingLineOfListItem(tx, ctx.householdId, boughtId) : null;
-      const created = await createLotWithProduct(tx, ctx.householdId, ctx.user.id, { ...lotInput, orderLineId }, newProduct);
+      // Ürün önerisinden gelen satır: lot, o ürünün kalorisiyle sayılır
+      const title = lotInput.productId || newProduct ? null : ownLine ? ownLine.line.title : boughtId ? await listItemTitle(tx, ctx.householdId, boughtId) : null;
+      const productId = title ? await productForPick(tx, ctx.householdId, lotInput.catalogItemId, title) : null;
+      const created = await createLotWithProduct(tx, ctx.householdId, ctx.user.id, { ...lotInput, orderLineId, ...(productId ? { productId } : {}) }, newProduct);
       // Siparişten gelen lot: satır bu haneye aitse teslim alındı olarak işaretle ve kaleme bağla.
       if (orderLineId) {
         await markLineReceived(tx, ctx.householdId, orderLineId, today);

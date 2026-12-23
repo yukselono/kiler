@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, inArray, isNull, like, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
+import { pickByTitle } from "@/lib/plan/picks";
 import { catalogItem, type ListItem, listItem, type Order, orderLine, orders } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { linkBoughtItem } from "@/lib/services/list";
@@ -172,7 +173,7 @@ export async function pendingLineOfListItem(db: Db, householdId: string, listIte
     .from(orderLine)
     .innerJoin(orders, eq(orders.id, orderLine.orderId))
     .where(and(eq(orders.householdId, householdId), ne(orders.status, "cancelled"), isNull(orderLine.receivedOn)));
-  const same = waiting.filter(({ line }) => line.title === lineTitle(item) || (!!item.catalogItemId && line.catalogItemId === item.catalogItemId));
+  const same = waiting.filter(({ line }) => line.title === lineTitle(item) || (!!item.catalogItemId && !pickByTitle(item.title) && line.catalogItemId === item.catalogItemId));
   return best(same, ({ order }) => orderedWith(item, order))?.line.id ?? null;
 }
 
