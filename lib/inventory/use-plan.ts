@@ -3,12 +3,13 @@
  *
  * Tüketilen ürün (STT/TETT): bitiş hedefi = son tarih − pay (varsayılan 30 gün); başlangıç = bitiş − miktar ÷ aylık hız.
  * Aynı üründen birden çok lot varsa ilk giren ilk çıkar: sondan başa hesaplanır, sonraki lotun başlangıcı öncekinin en geç
- * bitişidir. Hız kişisel değildir, tahmindir: ürün başına ayda N paket (kg ve L: 1 birim = 1 paket; kcal paket kalorisiyle), Katsayılar'dan değişir.
+ * bitişidir. Hız ürüne göre tahmindir (`use-rate.ts`): ayda N paket (kg ve L: 1 birim = 1 paket; kcal paket kalorisiyle). Katsayılar hepsini birlikte ölçekler.
  * Değiştirilen ürün (ilaç, pil, filtre): miktardan bağımsız, son tarihten REPLACE_DAYS önce yenisi alınır.
  */
 import { addDays, diffDays, normalizeTr } from "@/lib/dates";
 import { convertUnit } from "@/lib/engine/units";
 import type { DateType } from "@/lib/engine/types";
+import { BASE_RATE, monthlyRate } from "./use-rate";
 
 export const REPLACE_DAYS = 60;
 const MONTH = 30;
@@ -33,7 +34,7 @@ export interface UseLot {
 }
 
 export interface UseSettings {
-  /** Bir üründen ayda kaç paket tüketilir */
+  /** Orta hızdaki üründen ayda kaç paket; diğer ürünlerin hızı buna oranlanır */
   packsPerMonth: number;
   /** Son tarihten kaç gün önce bitmiş olsun */
   marginDays: number;
@@ -60,7 +61,7 @@ function monthsToUse(l: UseLot, s: UseSettings): number {
   }
   const kcal = convertUnit(l.quantity, l.unit, "kcal");
   const packs = kcal !== null ? kcal / (l.kcalPerPack && l.kcalPerPack > 0 ? l.kcalPerPack : KCAL_PER_PACK) : litres ?? convertUnit(l.quantity, l.unit, "kg") ?? l.quantity;
-  return packs / Math.max(0.1, s.packsPerMonth);
+  return packs / (monthlyRate(l.slug, l.name) * Math.max(0.05, s.packsPerMonth / BASE_RATE));
 }
 
 /** Tarihi geçmemiş, tarihli lotlar; son tarihe göre sıralı. */

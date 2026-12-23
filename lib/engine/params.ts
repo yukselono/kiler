@@ -191,7 +191,7 @@ export interface Params {
     expiryThresholds: number[];
     /** Bu eşiklerde anlık e-posta */
     instantExpiryThresholds: number[];
-    /** Tüketim planı: bir üründen ayda kaç paket tüketilir (kg ve L: 1 birim = 1 paket) */
+    /** Tüketim planı: orta hızdaki üründen (ör. nohut) ayda kaç paket; diğer ürünler buna oranlanır (lib/inventory/use-rate.ts) */
     usePacksPerMonth: number;
     /** Tüketim planı: son tarihten kaç gün önce bitmiş olsun */
     useMarginDays: number;

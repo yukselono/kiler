@@ -12,7 +12,7 @@ function richState(): AlertState {
       makeLot("milk", { name: "UHT süt", dateType: "STT", expiresOn: "2026-10-10", locationId: LOC.kitchen.id }),
       makeLot("oats", { name: "Yulaf", dateType: "TETT", expiresOn: "2026-10-01" }),
       makeLot("battery", { name: "Pil AA", dateType: "SKT", expiresOn: "2026-09-30" }),
-      makeLot("bulk", { name: "Makarna", quantity: 20, expiresOn: "2027-06-30" }),
+      makeLot("bulk", { name: "Makarna", quantity: 40, expiresOn: "2027-06-30" }),
       makeLot("undated", { name: "Bulgur", createdOn: "2026-09-01" }),
       makeLot("tin", { name: "Nohut konservesi", locationId: LOC.balcony.id, sensitivities: ["freeze_damage", "heavy"], expiresOn: "2028-01-01" }),
       makeLot("lighter", { name: "Çakmak", locationId: LOC.stairs.id, sensitivities: ["hazard_child"], expiresOn: "2030-01-01" }),

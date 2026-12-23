@@ -4,6 +4,7 @@ import { evaluate } from "@/lib/alerts/evaluate";
 import { mergeParams } from "@/lib/engine/params";
 import { timelineScale } from "@/lib/dashboard/timeline";
 import { buildUsePlan, type UseLot } from "@/lib/inventory/use-plan";
+import { monthlyRate } from "@/lib/inventory/use-rate";
 import { makeLot, makeState } from "./helpers";
 
 const S = { packsPerMonth: 2, marginDays: 30, people: 2 };
@@ -68,6 +69,37 @@ describe("buildUsePlan", () => {
     const water = { category: "Su", quantity: 90, unit: "L" };
     expect(start(water)).toBe("2027-12-02");
     expect(start(water, { ...S, people: 6 })).toBe("2027-12-22");
+  });
+});
+
+describe("monthlyRate", () => {
+  it.each([
+    ["Haşlanmış nohut", "baklagil-konservesi", 2],
+    ["Haşlanmış kuru fasulye", "kuru-baklagil", 2],
+    ["Süzme mercimek çorbası", "kuru-baklagil", 4],
+    ["Kırmızı mercimek", "kuru-baklagil", 1],
+    ["Nohutlu bulgur pilavı", "hazir-yemek-konservesi", 2],
+    ["Pilavlık bulgur", "kuru-gida", 1],
+    ["Makarna", "kuru-gida", 4],
+    ["Baldo pirinç", "kuru-gida", 1.5],
+    ["İyotlu sofra tuzu", "tuz", 0.3],
+    ["Tuzlu kraker", "pismesiz-karbonhidrat", 4],
+    ["Çiçek balı", "seker-bal", 0.5],
+    ["Ton balığı 3×80 g", "protein-konservesi", 4],
+    ["Fıstık ezmesi", "enerji-yogun", 1],
+    ["UHT süt 1 L", "kahvaltilik-sut", 8],
+    ["Bebek maması (formül)", "bebek-mamasi", 4],
+    ["Pişirme gerektiren kuru gıda (pirinç, bulgur, makarna)", "kuru-gida", 2],
+    ["Bilinmeyen marka", "ozel-kalem", 2],
+  ])("%s", (name, slug, rate) => {
+    expect(monthlyRate(slug, name)).toBe(rate);
+  });
+
+  it("aynı miktar ve tarihte tuz, makarnadan önce başlar; genel hız ikisini de ölçekler", () => {
+    const start = (name: string, packsPerMonth = 2) => buildUsePlan([lot("x", "2029-01-31", { name })], "2027-01-01", { ...S, packsPerMonth })[0].start;
+    expect(start("Tuz") < start("Makarna")).toBe(true);
+    expect(start("Makarna", 4) > start("Makarna")).toBe(true);
+    expect(start("Tuz", 4) > start("Tuz")).toBe(true);
   });
 });
 

@@ -313,7 +313,7 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 
 Son güne yakın gelen uyarı, birden çok paketi bitirmeye yetmez. Bu yüzden her lot için **tüketmeye başlama günü** hesaplanır (`lib/inventory/use-plan.ts`; pano ve `USE_SOON` uyarısı aynı hesabı kullanır):
 
-- **Tüketilen ürün (STT/TETT):** bitiş hedefi = son tarih − 30 gün pay; başlangıç = bitiş − miktar ÷ aylık hız. Hız varsayılanı ürün başına ayda 2 paket (kg ve L: 1 birim = 1 paket; kcal ile girilen stok paket kalorisine bölünür), içme suyunda kişi başı günde 1,5 L. Örnek: 4 kutu nohut, Kasım 2027 → eylül başı. Hız ve pay Ayarlar → Katsayılar'dan değişir.
+- **Tüketilen ürün (STT/TETT):** bitiş hedefi = son tarih − 30 gün pay; başlangıç = bitiş − miktar ÷ aylık hız. Hız ürüne göredir (`lib/inventory/use-rate.ts`; kabaca iki kişilik ev: nohut 2, makarna ve hazır çorba 4, süt 8, pirinç 1,5, bulgur ve yağ 1, bal 0,5, tuz 0,3 paket/ay; tanınmayan ürün 2; kg ve L: 1 birim = 1 paket; kcal ile girilen stok paket kalorisine bölünür), içme suyunda kişi başı günde 1,5 L. Örnek: 4 kutu nohut, Kasım 2027 → eylül başı. Ayarlar → Katsayılar'daki hız bütün ürünleri birlikte ölçekler; pay da oradan değişir.
 - **Aynı üründen birden çok lot:** ilk giren ilk çıkar; öndeki lot, sonrakine yer açacak kadar erken başlar.
 - **Yetişmeyecek miktar:** "daha sık kullanın ya da bir kısmını bağışlayın" denir.
 - **Değiştirilen ürün (ilaç, pil, filtre):** miktardan bağımsız, 60 gün kala "yenisini alın".
