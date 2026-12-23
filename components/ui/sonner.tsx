@@ -1,7 +1,8 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import { useTheme } from "next-themes"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { toast, Toaster as Sonner, type ToasterProps, useSonner } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /**
@@ -11,8 +12,35 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 const hitArea =
   "after:absolute after:-inset-3 focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-ring!"
 
+const DEFAULT_MS = 4000
+/** Fare ya da parmak bildirimin üstünde kalınca Sonner süreyi durdurur; en çok bu kat kadar beklenir */
+const MAX_HOLD = 1.5
+
+/**
+ * Bilgi ve başarı bildirimleri ekranda takılı kalmasın: dokunmatikte "üzerinden ayrıldı" olayı gelmediği için Sonner'ın
+ * durdurduğu süre hiç devam etmeyebiliyor ve bildirim alttaki düğmeyi örtüyordu. Hata ve uyarılar okunana kadar durabilir.
+ */
+function useToastLimit() {
+  const { toasts } = useSonner()
+  const seen = useRef(new Map<string | number, number>())
+  useEffect(() => {
+    const live = new Set(toasts.map((t) => t.id))
+    for (const [id, timer] of seen.current) {
+      if (live.has(id)) continue
+      window.clearTimeout(timer)
+      seen.current.delete(id)
+    }
+    for (const t of toasts) {
+      const ms = t.duration ?? DEFAULT_MS
+      if (seen.current.has(t.id) || t.type === "error" || t.type === "warning" || t.type === "loading" || !Number.isFinite(ms)) continue
+      seen.current.set(t.id, window.setTimeout(() => toast.dismiss(t.id), ms * MAX_HOLD))
+    }
+  }, [toasts])
+}
+
 const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
+  useToastLimit()
 
   return (
     <Sonner

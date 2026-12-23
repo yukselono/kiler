@@ -439,7 +439,7 @@ export const PARAM_SECTIONS: ParamSection[] = [
             max: 730,
             hint: "Yukarıdaki eşiklerden hangilerinde anlık e-posta gider. Boş: yalnızca haftalık özet.",
           },
-          n("alerts.usePacksPerMonth", "Tüketim hızı (orta hızdaki üründen ayda)", "paket", 0.5, 60, "İki kişilik evde, nohut gibi bir ürün için. Diğer ürünler ve evinizdeki kişi sayısı buna oranlanır. “Başlayın” uyarıları genel olarak erken geliyorsa artırın."),
+          n("alerts.usePacksPerMonth", "Tüketim hızı (orta hızdaki üründen ayda)", "paket", 0.5, 60, "İki yetişkinlik evde, nohut gibi bir ürün için. Diğer ürünler ve evinizdeki kişiler (yaşlarına göre) buna oranlanır. “Başlayın” uyarıları genel olarak erken geliyorsa artırın. Tek bir ürünün hızını o ürünün sayfasından değiştirebilirsiniz."),
           int("alerts.useMarginDays", "Tarihten önce bitirme payı", "gün", 0, 365, "Ürün, son tarihinden bu kadar gün önce bitecek şekilde planlanır."),
           pct("alerts.belowTargetRatio", "Hedefin altında uyarısı", 0, 1, "Kritik olmayan kalemler bu oranın altına inince özete eklenir."),
           int("alerts.noDateGraceDays", "Tarih girilmemiş lot için bekleme", "gün", 0, 365),

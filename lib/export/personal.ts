@@ -26,6 +26,7 @@ import { quakeCheckinsForExport } from "@/lib/services/quake";
 import { loadFamilyCardForExport } from "@/lib/services/family-card";
 import { pushSubscriptionsForExport } from "@/lib/services/push";
 import { userAgentLabel } from "@/lib/services/sessions";
+import { loadUseRates } from "@/lib/services/use-rates";
 
 export const PERSONAL_EXPORT_FORMAT = "kiler-kisisel-veriler";
 export const PERSONAL_EXPORT_VERSION = 1;
@@ -51,6 +52,8 @@ export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [
   { key: "familyCard", collect: (db, { householdId }) => loadFamilyCardForExport(db, householdId) },
   // Aile tatbikatları: tarih, süre, katılan sayısı ve not
   { key: "drills", collect: (db, { householdId }) => drillsForExport(db, householdId) },
+  // Ürünlere girilen tüketim hızları
+  { key: "useRates", collect: (db, { householdId }) => loadUseRates(db, householdId) },
 ];
 export const ACCOUNT_SECTIONS: AccountSection[] = [
   // Anlık bildirim (Web Push) alan cihazlar: cihaz etiketi ve bildirim hizmeti (uç nokta ve anahtarlar olmadan)

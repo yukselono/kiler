@@ -67,3 +67,40 @@ test("panoda tarih çizelgesi: tüketmeye başlanacak ürün görünür ve yenis
   await add.click();
   await expect(page.getByText(/Alışveriş listesine eklendi|Zaten listede/).first()).toBeVisible();
 });
+
+test("ürün sayfasından tüketim hızı değişir, tahmine döner; bildirim üzerinde beklenince de kapanır", async ({ page }) => {
+  await page.goto("/envanter/yeni?kalem=tuz&miktar=2");
+  await page.getByTestId("lot-save").click();
+  await page.waitForURL(/\/envanter\/[0-9a-f-]{36}/);
+  const { pool, db } = openDb();
+  try {
+    await db
+      .update(schema.lot)
+      .set({ quantity: 2, unit: "paket", dateType: "TETT", expiresOn: addDays(todayInTz(), 900), datePrecision: "day" })
+      .where(eq(schema.lot.id, page.url().match(/[0-9a-f-]{36}/)![0]));
+  } finally {
+    await pool.end();
+  }
+  await page.reload();
+  const card = page.getByTestId("use-pace");
+  await expect(card.getByText("Evinize göre tahmin")).toBeVisible();
+  const start = await card.getByText(/^Kullanmaya başlama/).textContent();
+  const edit = card.getByRole("button", { name: "Değiştir" });
+  await waitForHydration(edit);
+  await edit.click();
+  await page.getByLabel("Ayda tüketilen (paket)").fill("0");
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByText("Sıfırdan büyük bir sayı girin.")).toBeVisible();
+  await page.getByLabel("Ayda tüketilen (paket)").fill("1,5");
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await expect(card.getByText("Ayda 1,5 paket")).toBeVisible();
+  await expect(card.getByText("Sizin girdiğiniz hız")).toBeVisible();
+  await expect(card.getByText(start!)).toBeHidden();
+
+  await edit.click();
+  await page.getByRole("button", { name: "Tahmine dön" }).click();
+  await expect(card.getByText(start!)).toBeVisible();
+  const done = page.locator("[data-sonner-toast]").filter({ hasText: "Tahmine dönüldü." });
+  await done.hover();
+  await expect(done).toBeHidden({ timeout: 15_000 });
+});

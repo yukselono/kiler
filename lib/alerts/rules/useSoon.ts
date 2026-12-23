@@ -5,7 +5,8 @@
  * aynı ürün için iki uyarı birden durmaz. Haftalık özetle gider. Eşik = son tarih: tarih değişirse yeni uyarı açılır.
  */
 import { buildUsePlan } from "@/lib/inventory/use-plan";
-import { eaterCount } from "@/lib/inventory/use-rate";
+import { householdUse } from "@/lib/inventory/household-use";
+import { DEFAULT_PARAMS } from "@/lib/engine/params";
 import { formatDateTr } from "@/lib/dates";
 import { startUsingAdvice, startUsingTitle } from "@/lib/alerts/messages";
 import type { AlertCandidate } from "@/lib/alerts/types";
@@ -13,11 +14,18 @@ import { effectiveExpiry, lotRef, type RuleContext } from "./common";
 
 export function useSoonRule(ctx: RuleContext): AlertCandidate[] {
   const { usePacksPerMonth, useMarginDays, expiryThresholds } = ctx.alerts;
+  const params = { ...DEFAULT_PARAMS, ...ctx.state.params };
   const soonest = Math.max(0, ...expiryThresholds);
   const plan = buildUsePlan(
     ctx.activeLots.map((l) => ({ ...l, expiry: effectiveExpiry(l)?.date ?? null })),
     ctx.today,
-    { packsPerMonth: usePacksPerMonth, marginDays: useMarginDays, people: eaterCount(ctx.state.people ?? [], ctx.today) },
+    {
+      packsPerMonth: usePacksPerMonth,
+      marginDays: useMarginDays,
+      use: householdUse(ctx.state.people ?? [], ctx.today, params, ctx.state.pets),
+      formulaBoxG: params.food.formulaBoxG,
+      rates: ctx.state.useRates,
+    },
   );
   const out: AlertCandidate[] = [];
   for (const e of plan) {

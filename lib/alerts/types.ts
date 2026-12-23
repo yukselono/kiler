@@ -110,6 +110,11 @@ export interface AlertPerson {
   birthDate: string;
   usesDiapers: boolean;
   infantFeeding: InfantFeeding | null;
+  /** Günlük mama (ml); yoksa varsayılan — USE_SOON */
+  formulaMlPerDay?: number | null;
+  /** Ek kalori ve su — USE_SOON; sağlık bilgisi rızası yoksa boş gelir */
+  pregnancyDue?: string | null;
+  breastfeedingForPersonId?: string | null;
   /** Kayıtlı bez bedeni (SPEC §5.1); 3 ayda bir beden kontrolü mesajında gösterilir */
   diaperSize?: string | null;
 }
@@ -206,13 +211,17 @@ export interface AlertState {
   /** Hava tahmini; konum seçilmemişse ya da tahmin alınamadıysa null / yok (hava kuralları çalışmaz) */
   weather?: AlertWeather | null;
   people: AlertPerson[];
+  /** Kuru mama hızı için — USE_SOON */
+  pets?: { species: string; foodGPerDay: number }[];
+  /** Hanenin girdiği tüketim hızları (`paceKey` → ayda) — USE_SOON */
+  useRates?: Record<string, number>;
   locations: AlertLocation[];
   /** Hanenin lotları (her durumda olabilir; etkin olmayanlar yok sayılır) */
   lots: AlertLot[];
   stockLines: AlertStockLine[];
   checks: AlertCheck[];
   orderLines: AlertOrderLine[];
-  /** mergeParams(household.params) — yalnızca `params.alerts` ve bez bantları kullanılır */
+  /** mergeParams(household.params) — `params.alerts`, bez bantları ve tüketim planı için gıda ve su katsayıları kullanılır */
   params: Params;
   /** Yakındaki depremler (SPEC §5.18); konum seçilmemişse boş */
   quakes?: AlertQuake[];

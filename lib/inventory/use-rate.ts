@@ -1,17 +1,24 @@
 /**
  * Ürüne göre tüketim hızı (saf; SPEC §5.21): ayda kaç paket (kg ve L: 1 birim = 1 paket).
- * Tablo iki kişilik ev içindir, kişi sayısına oranlanır. Önce ada bakılır (ilk eşleşen kural geçerli), bulunamazsa katalog kalemine.
+ * Tablo iki yetişkinlik ev içindir, `household-use.ts` ile oranlanır. Önce ada bakılır (ilk eşleşen kural geçerli),
+ * bulunamazsa katalog kalemine. Hanenin kendi girdiği hız (`use_rate`) her zaman önce gelir.
  */
-import { ageInMonths, normalizeTr } from "@/lib/dates";
+import { normalizeTr } from "@/lib/dates";
 
 /** Orta hız: tanınmayan ürün. Katsayılar'daki değer buna oranlanıp bütün hızları birlikte ölçekler. */
 export const BASE_RATE = 2;
-/** Tablodaki hızların kişi sayısı */
+/** Tablodaki hızların yetişkin sayısı */
 export const BASE_PEOPLE = 2;
-const BABY_MONTHS = 12;
+
+/** Kimin tükettiği: çocuk sütü yetişkinden çok, çayı hiç; 12–24 aylık bebek tuzu yemez */
+export type Diet = "meal" | "milk" | "tea" | "salt";
+export interface Pace {
+  rate: number;
+  diet: Diet;
+}
 
 /** Sıra önemli: "mercimek çorbası" çorbadır, "tuzlu kraker" tuz değildir. Ad sadeleştirilmiş gelir (ğ → g, ı → i). */
-const BY_NAME: readonly [RegExp, number][] = [
+const BY_NAME: readonly [RegExp, number, Diet?][] = [
   [/\b(kedi|kopek|kus|kemirgen|bebek|devam sutu)\b/, 0], // 0: katalog kalemine bak
   [/\bcorba/, 4],
   [/\b(pilavi?|pilaki(si)?|haslanmis|konserve(si)?)\b/, 2],
@@ -19,7 +26,7 @@ const BY_NAME: readonly [RegExp, number][] = [
   [/\b(makarna|spagetti|noodle|eriste)/, 4],
   [/\b(etimek|galeta|kraker|biskuvi|grissini|gofret|cikolata|gevrek ekmek)/, 4],
   [/\bkahvaltilik\b/, 4],
-  [/\bsut(u)?\b/, 8],
+  [/\bsut(u)?\b/, 8, "milk"],
   [/\b(yulaf|musli|misir gevregi)/, 1],
   [/\b(ezmesi|helva(si)?|zeytin(i)?)\b/, 1],
   [/\bsalca/, 1],
@@ -29,8 +36,8 @@ const BY_NAME: readonly [RegExp, number][] = [
   [/\bpirinc/, 1.5],
   [/\b(bulgur|sehriye|mercimek|un|unu|seker(i)?)\b/, 1],
   [/\b(irmik|nisasta(si)?)\b/, 0.5],
-  [/\b(tuz|tuzu|sirke(si)?|baharat|karabiber|pul biber|kimyon|nane|kekik)\b/, 0.3],
-  [/\b(cay|cayi|kahve(si)?)\b/, 1],
+  [/\b(tuz|tuzu|sirke(si)?|baharat|karabiber|pul biber|kimyon|nane|kekik)\b/, 0.3, "salt"],
+  [/\b(cay|cayi|kahve(si)?)\b/, 1, "tea"],
   [/\b(kayisi(si)?|uzum(u)?|incir(i)?|hurma(si)?|gun kurusu|ceviz|badem|findik|fistik|kuruyemis)\b/, 1],
 ];
 
@@ -54,17 +61,19 @@ const BY_SLUG: Record<string, number> = {
   "ek-gida-kavanoz": 20,
 };
 
-export function monthlyRate(slug: string, name: string): number {
+export function monthlyPace(slug: string, name: string): Pace {
   // Katalog adındaki örnekler ("Kuru gıda (pirinç, makarna)") tek ürünmüş gibi eşleşmesin
   const n = normalizeTr(name.replace(/\([^)]*\)/g, " "));
-  const byName = BY_NAME.find(([re]) => re.test(n))?.[1];
-  return byName || (BY_SLUG[slug] ?? BASE_RATE);
+  const hit = BY_NAME.find(([re]) => re.test(n));
+  if (hit?.[1]) return { rate: hit[1], diet: hit[2] ?? "meal" };
+  return { rate: BY_SLUG[slug] ?? BASE_RATE, diet: slug === "tuz" ? "salt" : "meal" };
 }
 
-/** Hız kişi sayısına oranlanır mı? Hayvan ve bebek maması evdeki kişi sayısıyla artmaz. */
+/** Hız kişi sayısına oranlanır mı? Hayvan ve bebek mamasının kendi hesabı vardır. */
 export const scalesWithPeople = (slug: string, category: string): boolean => category !== "Bebek" && !/^(kedi|kopek|evcil)-/.test(slug);
 
-/** Kilerden yiyen kişi sayısı: 12 aydan küçük bebekler sayılmaz; kişi girilmemişse iki kişi varsayılır. */
-export function eaterCount(people: readonly { birthDate: string }[], today: string): number {
-  return people.filter((p) => ageInMonths(p.birthDate, today) >= BABY_MONTHS).length || BASE_PEOPLE;
-}
+/** Ekrandaki hız: tahmin olduğu için 1 ve üstünde tek ondalık */
+export const paceDigits = (perMonth: number): number => (perMonth >= 1 ? 1 : 2);
+
+/** Aynı ürünün lotları tek sırada tüketilir; hanenin girdiği hız da bu anahtarla (ve birimiyle) saklanır. */
+export const paceKey = (slug: string, name: string, unit?: string): string => [slug, normalizeTr(name), ...(unit ? [unit] : [])].join("|");

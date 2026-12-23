@@ -42,6 +42,7 @@ import { safeErrorMessage } from "@/lib/observability";
 import { activePlans, type HouseholdModel, loadHouseholdModel } from "./model";
 import { findProvince } from "@/data/provinces.tr";
 import { loadAlertQuakes } from "./quake";
+import { loadUseRates } from "./use-rates";
 import { getHouseholdForecast } from "./weather";
 import { computePlanStock, getPlanStock, loadStockLots, loadTargetRows, type PlanStock, recomputeTargets } from "./targets";
 
@@ -144,7 +145,7 @@ export async function buildAlertState(
     orderNo: order.orderNo,
   }));
 
-  const [forecast, quakes] = await Promise.all([forecastPromise, quakesPromise]);
+  const [forecast, quakes, useRates] = await Promise.all([forecastPromise, quakesPromise, loadUseRates(db, householdId)]);
   return {
     household: {
       seasonWinterStart: hh.seasonWinterStart,
@@ -159,8 +160,13 @@ export async function buildAlertState(
       birthDate: p.birthDate,
       usesDiapers: p.usesDiapers,
       infantFeeding: p.infantFeeding,
+      formulaMlPerDay: p.formulaMlPerDay,
+      pregnancyDue: p.pregnancyDue,
+      breastfeedingForPersonId: p.breastfeedingForPersonId,
       diaperSize: p.diaperSize,
     })),
+    pets: model.pets,
+    useRates,
     locations: locs.map((l) => ({
       id: l.id,
       name: l.name,

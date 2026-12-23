@@ -4,14 +4,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateBadge } from "@/components/app/date-badge";
 import { CheckDoneButton, LotActions } from "@/components/inventory/lot-actions";
+import { UsePaceEditor } from "@/components/inventory/use-pace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
-import { checkKindLabel, dateTypeLabel, formatMoney, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
+import { checkKindLabel, dateTypeLabel, formatMoney, formatNumber, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
+import { paceDigits } from "@/lib/inventory/use-rate";
 import { getLotDetail, listLocations } from "@/lib/services/inventory";
+import { getLotUse } from "@/lib/services/use-rates";
 
 export const metadata: Metadata = { title: "Lot" };
 
@@ -29,9 +32,10 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
   const ctx = await requireMember(`/envanter/${id}`);
   const detail = await getLotDetail(db, ctx.householdId, id);
   if (!detail) notFound();
-  const locations = await listLocations(db, ctx.householdId);
-  const locName = new Map(locations.map((l) => [l.id, l.name]));
   const today = todayInTz(ctx.household.timezone);
+  const locations = await listLocations(db, ctx.householdId);
+  const use = await getLotUse(db, ctx.householdId, id, today);
+  const locName = new Map(locations.map((l) => [l.id, l.name]));
   const { lot: l, item, product: p, location: loc } = detail;
   const title = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.name;
   const exp = effectiveExpiry(l);
@@ -127,6 +131,30 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
           </div>
         ) : null}
       </dl>
+
+      {use ? (
+        <section aria-labelledby="hiz" className="rounded-2xl border bg-card p-4 text-sm" data-testid="use-pace">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="hiz" className="text-muted-foreground">
+                Tüketim hızı
+              </h2>
+              <p className="text-lg font-semibold tabular-nums">
+                Ayda {formatNumber(use.perMonth, use.custom ? 2 : paceDigits(use.perMonth))} {use.unit}
+              </p>
+              <p className="text-muted-foreground">{use.custom ? "Sizin girdiğiniz hız" : "Evinize göre tahmin"}</p>
+            </div>
+            {canWrite(ctx.role) ? <UsePaceEditor lotId={l.id} title={title} perMonth={use.perMonth} estimate={use.estimate} unit={use.unit} custom={use.custom} /> : null}
+          </div>
+          <p className="mt-3 border-t pt-3 font-medium">
+            {use.tooMany
+              ? "Bu hızla tarihine kadar bitmez; sık kullanın ya da bir kısmını bağışlayın."
+              : use.due
+                ? "Kullanmaya başlama zamanı geldi."
+                : `Kullanmaya başlama günü: ${formatDateTr(use.start)}`}
+          </p>
+        </section>
+      ) : null}
 
       {canWrite(ctx.role) ? (
         <section className="space-y-2">

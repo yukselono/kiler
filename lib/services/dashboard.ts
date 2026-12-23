@@ -1,6 +1,5 @@
 /** Pano verisi (SPEC §5.13): skorlar, "bu hafta" kartları, mevsim, tarih çizelgesi, harcama. */
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
-import { alertParams } from "@/lib/alerts/rules/common";
 import { isBuyable } from "@/lib/catalog/buyable";
 import { addDays, annualDate, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
@@ -8,10 +7,10 @@ import { alert, catalogItem, check, location, lot, orderLine, orders, product, s
 import { checkKindLabel } from "@/lib/i18n/tr";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
 import { buildUsePlan } from "@/lib/inventory/use-plan";
-import { eaterCount } from "@/lib/inventory/use-rate";
 import { openAlerts } from "./alerts";
 import { activePlans, loadHouseholdModel, primaryPlan } from "./model";
 import { getPlanStock } from "./targets";
+import { loadUseRates, planSettingsOf } from "./use-rates";
 
 const ACTIVE = ["active", "opened", "in_bag"] as const;
 const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 } as const;
@@ -40,7 +39,8 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
   const stocks = await Promise.all(plans.map((p) => getPlanStock(db, model, p, today)));
   const primaryStock = stocks.find((s) => s.plan.id === primary?.id) ?? stocks[0] ?? null;
 
-  const [lotRows, checkRows, spendRows, history, alerts, closedAlerts] = await Promise.all([
+  const [useRates, lotRows, checkRows, spendRows, history, alerts, closedAlerts] = await Promise.all([
+    loadUseRates(db, householdId),
     db
       .select({ lot, item: catalogItem, product, location })
       .from(lot)
@@ -107,7 +107,6 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
   const expired = lotView.filter((l) => l.daysLeft !== null && l.daysLeft < 0).sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
 
   // Tarih çizelgesi ve tüketim planı (SPEC §5.21): USE_SOON uyarısıyla aynı hesap.
-  const params = alertParams(model.params);
   const hidden = new Set(closedAlerts.map((a) => a.subjectId));
   const lotById = new Map(lotRows.map((r) => [r.lot.id, r]));
   const viewById = new Map(lotView.map((l) => [l.id, l]));
@@ -124,7 +123,7 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
       expiry: effectiveExpiry(l),
     })),
     today,
-    { packsPerMonth: params.usePacksPerMonth, marginDays: params.useMarginDays, people: eaterCount(model.people, today) },
+    planSettingsOf(model, today, useRates),
   ).map((e) => {
     const { lot: l } = lotById.get(e.lotId)!;
     return {

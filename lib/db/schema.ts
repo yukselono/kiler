@@ -388,6 +388,22 @@ export const catalogPref = pgTable(
   (t) => [primaryKey({ columns: [t.householdId, t.catalogItemId] })],
 );
 
+/** Hanenin bir ürün için girdiği tüketim hızı (SPEC §5.21); satır yoksa tahmin geçerlidir. */
+export const useRate = pgTable(
+  "use_rate",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    /** `paceKey`: kalem slug'ı, sadeleştirilmiş ürün adı ve hızın birimi */
+    productKey: text("product_key").notNull(),
+    /** Ayda kaç birim (kutu, paket, kg, L) */
+    perMonth: doublePrecision("per_month").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.productKey] })],
+);
+
 export const product = pgTable(
   "product",
   {

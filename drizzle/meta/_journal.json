@@ -50,6 +50,13 @@
       "when": 1798033200426,
       "tag": "0006_lot_not_items",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798039920263,
+      "tag": "0007_use_rate",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,8 @@ import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import type { SettledListItem } from "@/lib/list-settle";
+import { evaluateHousehold } from "@/lib/services/alerts";
+import { setLotUseRate } from "@/lib/services/use-rates";
 import { linkBoughtItem, settleListForLot } from "@/lib/services/list";
 import { addReceiptLots, type ReceiptAddInput, type ReceiptAddResult } from "@/lib/services/receipt";
 import {
@@ -124,5 +126,18 @@ export async function addReceiptAction(input: ReceiptAddInput): Promise<ActionRe
     const result = await addReceiptLots(db, ctx.householdId, ctx.user.id, input, todayInTz(ctx.household.timezone));
     refresh();
     return result;
+  });
+}
+
+/** Lotun ürünü için aylık tüketim hızı; `null` tahmine döner. Pano ve uyarılar yeni hızla hemen yeniden hesaplanır. */
+export async function setUseRateAction(lotId: string, perMonth: number | null): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const id = z.uuid("Kayıt bulunamadı.").parse(lotId);
+    const rate = z.number("Sayı girin.").min(0.01, "En az 0,01 girin.").max(10_000, "Sayı çok büyük.").nullable().parse(perMonth);
+    if (!(await setLotUseRate(db, ctx.householdId, id, rate, todayInTz(ctx.household.timezone)))) throw new UserError("Bu kayıt artık stokta değil.");
+    await evaluateHousehold(db, ctx.householdId);
+    refresh();
+    return undefined;
   });
 }
