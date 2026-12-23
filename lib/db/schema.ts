@@ -818,7 +818,7 @@ export const aiUsage = pgTable(
       .notNull()
       .references(() => household.id, { onDelete: "cascade" }),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    kind: text("kind", { enum: ["label", "receipt"] }).notNull(),
+    kind: text("kind", { enum: ["label", "receipt", "paste"] }).notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),

@@ -14,6 +14,7 @@ export const SEARCH_PAGES: readonly SearchPage[] = [
   { title: "Envanter", href: "/envanter", detail: "Evdeki stok ve son tarihler", words: "envanter stok ürün son kullanma tarih" },
   { title: "Elle ürün ekle", href: "/envanter/yeni", detail: "Stoğa yeni ürün", words: "ekle yeni ürün elle lot" },
   { title: "Fişten toplu ekle", href: "/envanter/fis", detail: "Fiş fotoğrafından ya da PDF faturadan", words: "fiş market fatura pdf e-arşiv toplu fotoğraf" },
+  { title: "Nottan güncelle", href: "/envanter/metin", detail: "Yapıştırdığınız listeden miktar ve son tarihler", words: "not metin yapıştır liste toplu güncelle skt tarih sayım" },
   { title: "Tur modu", href: "/tur", detail: "Raf raf dolaşıp tarihleri girin", words: "tur qr barkod tarih gir dolaş" },
   { title: "Alışveriş listesi", href: "/liste", detail: "Alınacaklar, mağazaya göre", words: "liste alışveriş market alınacak" },
   { title: "Siparişler", href: "/siparisler", detail: "Verilen siparişler ve teslim günü", words: "sipariş kargo teslim online" },

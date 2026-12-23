@@ -299,6 +299,14 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 - Yüklü uygulamanın simgesine basılı tutunca (Android ilk dördünü gösterir): Ara, Tur modu, Fişten toplu ekle, Kesinti modu, Deprem sonrası, Alışveriş listesi, Envanter. Simgeler uygulama içi simgelerden üretilir (`pnpm brand:shortcuts`).
 - Rozet (Badging API; destekleyen yüklü uygulamalarda): açık önemli uyarı sayısı (anlık kanaldaki uyarılar ve yakın deprem). Pano açılınca ve bildirim gelince güncellenir; sayı sıfırsa rozet kalkar.
 
+### 5.20 Nottan güncelleme
+
+- `/envanter/metin` (Envanter başlığı ve menüsü, hızlı ekle, arama): rafta tutulan not yapıştırılır; her satır bir ürün (ad, miktar, son tarih; sıra serbest). En çok 100 satır, 10.000 karakter.
+- Ad, miktar ve tarih metinden kurallarla okunur (`lib/paste/parse.ts`), yapay zekâya bırakılmaz. Yalnızca ay ya da yıl yazan tarih o hassasiyetle saklanır. Olmayan ya da akla yatmayan tarih yazılmaz, satır uyarıyla açık gelir. Miktarı da tarihi de olmayan satırlar atlanır ve listelenir.
+- Eşleştirme: Claude (etiket okumayla aynı model, kota ve sınırlar) her satır için stoktaki kaydı, katalog kalemini ve kategoriyi önerir. Yalnızca ürün satırları, kayıtların adı, miktarı, tarihi ve fiş/fatura satırı gönderilir; kullanıcının kayda yazdığı not gönderilmez. Yapay zekâ kapalı, meşgul ya da hakkı doluysa ad benzerliği kullanılır ve ekranda söylenir. Bir kayıt en çok bir satıra verilir.
+- Gözden geçirme: her satırda "Güncellenir", "Yeni" ya da "Aynı" ve önce → sonra değerleri görünür; "Düzelt" ile kayıt, miktar ve tarih değiştirilir. Kayıt ölçüyle (g, L) tutuluyorsa paket sayısı paket boyutuyla çevrilir; boyut bilinmiyorsa kayıttaki miktar kalır.
+- "Envantere işle" tek işlemde yazar: eşleşen kaydın yalnızca miktarı ve tarihi değişir (geçmişe yazılır), diğerleri seçilen konumda yeni kayıt olur ve alışveriş listesinden düşer (§5.6). Genel bir kalemde açılan yeni kayıt nottaki adı ürün adı olarak alır. Tarih türü kaydın, yoksa kalemin türüdür.
+
 ---
 
 ## 6. Öneri motoru: varsayılanlar ve formüller

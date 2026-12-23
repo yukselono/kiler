@@ -47,7 +47,7 @@ export interface ReceiptAddResult {
 type NewItem = { name: string; category: ReceiptCategory };
 
 /** Yeni kalemleri açar; ad → kalem kimliği. Aynı adlı genel ya da hane kalemi varsa yenisi açılmaz. */
-async function ensureItems(tx: Db, householdId: string, wanted: { item: NewItem; unit: string }[]): Promise<Map<string, string>> {
+export async function ensureItems(tx: Db, householdId: string, wanted: { item: NewItem; unit: string }[]): Promise<Map<string, string>> {
   const byName = new Map<string, string>();
   if (!wanted.length) return byName;
   const rows = await tx

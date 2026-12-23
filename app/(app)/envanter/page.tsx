@@ -1,4 +1,4 @@
-import { History, PackageMinus, Plus, Printer, ScanLine } from "lucide-react";
+import { ClipboardPaste, History, PackageMinus, Plus, Printer, ScanLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
@@ -66,6 +66,13 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
           action={
             <div className="flex gap-2">
               <div className="hidden gap-2 lg:flex">
+                {writable ? (
+                  <Button asChild variant="ghost" className="h-11">
+                    <Link href="/envanter/metin">
+                      <ClipboardPaste /> Nottan güncelle
+                    </Link>
+                  </Button>
+                ) : null}
                 {writable ? (
                   <Button asChild variant="ghost" className="h-11">
                     <a href="/tuket">

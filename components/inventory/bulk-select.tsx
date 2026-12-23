@@ -4,7 +4,7 @@
  * Envanterde çoklu seçim: "Seç" ile satırlar seçilebilir olur, alttaki çubuktan seçilenler tek seferde taşınır ya da
  * tüketildi / atıldı işaretlenir ("Geri al" ile). Seçim yalnızca bu sayfada tutulur; süzgeç değişince sıfırlanır.
  */
-import { Ban, CheckCircle2, Circle, History, ListChecks, MapPin, PackageMinus, Printer, Utensils, X } from "lucide-react";
+import { ClipboardPaste, Ban, CheckCircle2, Circle, History, ListChecks, MapPin, PackageMinus, Printer, Utensils, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { bulkLotAction, restoreLotsAction } from "@/app/(app)/envanter/actions";
@@ -75,6 +75,13 @@ export function HideWhileSelecting({ children }: { children: ReactNode }) {
 export function InventoryMenu({ writable }: { writable: boolean }) {
   return (
     <MoreMenu label="Diğer işlemler" testId="inventory-menu" className="lg:hidden">
+      {writable ? (
+        <MoreMenuItem asChild>
+          <Link href="/envanter/metin" data-testid="paste-link">
+            <ClipboardPaste /> Nottan güncelle
+          </Link>
+        </MoreMenuItem>
+      ) : null}
       {writable ? (
         <MoreMenuItem asChild>
           <a href="/tuket">

@@ -122,6 +122,9 @@ export function QuickAdd({ locations, aiLabel }: { locations: { id: string; name
                         <Row icon="fis" title="Fişten toplu ekle" text="Fiş fotoğrafından ya da PDF faturadan" />
                       </Link>
                     ) : null}
+                    <Link href="/envanter/metin" className={rowClass} onClick={close} data-testid="quick-paste">
+                      <Row icon="belge" title="Nottan güncelle" text="Yapıştırdığınız listeden miktar ve tarihler" />
+                    </Link>
                   </section>
                   <section aria-labelledby="quick-other" className="space-y-2">
                     <h3 id="quick-other" className="text-sm font-semibold text-muted-foreground">
