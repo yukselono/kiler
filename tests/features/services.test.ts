@@ -148,6 +148,7 @@ describe("özerklik servisi ve kesinti kiti", () => {
     expect(slugs).toEqual(expect.arrayContaining(["icme-suyu", "powerbank"]));
     expect(slugs).not.toContain("su-bidonu");
     expect(kit.homePlan?.id).toBe(fx.planId);
+    expect(kit.foodFacts).toEqual({});
   });
 });
 

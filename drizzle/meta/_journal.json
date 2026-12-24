@@ -57,6 +57,13 @@
       "when": 1798039920263,
       "tag": "0007_use_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798110831069,
+      "tag": "0008_food_fact",
+      "breakpoints": true
     }
   ]
 }

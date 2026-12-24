@@ -9,6 +9,7 @@ import { autonomyNeeds } from "@/lib/engine/autonomy";
 import type { PlanInput } from "@/lib/engine/types";
 import { kitItems, rationGuide } from "@/lib/outage/plan";
 import type { OutageKit } from "@/lib/outage/types";
+import { loadFoodFacts } from "./food-facts";
 import { buildEngineInput, type HouseholdModel, primaryPlan, toCatalogItemInput } from "./model";
 
 /** Planı olmayan hane için varsayılan (yalnızca günlük ihtiyaç hesabında kullanılır; süre önemsiz). */
@@ -41,6 +42,7 @@ export async function buildOutageKit(db: Db, model: HouseholdModel, today: strin
     pets,
     items,
     productKcal,
+    foodFacts: await loadFoodFacts(db, model.household.id),
     homePlan: home && !home.evacuation ? { id: home.id, name: home.name, days: home.days, campStove: home.campStove } : null,
   };
 }

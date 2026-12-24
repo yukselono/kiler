@@ -9,6 +9,7 @@ import { computeScore, computeStock, computeTargets } from "@/lib/engine";
 import type { EngineResult, LotInput, ScoreResult, StockLine, Target } from "@/lib/engine/types";
 import { withFoodPack } from "@/lib/inventory/food-pack";
 import { receiptTextOf } from "@/lib/paste/match";
+import { loadFoodFacts } from "./food-facts";
 import { buildEngineInput, type HouseholdModel, loadHouseholdModel, toCatalogItemInput } from "./model";
 
 export interface RecomputeResult {
@@ -163,11 +164,14 @@ export function computePlanStock(model: HouseholdModel, p: Plan, today: string, 
 
 /** Stok hesabına giren lotlar (tüketilmiş/atılmış/bağışlanmış hariç). */
 export async function loadStockLots(db: Db, model: HouseholdModel): Promise<LotInput[]> {
-  const rows = await db
-    .select({ lot, product })
-    .from(lot)
-    .leftJoin(product, eq(product.id, lot.productId))
-    .where(and(eq(lot.householdId, model.household.id), inArray(lot.status, ["active", "opened", "in_bag"])));
+  const [rows, facts] = await Promise.all([
+    db
+      .select({ lot, product })
+      .from(lot)
+      .leftJoin(product, eq(product.id, lot.productId))
+      .where(and(eq(lot.householdId, model.household.id), inArray(lot.status, ["active", "opened", "in_bag"]))),
+    loadFoodFacts(db, model.household.id),
+  ]);
   return rows
     .map(({ lot: l, product: pr }) => {
       const entry = model.byId.get(l.catalogItemId);
@@ -187,10 +191,8 @@ export async function loadStockLots(db: Db, model: HouseholdModel): Promise<LotI
         needsCheck: l.needsCheck,
         valveType: pr?.valveType ?? null,
       };
-      return withFoodPack(input, entry.item.unit, {
-        product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null,
-        receipt: receiptTextOf(l.note),
-      });
+      const names = { product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null, receipt: receiptTextOf(l.note) };
+      return withFoodPack(input, entry.item, names, facts);
     })
     .filter((x): x is LotInput => x !== null);
 }

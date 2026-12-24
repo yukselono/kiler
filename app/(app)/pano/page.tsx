@@ -10,6 +10,7 @@ import { AutonomyDetails } from "@/components/dashboard/autonomy-card";
 import { Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { DateTimeline } from "@/components/dashboard/date-timeline";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
+import { FoodFactsLoader } from "@/components/dashboard/food-facts-loader";
 import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
 import { CardHead, headLink, PanoCard } from "@/components/dashboard/pano-card";
 import { QuickAdd } from "@/components/dashboard/quick-add";
@@ -31,6 +32,7 @@ import { gapToListInput } from "@/lib/list-input";
 import { ensureEvaluatedToday } from "@/lib/services/alerts";
 import { getAutonomy } from "@/lib/services/autonomy";
 import { getDashboard } from "@/lib/services/dashboard";
+import { missingFoodFacts } from "@/lib/services/food-facts";
 import { getFamilyCard } from "@/lib/services/family-card";
 import { listLocations } from "@/lib/services/inventory";
 import { suggestRecipes } from "@/lib/services/recipes";
@@ -78,12 +80,13 @@ export default async function DashboardPage() {
       })
     : null;
   const d = await getDashboard(db, ctx.householdId, today);
-  const [autonomy, familyCard, recipes, locations, setup] = await Promise.all([
+  const [autonomy, familyCard, recipes, locations, setup, foods] = await Promise.all([
     getAutonomy(db, d.model, today),
     getFamilyCard(db, ctx.householdId),
     suggestRecipes(db, ctx.householdId, today, { limit: 2 }),
     writable ? listLocations(db, ctx.householdId) : [],
     writable ? getSetupState(db, ctx.householdId, ctx.user.id) : null,
+    writable && aiEnabled() ? missingFoodFacts(db, ctx.householdId) : [],
   ]);
   const seasonAlert = d.alerts.find((a) => a.rule === "SEASON_WINTER" || a.rule === "SEASON_SUMMER");
   const seasonPayload = seasonAlert?.payload as (SeasonPayload & { message?: string }) | undefined;
@@ -108,6 +111,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-3 lg:space-y-5" data-wide>
+      <FoodFactsLoader householdId={ctx.householdId} missing={foods.length} />
       <header className="mb-4 flex min-h-12 items-center gap-2.5 lg:mb-5">
         <LogoMark className="h-10 w-auto lg:hidden" />
         <div className="min-w-0 flex-1">

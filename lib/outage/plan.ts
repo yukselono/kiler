@@ -155,7 +155,7 @@ export function rationGuide(input: EngineInput, heat: number): { people: RationL
 /** Cihazdaki lotları özerklik hesabına çevirir: yalnızca kitte motor girdisi olan kalemler. */
 export function offlineLotsToInputs(
   lots: readonly OfflineLot[],
-  kit: Pick<OutageKit, "items" | "productKcal">,
+  kit: Pick<OutageKit, "items" | "productKcal" | "foodFacts">,
   products: ReadonlyMap<string, { packSize: number | null; packUnit: string | null; brand?: string | null; name?: string | null }> = new Map(),
 ): LotInput[] {
   const out: LotInput[] = [];
@@ -179,7 +179,7 @@ export function offlineLotsToInputs(
       needsCheck: l.needsCheck,
     };
     // Sunucudaki `loadStockLots` ile aynı paket bilgisi
-    out.push(withFoodPack(input, item.unit, { product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null, receipt: receiptTextOf(l.note) }));
+    out.push(withFoodPack(input, item, { product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null, receipt: receiptTextOf(l.note) }, kit.foodFacts));
   }
   return out;
 }

@@ -28,7 +28,7 @@ export function fail(status: number, code: string, error: string, headers: Recor
   return Response.json({ error, code }, { status, headers: { ...NO_STORE, ...headers } });
 }
 
-async function resolveMember(userId: string, requested: string | null) {
+export async function resolveMember(userId: string, requested: string | null) {
   const rows = await getMemberships(userId);
   if (requested) {
     if (!z.uuid().safeParse(requested).success) return null;

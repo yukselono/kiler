@@ -182,6 +182,9 @@ Vitest → derleme → Playwright (Chromium, mobil görünüm). CI, Postgres'i s
 - `ANTHROPIC_API_KEY` yoksa düğme görünmez. Maliyet sınırları: hane başına 24 saatte `AI_HOUSEHOLD_DAILY_LIMIT`
   (30), tüm haneler için `AI_DAILY_CAP` (150), kullanıcı başına dakikada 6 istek. Her çağrı `ai_usage`'a belirteç
   sayısıyla yazılır (90 gün). Fotoğraf ve okuma sonucu saklanmaz. Konsolda ayrıca aylık harcama sınırı koyun.
+- Gıdaların paket bilgisi (`lib/ai/food.ts`): pano açılınca, stokta bilgisi alınmamış gıda varsa `POST /api/gida-bilgisi`
+  bunları 40'arlı gruplarla `claude-sonnet-5-6`'ya sorar (model sabittir, `AI_LABEL_MODEL`'den etkilenmez) ve
+  `food_fact`te saklar; her ürün bir kez sorulur. Aynı kotadan düşer, hane başına günde en çok 10 istek.
 - Anahtarı Vercel'e ve `.env.local`'a yazmak için: `./scripts/set-anthropic-key.sh` (anahtar ekranda görünmez).
 
 ## İşletim

@@ -15,7 +15,7 @@ function TopLots({ top, lots }: { top: NonNullable<AutonomyResource["top"]>; lot
   return (
     <div className="pt-2" data-testid="food-top">
       <p className="font-medium">En çok kalori sayılan kayıtlar</p>
-      <p className="text-sm text-muted-foreground">Miktarı yanlış görünen varsa dokunup düzeltin.</p>
+      <p className="text-sm text-muted-foreground">Paket ağırlığı ve kalori tahmindir. Miktarı yanlış görünen varsa dokunup düzeltin.</p>
       <ul className="mt-1 divide-y">
         {rows.map((r) => (
           <li key={r.lotId}>

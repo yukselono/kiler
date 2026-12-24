@@ -404,6 +404,28 @@ export const useRate = pgTable(
   (t) => [primaryKey({ columns: [t.householdId, t.productKey] })],
 );
 
+/** Gıdanın yapay zekâdan alınan paket bilgisi: ürün başına bir satır (SPEC §5.4). Bilinmeyen değer null. */
+export const foodFact = pgTable(
+  "food_fact",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => household.id, { onDelete: "cascade" }),
+    /** `foodKey`: kalem, birim, ürün adı, fiş satırı ve paket */
+    foodKey: text("food_key").notNull(),
+    /** "adet" paketin içindeki parçayı sayıyorsa paketteki parça sayısı */
+    pieces: doublePrecision("pieces"),
+    /** Bir paketin net ağırlığı (g; sıvıda ml) */
+    packG: doublePrecision("pack_g"),
+    kcalPer100: doublePrecision("kcal_per_100"),
+    /** Oda sıcaklığında dayanır; değilse acil durum stoku sayılmaz */
+    shelfStable: boolean("shelf_stable").notNull(),
+    model: text("model").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.foodKey] })],
+);
+
 export const product = pgTable(
   "product",
   {
@@ -836,7 +858,7 @@ export const aiUsage = pgTable(
       .notNull()
       .references(() => household.id, { onDelete: "cascade" }),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    kind: text("kind", { enum: ["label", "receipt", "paste"] }).notNull(),
+    kind: text("kind", { enum: ["label", "receipt", "paste", "food"] }).notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),

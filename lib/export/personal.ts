@@ -26,6 +26,7 @@ import { quakeCheckinsForExport } from "@/lib/services/quake";
 import { loadFamilyCardForExport } from "@/lib/services/family-card";
 import { pushSubscriptionsForExport } from "@/lib/services/push";
 import { userAgentLabel } from "@/lib/services/sessions";
+import { loadFoodFacts } from "@/lib/services/food-facts";
 import { loadUseRates } from "@/lib/services/use-rates";
 
 export const PERSONAL_EXPORT_FORMAT = "kiler-kisisel-veriler";
@@ -54,6 +55,8 @@ export const HOUSEHOLD_SECTIONS: HouseholdSection[] = [
   { key: "drills", collect: (db, { householdId }) => drillsForExport(db, householdId) },
   // Ürünlere girilen tüketim hızları
   { key: "useRates", collect: (db, { householdId }) => loadUseRates(db, householdId) },
+  // Gıdaların yapay zekâdan alınan paket ve kalori bilgisi
+  { key: "foodFacts", collect: (db, { householdId }) => loadFoodFacts(db, householdId) },
 ];
 export const ACCOUNT_SECTIONS: AccountSection[] = [
   // Anlık bildirim (Web Push) alan cihazlar: cihaz etiketi ve bildirim hizmeti (uç nokta ve anahtarlar olmadan)

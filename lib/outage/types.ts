@@ -4,6 +4,7 @@
 import type { AutonomyNeeds } from "@/lib/engine/autonomy";
 import type { Params } from "@/lib/engine/params";
 import type { CatalogItemInput, Outage } from "@/lib/engine/types";
+import type { FoodFacts } from "@/lib/inventory/food-pack";
 
 export const OUTAGE_TYPES = ["elektrik", "su", "dogalgaz", "iletisim", "deprem"] as const;
 export type OutageType = (typeof OUTAGE_TYPES)[number];
@@ -72,6 +73,8 @@ export interface OutageKit {
   items: Record<string, CatalogItemInput>;
   /** productId → paket kalorisi (stoktaki ürünler) */
   productKcal: Record<string, number>;
+  /** Gıdaların saklanan paket bilgisi (`foodKey` → bilgi); cihazdaki eski kitte yoktur */
+  foodFacts?: FoodFacts;
   /** Ana ev planı (kamp ocağı var mı; plana bağlantı) */
   homePlan: { id: string; name: string; days: number; campStove: boolean } | null;
 }
