@@ -1,8 +1,8 @@
 /**
  * Kalori hedefli kayıtta "kaç paket, paketi kaç kalori" (saf; SPEC §5.4). Motor yalnızca ürünün ya da katalog kaleminin
  * paketini bilir; oysa "Kuru gıda" kaleminde 1 kg pirinç de 65 g hazır çorba da durur ve "100 adet" 100 paket değil
- * 100'lü tek paket olabilir. Bilgi sırası: ürünün kendi kalorisi → üründe yazan boyut → yapay zekânın
- * verdiği paket bilgisi → ad ya da fişteki boyut → ada göre tipik paket → katalog kaleminin paketi (motor). Tipik değerler yaklaşıktır.
+ * 100'lü tek paket olabilir. Bilgi sırası: ürünün kendi kalorisi → yapay zekânın birim
+ * başına verdiği ağırlık (üzerinde yazan paketi aşamaz) ve kalori → ad ya da fişteki boyut → ada göre tipik paket → katalog kaleminin paketi (motor). Tipik değerler yaklaşıktır.
  */
 import { normalizeTr } from "@/lib/dates";
 import type { LotInput } from "@/lib/engine/types";
@@ -69,12 +69,10 @@ const toGrams = (size: number, unit: string): number | null => {
   return g !== null && g > 0 ? g : null;
 };
 
-/** Ürünün yapay zekâdan alınan ve saklanan paket bilgisi (lib/ai/food.ts) */
+/** Ürünün yapay zekâdan alınan ve saklanan bilgisi (lib/ai/food.ts) */
 export interface FoodFact {
-  /** "adet" paketin içindeki parçayı sayıyorsa paketteki parça sayısı */
-  pieces: number | null;
-  /** Bir paketin net ağırlığı (g; sıvıda ml) */
-  packG: number | null;
+  /** Kayıttaki BİR birimin ağırlığı (g; sıvıda ml): "2 adet" makarnada paket, "100 adet" bisküvide tek bisküvi */
+  unitG: number | null;
   kcalPer100: number | null;
   shelfStable: boolean;
 }
@@ -99,10 +97,14 @@ export function isFoodRecord(item: Omit<FoodItem, "slug">, lotUnit: string): boo
   return normalizeUnit(item.unit) === "kcal" || (item.category === "Gıda" && !item.ruleKey);
 }
 
-/** Aynı ürünün kayıtları aynı bilgiyi paylaşır; miktar anahtara girmez. */
-export function foodKey(slug: string, lotUnit: string, names: FoodNames, pack?: LotInput["product"]): string {
+/** Bu sayıdan sonra "adet" büyük olasılıkla paketi değil parçayı sayar: az ve çok sayıdaki kayıt ayrı sorulur. */
+const MANY = 20;
+
+/** Aynı ürünün kayıtları aynı bilgiyi paylaşır. "2": bilgi artık paket değil birim başına; eski yanıtlar kullanılmaz. */
+export function foodKey(slug: string, lot: Pick<FoodPackInput, "quantity" | "unit">, names: FoodNames, pack?: LotInput["product"]): string {
   const size = pack?.packSize && pack.packUnit ? `${pack.packSize} ${normalizeUnit(pack.packUnit)}` : "";
-  return [slug, normalizeUnit(lotUnit), normalizeTr(names.product ?? ""), normalizeTr(names.receipt ?? ""), size].join("|").replace(/\s+/g, " ");
+  const many = isCountUnit(lot.unit) && lot.quantity >= MANY ? "çok" : "";
+  return ["2", slug, normalizeUnit(lot.unit), many, normalizeTr(names.product ?? ""), normalizeTr(names.receipt ?? ""), size].join("|").replace(/\s+/g, " ");
 }
 
 /**
@@ -112,30 +114,43 @@ export function foodKey(slug: string, lotUnit: string, names: FoodNames, pack?: 
 export function withFoodPack<T extends FoodPackInput>(lot: T, item: FoodItem, names: FoodNames, facts: FoodFacts = {}): T {
   if (!isFoodRecord(item, lot.unit)) return lot;
   const p = lot.product;
-  const fact = facts[foodKey(item.slug, lot.unit, names, p)];
+  const fact = facts[foodKey(item.slug, lot, names, p)];
+  const ownItem = normalizeUnit(item.unit) !== "kcal";
   // Hanenin kendi kalemi yalnızca bilgisi alınmışsa hesaplanır; ad tablosu taze ekmeği stok sayardı
-  if (!fact && normalizeUnit(item.unit) !== "kcal") return lot;
+  if (!fact && ownItem) return lot;
+  if (fact && !fact.shelfStable) return { ...lot, product: { packSize: 100, packUnit: convertUnit(1, lot.unit, "ml") !== null ? "ml" : "g", kcalPerPack: 0 } };
+
   const texts = [names.product, names.receipt].filter((s): s is string => !!s);
   const counted = !!p?.packSize && isCountUnit(p.packUnit);
-  const inPack = normalizeUnit(lot.unit) !== "adet" ? null : counted ? p!.packSize! : fact ? fact.pieces : piecesFromText(names.receipt);
-  const pieces = inPack && inPack > 1 ? inPack : 1;
-
   const own = p?.packSize && p.packUnit && !counted ? { size: p.packSize, unit: p.packUnit } : null;
-  const written = own ?? texts.reduce<ReturnType<typeof packFromText>>((found, t) => found ?? packFromText(t), null);
+  const ownG = own ? toGrams(own.size, own.unit) : null;
+  const ownKcal = p?.kcalPerPack && p.kcalPerPack > 0 ? p.kcalPerPack : null;
+  const written = texts.reduce<ReturnType<typeof packFromText>>((found, t) => found ?? packFromText(t), null);
+  const writtenG = ownG ?? (written ? toGrams(written.size, written.unit) : null);
+  const inPack = normalizeUnit(lot.unit) !== "adet" ? null : counted ? p!.packSize! : piecesFromText(names.receipt);
+  const pieces = inPack && inPack > 1 ? inPack : 1;
   const typical = typicalOf(texts);
-  const grams = (own ? toGrams(own.size, own.unit) : null) ?? fact?.packG ?? (written ? toGrams(written.size, written.unit) : null) ?? typical?.size ?? null;
   const per100 = fact?.kcalPer100 ?? typical?.per100 ?? null;
 
+  if (fact?.unitG && isCountUnit(lot.unit) && !(ownKcal && counted)) {
+    // Bir birim, üzerinde yazan paketten ağır olamaz
+    const unitG = writtenG ? Math.min(fact.unitG, writtenG) : fact.unitG;
+    const kcal = ownKcal && ownG ? (ownKcal * unitG) / ownG : (ownKcal ?? (per100 === null ? null : (unitG * per100) / 100));
+    if (kcal !== null || !ownItem) return { ...lot, product: kcal === null ? { packSize: unitG, packUnit: "g", kcalPerPack: null } : { packSize: null, packUnit: null, kcalPerPack: kcal } };
+  }
+
+  const grams = writtenG ?? typical?.size ?? null;
   let pack: NonNullable<LotInput["product"]>;
-  if (fact && !fact.shelfStable) pack = { packSize: 100, packUnit: "g", kcalPerPack: 0 };
-  else if (p?.kcalPerPack && p.kcalPerPack > 0) pack = { packSize: own?.size ?? null, packUnit: own?.unit ?? null, kcalPerPack: p.kcalPerPack };
+  if (ownKcal) pack = { packSize: own?.size ?? null, packUnit: own?.unit ?? null, kcalPerPack: ownKcal };
+  else if (per100 !== null && !isCountUnit(lot.unit)) pack = { packSize: 100, packUnit: "g", kcalPerPack: per100 };
   else if (per100 !== null && grams !== null) pack = { packSize: grams, packUnit: "g", kcalPerPack: (grams * per100) / 100 };
-  else pack = { packSize: grams ?? null, packUnit: grams === null ? null : "g", kcalPerPack: null };
+  else pack = { packSize: grams, packUnit: grams === null ? null : "g", kcalPerPack: null };
   // Hacimle girilen kayıt (1 L süt) hacimle bölünsün: sıvıda 1 g ≈ 1 ml
   if (pack.packUnit === "g" && convertUnit(1, lot.unit, "ml") !== null) pack.packUnit = "ml";
+  const product = pack.packSize || pack.kcalPerPack !== null ? pack : null;
 
-  if (pieces === 1) return { ...lot, product: pack.packSize || pack.kcalPerPack !== null ? pack : null };
+  if (pieces === 1) return { ...lot, product };
   // Hanenin kendi kaleminde hedef "adet" olabilir: miktar değil, parçanın kalorisi bölünür
-  if (normalizeUnit(item.unit) !== "kcal") return pack.kcalPerPack == null ? lot : { ...lot, product: { ...pack, packSize: null, packUnit: null, kcalPerPack: pack.kcalPerPack / pieces } };
-  return { ...lot, quantity: lot.quantity / pieces, unit: "paket", product: pack.packSize || pack.kcalPerPack !== null ? pack : null };
+  if (ownItem) return pack.kcalPerPack == null ? lot : { ...lot, product: { packSize: null, packUnit: null, kcalPerPack: pack.kcalPerPack / pieces } };
+  return { ...lot, quantity: lot.quantity / pieces, unit: "paket", product };
 }

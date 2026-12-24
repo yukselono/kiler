@@ -4,8 +4,7 @@
  */
 import { useId } from "react";
 import { jar } from "@/lib/brand";
-import type { JarView } from "@/lib/autonomy-view";
-import { formatNumber } from "@/lib/i18n/tr";
+import { daysText, type JarView } from "@/lib/autonomy-view";
 import { cn } from "@/lib/utils";
 
 const FILL: Record<JarView["key"], [string, string]> = {
@@ -53,7 +52,7 @@ export function Jar({ view, size = "lg" }: { view: JarView; size?: "sm" | "lg" }
           view.days <= 0 && "text-destructive",
         )}
       >
-        {view.days <= 0 ? view.emptyText : `${formatNumber(view.days, 1)} gün`}
+        {view.days <= 0 ? view.emptyText : daysText(view.days)}
       </span>
       <span className="block text-sm text-foreground/80">{view.label}</span>
     </li>

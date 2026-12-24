@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ProgressBar } from "@/components/app/score";
+import { CardHead, PanoCard } from "@/components/dashboard/pano-card";
+import { daysText } from "@/lib/autonomy-view";
 import type { AutonomyResource } from "@/lib/engine/autonomy";
 import { formatNumber } from "@/lib/i18n/tr";
 import type { PlanAutonomy } from "@/lib/services/autonomy";
 
-const days = (d: number | null) => (d == null ? "—" : `${formatNumber(d, 1)} gün`);
+const days = (d: number | null) => (d == null ? "—" : daysText(d));
 
 type LotNames = ReadonlyMap<string, { title: string; receiptText: string | null; quantity: number; unit: string }>;
 
@@ -32,6 +34,31 @@ function TopLots({ top, lots }: { top: NonNullable<AutonomyResource["top"]>; lot
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Miktarı gerçek görünmediği için sayılmayan gıdalar: hangisi olduğu ve ne yapılacağı. Yoksa hiç görünmez. */
+export function ImplausibleFoods({ rows, lots, className }: { rows: PlanAutonomy[]; lots: LotNames; className?: string }) {
+  const list = rows[0]?.result.resources.find((r) => r.key === "food")?.implausible ?? [];
+  const found = list.flatMap((t) => (lots.has(t.lotId) ? [{ ...t, lot: lots.get(t.lotId)! }] : []));
+  if (!found.length) return null;
+  return (
+    <PanoCard labelledBy="gida-kontrol" className={className}>
+      <CardHead id="gida-kontrol" title={found.length === 1 ? "Bir gıdanın miktarı yanlış görünüyor" : `${found.length} gıdanın miktarı yanlış görünüyor`} />
+      <p className="text-muted-foreground">Gıda gününe katılmadı. Dokunup miktarı ya da birimi düzeltin.</p>
+      <ul className="mt-1 divide-y" data-testid="food-implausible">
+        {found.map((r) => (
+          <li key={r.lotId}>
+            <Link href={`/envanter/${r.lotId}`} className="flex min-h-12 items-center justify-between gap-3 py-2 hover:underline">
+              <span className="min-w-0">{r.lot.receiptText ?? r.lot.title}</span>
+              <span className="shrink-0 font-medium tabular-nums">
+                {formatNumber(r.lot.quantity, 2)} {r.lot.unit}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </PanoCard>
   );
 }
 

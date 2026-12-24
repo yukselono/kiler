@@ -50,8 +50,13 @@ export function autonomyJars(r: Result, planDays: number = DEFAULT_PLAN_DAYS): J
   return out;
 }
 
+const MAX_DAYS = 365;
+
 /** "9 gün", "1 günden az", "yok" (abartmamak için aşağı yuvarlanır) */
-const span = (days: number) => (days <= 0 ? "yok" : days < 1 ? "1 günden az" : `${Math.floor(days)} gün`);
+const span = (days: number) => (days <= 0 ? "yok" : days < 1 ? "1 günden az" : days > MAX_DAYS ? "1 yıldan fazla" : `${Math.floor(days)} gün`);
+
+/** Kavanozun altı ve listeler: "7,7 gün", "126 gün", "365+ gün"; uzun sayı komşu kavanoza taşmaz */
+export const daysText = (days: number) => (days > MAX_DAYS ? `${MAX_DAYS}+ gün` : `${formatNumber(days, days >= 100 ? 0 : 1)} gün`);
 
 /** "Su ve gıda 9 gün yeter" / "Su 2 gün, gıda 9 gün yeter" / "Su yok, gıda 9 gün yeter" */
 export function supplyHeadline(r: Result): string {

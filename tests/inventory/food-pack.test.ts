@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { convertLotToTargetUnit } from "@/lib/engine/gap";
+import { convertLotToTargetUnit, evaluateLot } from "@/lib/engine/gap";
+import { DEFAULT_PARAMS } from "@/lib/engine/params";
 import type { CatalogItemInput, LotInput } from "@/lib/engine/types";
 import { type FoodFact, foodKey, piecesFromText, withFoodPack } from "@/lib/inventory/food-pack";
 import { receiptLineQuantity } from "@/lib/receipt/lines";
 
 const DRY: CatalogItemInput = { slug: "kuru-gida", name: "Kuru gıda", category: "Gıda", unit: "kcal", packSize: 1000, packUnit: "g", kcalPerPack: 3500, defaultPriority: "kritik" };
 const kcal = (quantity: number, unit: string, names: { product?: string; receipt?: string } = {}, product: LotInput["product"] = null, fact?: FoodFact) => {
-  const facts = fact ? { [foodKey(DRY.slug, unit, names, product)]: fact } : {};
+  const facts = fact ? { [foodKey(DRY.slug, { quantity, unit }, names, product)]: fact } : {};
   const lot: LotInput = { id: "l", slug: DRY.slug, quantity, unit, status: "active", dateType: "none", product };
   return Math.round(convertLotToTargetUnit(withFoodPack(lot, DRY, names, facts), "kcal", DRY)!);
 };
@@ -46,25 +47,45 @@ describe("gıda kaydının kalorisi", () => {
     expect(withFoodPack(direct, DRY, { product: "Makarna" })).toBe(direct);
   });
 
-  it("yapay zekânın bilgisi ad tablosundan önce, ürünün kendi kalorisinden sonra gelir", () => {
-    const fact: FoodFact = { pieces: null, packG: 300, kcalPer100: 400, shelfStable: true };
-    expect(kcal(40, "adet", { receipt: "XYZ" }, null, fact)).toBe(48_000);
-    expect(kcal(40, "adet", { receipt: "XYZ" }, null, { ...fact, pieces: 20 })).toBe(2400);
+  it("yapay zekânın birim ağırlığı kullanılır; ürünün kendi kalorisi önce gelir", () => {
+    const fact: FoodFact = { unitG: 300, kcalPer100: 400, shelfStable: true };
     expect(kcal(2, "adet", { product: "Makarna" }, null, fact)).toBe(2400);
-    expect(kcal(2, "adet", {}, { packSize: 500, packUnit: "g" }, fact)).toBe(4000);
-    expect(kcal(2, "adet", {}, { packSize: 500, packUnit: "g", kcalPerPack: 1700 }, fact)).toBe(3400);
-    expect(kcal(2, "L", {}, null, { ...fact, packG: 1000, kcalPer100: 60 })).toBe(1200);
+    expect(kcal(40, "adet", { receipt: "XYZ" }, null, { ...fact, unitG: 15 })).toBe(2400);
+    expect(kcal(2, "adet", {}, { packSize: 200, packUnit: "g", kcalPerPack: 700 }, fact)).toBe(1400);
+    expect(kcal(24, "adet", {}, { packSize: 960, packUnit: "g", kcalPerPack: 4800 }, { ...fact, unitG: 40 })).toBe(4800);
+    expect(kcal(30, "adet", {}, { packSize: 30, packUnit: "adet", kcalPerPack: 2100 }, { ...fact, unitG: 70 })).toBe(2100);
+    expect(kcal(2, "L", {}, null, { ...fact, unitG: null, kcalPer100: 60 })).toBe(1200);
+    expect(kcal(3, "kg", {}, null, { ...fact, unitG: null, kcalPer100: 350 })).toBe(10_500);
     expect(kcal(2, "adet", { receipt: "EKMEK" }, null, { ...fact, shelfStable: false })).toBe(0);
-    // Tanınmayan ürün: eski tahmin
-    expect(kcal(2, "adet", {}, null, { ...fact, packG: null, kcalPer100: null })).toBe(7000);
+    expect(kcal(2, "adet", {}, null, { ...fact, unitG: null, kcalPer100: null })).toBe(7000);
+  });
+
+  it("yanıt eksik ya da fazla gelse de 100'lü paket 100 paket, bir birim yazan paketten ağır sayılmaz", () => {
+    const fact: FoodFact = { unitG: null, kcalPer100: 460, shelfStable: true };
+    expect(kcal(100, "adet", { receipt: "KRAKER 100'LÜ" }, null, fact)).toBe(690);
+    expect(kcal(6, "adet", { receipt: "KEK 40G" }, null, { ...fact, unitG: 240 })).toBe(6 * 184);
+  });
+
+  it("az ve çok adet ayrı sorulur, tüketince anahtar değişmez", () => {
+    const key = (quantity: number, unit = "adet") => foodKey("x", { quantity, unit }, { receipt: "BİSKÜVİ" });
+    expect(key(3)).toBe(key(1));
+    expect(key(100)).not.toBe(key(3));
+    expect(key(500, "g")).toBe(key(3, "g"));
   });
 
   it("hanenin kendi gıda kaleminde miktar değişmez, parçanın kalorisi bulunur", () => {
     const own = { slug: "yumurta", category: "Gıda", unit: "adet", ruleKey: null };
     const lot = { quantity: 30, unit: "adet", product: null };
-    const key = foodKey(own.slug, "adet", {});
-    const out = withFoodPack(lot, own, {}, { [key]: { pieces: 30, packG: 1500, kcalPer100: 140, shelfStable: true } });
+    const out = withFoodPack(lot, own, {}, { [foodKey(own.slug, lot, {})]: { unitG: 50, kcalPer100: 140, shelfStable: true } });
     expect(out).toMatchObject({ quantity: 30, unit: "adet", product: { kcalPerPack: 70 } });
+  });
+
+  it("gerçek olamayacak miktar sayılmaz, büyük ama olası stok sayılır", () => {
+    const state = (quantity: number, unit: string) => evaluateLot({ id: "l", slug: DRY.slug, quantity, unit, status: "active", dateType: "none" }, { unit: "kcal" }, DRY, { today: "2026-12-24", planEnd: "2027-01-07", days: 14, evacuation: false, params: DEFAULT_PARAMS });
+    expect(state(1000, "adet")).toMatchObject({ state: "implausible", counted: 0, amount: 3_500_000 });
+    expect(state(742, "kg")).toMatchObject({ state: "implausible", counted: 0 });
+    expect(state(40, "adet")).toMatchObject({ state: "valid", counted: 140_000 });
+    expect(state(100, "kg")).toMatchObject({ state: "valid", counted: 350_000 });
   });
 
   it("parça sayısı yazıdan okunur, ölçüyle karışmaz", () => {

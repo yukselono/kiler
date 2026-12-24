@@ -109,6 +109,12 @@ export function convertLotToTargetUnit(
   return null;
 }
 
+/**
+ * Tek kaydın sayılabilecek en yüksek kalorisi. Paketle sayılanda ~57 kg, tartıyla ya da kaloriyle girilende ~115 kg kuru
+ * gıda: üstü evde stok değil, yanlış miktar ya da birimdir. Fazla göstermek eksik göstermekten tehlikelidir.
+ */
+export const MAX_LOT_KCAL = { counted: 200_000, measured: 400_000 } as const;
+
 /** Bu plana sayılabilecek durumda mı. */
 export function isEligibleLot(lot: Pick<LotInput, "status">, evacuation: boolean): boolean {
   if (evacuation) return lot.status === "in_bag";
@@ -166,6 +172,7 @@ export function evaluateLot(
 
   if (!isEligibleLot(lot, opts.evacuation)) return result("excluded", 0);
   if (converted == null) return result("unconvertible", 0);
+  if (normalizeUnit(target.unit) === "kcal" && amount > (isCountUnit(lot.unit) ? MAX_LOT_KCAL.counted : MAX_LOT_KCAL.measured)) return result("implausible", 0);
   if (!expiry.date) return result("valid", amount);
 
   if (expiry.date < opts.today) {

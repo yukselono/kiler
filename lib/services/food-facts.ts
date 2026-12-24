@@ -12,7 +12,7 @@ import { receiptTextOf } from "@/lib/paste/match";
 export async function loadFoodFacts(db: Db, householdId: string): Promise<FoodFacts> {
   const rows = await db.select().from(foodFact).where(eq(foodFact.householdId, householdId));
   return Object.fromEntries(
-    rows.map((r): [string, FoodFact] => [r.foodKey, { pieces: r.pieces, packG: r.packG, kcalPer100: r.kcalPer100, shelfStable: r.shelfStable }]),
+    rows.map((r): [string, FoodFact] => [r.foodKey, { unitG: r.unitG, kcalPer100: r.kcalPer100, shelfStable: r.shelfStable }]),
   );
 }
 
@@ -31,7 +31,7 @@ export async function missingFoodFacts(db: Db, householdId: string): Promise<Foo
   for (const { lot: l, item, product: p } of rows) {
     if (!isFoodRecord(item, l.unit)) continue;
     const names = { product: p ? [p.brand, p.name].filter(Boolean).join(" ") : null, receipt: receiptTextOf(l.note) };
-    const key = foodKey(item.slug, l.unit, names, p);
+    const key = foodKey(item.slug, l, names, p);
     if (key in known || out.has(key)) continue;
     // Hanenin kendi açtığı kalemin adı ürünün adıdır
     const own = !!item.householdId && !names.product;
@@ -69,7 +69,7 @@ export async function fetchFoodFacts(db: Db, householdId: string, userId: string
       .values([...facts].map(([key, f]) => ({ householdId, foodKey: key, ...f, model })))
       .onConflictDoUpdate({
         target: [foodFact.householdId, foodFact.foodKey],
-        set: { pieces: sql`excluded.pieces`, packG: sql`excluded.pack_g`, kcalPer100: sql`excluded.kcal_per_100`, shelfStable: sql`excluded.shelf_stable`, model: sql`excluded.model`, updatedAt: new Date() },
+        set: { unitG: sql`excluded.pack_g`, kcalPer100: sql`excluded.kcal_per_100`, shelfStable: sql`excluded.shelf_stable`, model: sql`excluded.model`, updatedAt: new Date() },
       });
   }
   // Hiç yanıt gelmediyse aynı ürünler sonsuza dek sorulmasın

@@ -413,10 +413,10 @@ export const foodFact = pgTable(
       .references(() => household.id, { onDelete: "cascade" }),
     /** `foodKey`: kalem, birim, ürün adı, fiş satırı ve paket */
     foodKey: text("food_key").notNull(),
-    /** "adet" paketin içindeki parçayı sayıyorsa paketteki parça sayısı */
+    /** Kullanılmıyor (ilk sürüm: paketteki parça sayısı); sütun silmek iki yayın ister */
     pieces: doublePrecision("pieces"),
-    /** Bir paketin net ağırlığı (g; sıvıda ml) */
-    packG: doublePrecision("pack_g"),
+    /** Kayıttaki bir birimin ağırlığı (g; sıvıda ml). Sütun adı ilk sürümden kaldı */
+    unitG: doublePrecision("pack_g"),
     kcalPer100: doublePrecision("kcal_per_100"),
     /** Oda sıcaklığında dayanır; değilse acil durum stoku sayılmaz */
     shelfStable: boolean("shelf_stable").notNull(),

@@ -231,6 +231,7 @@ export type LotStockState =
   | "expired" // tarihi geçmiş
   | "excluded" // tüketildi/atıldı vb. ya da bu plana sayılmaz
   | "unconvertible" // birim hedefe çevrilemedi
+  | "implausible" // tek kayıt için gerçek olamayacak kadar çok kalori (yanlış miktar ya da birim)
   | "mismatch"; // gaz kartuşu ocağın valf tipine uymuyor (sayılmaz)
 
 export interface LotContribution {

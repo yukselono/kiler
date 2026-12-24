@@ -14,7 +14,7 @@ import { createImportTestDb } from "../import/db";
 import { makeUser } from "../settings/db";
 import { catalogId, onboard, TODAY } from "../services/helpers";
 
-const row = (index: number, over = {}) => ({ index, piecesPerPack: null, packGrams: 500, kcalPer100: 355, shelfStable: true, ...over });
+const row = (index: number, over = {}) => ({ index, gramsPerUnit: 500, kcalPer100: 355, shelfStable: true, ...over });
 const fakeClient = (rows: unknown[] | null, stop_reason = "end_turn") => {
   const parse = vi.fn(async (params: unknown) => ({
     model: "claude-sonnet-5-6",
@@ -31,18 +31,18 @@ describe("askFoodFacts", () => {
   it("Sonnet 5.6'yı yapılandırılmış çıktıyla çağırır; kapalı ayarları göndermez", async () => {
     const { client, parse } = fakeClient([row(0)]);
     const res = await askFoodFacts({ questions: [q("a")], client });
-    expect(res.facts.get("a")).toEqual({ pieces: null, packG: 500, kcalPer100: 355, shelfStable: true });
+    expect(res.facts.get("a")).toEqual({ unitG: 500, kcalPer100: 355, shelfStable: true });
     const params = parse.mock.calls[0][0] as Record<string, unknown>;
     expect(params).toMatchObject({ model: "claude-sonnet-5-6", fallbacks: "default", output_config: { effort: "medium" } });
     for (const k of ["temperature", "thinking", "tool_choice"]) expect(params).not.toHaveProperty(k);
   });
 
   it("akla yatmayan değer atılır, olmayan ve yinelenen numara yok sayılır", () => {
-    const facts = toFoodFacts({ rows: [row(0, { kcalPer100: 1500, packGrams: 0 }), row(0), row(7), row(1, { piecesPerPack: 100 }), row(2, { piecesPerPack: 100 })] }, [q("a"), q("b"), q("c", "paket")]);
+    const facts = toFoodFacts({ rows: [row(0, { kcalPer100: 1500, gramsPerUnit: 0 }), row(0), row(7), row(1), row(2, { gramsPerUnit: 90_000 })] }, [q("a"), q("b"), q("c", "paket")]);
     expect([...facts.keys()]).toEqual(["a", "b", "c"]);
-    expect(facts.get("a")).toMatchObject({ kcalPer100: null, packG: null });
-    expect(facts.get("b")!.pieces).toBe(100);
-    expect(facts.get("c")!.pieces).toBeNull();
+    expect(facts.get("a")).toMatchObject({ kcalPer100: null, unitG: null });
+    expect(facts.get("b")!.unitG).toBe(500);
+    expect(facts.get("c")!.unitG).toBeNull();
   });
 
   it("ret, yarım ve şemaya uymayan yanıt kullanılmaz", async () => {
@@ -75,19 +75,19 @@ describe("fetchFoodFacts", () => {
 
     const missing = await missingFoodFacts(db, id);
     expect(missing.map((m) => [m.product, m.receipt])).toEqual(expect.arrayContaining([[null, "XYZ"], [null, null], ["Ekmek", "EKMEK"]]));
-    expect(missing).toHaveLength(3);
+    expect(missing).toHaveLength(4);
     const food = async () => (await getAutonomy(db, await loadHouseholdModel(db, id), TODAY))[0].result.resources.find((r) => r.key === "food")!;
     expect((await food()).stock).toBe(50 * 3500 + 5000 + 800);
 
     const at = (receipt: string | null) => missing.findIndex((m) => m.receipt === receipt);
-    const { client, parse } = fakeClient([row(at("XYZ"), { piecesPerPack: 10, packGrams: 200, kcalPer100: 400 }), row(at(null), { packGrams: null, kcalPer100: null }), row(at("EKMEK"), { shelfStable: false })]);
-    expect(await fetchFoodFacts(db, id, u.id, client)).toEqual({ added: 3, remaining: 0 });
+    const { client, parse } = fakeClient([row(at("XYZ"), { gramsPerUnit: 20, kcalPer100: 400 }), row(missing.findLastIndex((m) => m.receipt === "XYZ"), { gramsPerUnit: 20, kcalPer100: 400 }), row(at(null), { gramsPerUnit: null, kcalPer100: null }), row(at("EKMEK"), { shelfStable: false })]);
+    expect(await fetchFoodFacts(db, id, u.id, client)).toEqual({ added: 4, remaining: 0 });
     expect(JSON.stringify(parse.mock.calls[0][0])).not.toContain("kendi notum");
     expect(await fetchFoodFacts(db, id, u.id, client)).toEqual({ added: 0, remaining: 0 });
     expect(parse).toHaveBeenCalledTimes(1);
-    // 50 parça = 5 paket × 800 kcal; tanınmayan konserve eski tahminle; ekmek sayılmaz
+    // 50 parça × 80 kcal; tanınmayan konserve eski tahminle; ekmek sayılmaz
     expect((await food()).stock).toBe(4000 + 5000 + 800);
-    expect(Object.keys(await loadFoodFacts(db, id))).toHaveLength(3);
+    expect(Object.keys(await loadFoodFacts(db, id))).toHaveLength(4);
     expect(await db.select().from(schema.aiUsage)).toMatchObject([{ kind: "food", ok: true }]);
   });
 

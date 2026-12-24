@@ -102,6 +102,8 @@ export interface AutonomyResource {
   skipped: number;
   /** Gıda: en çok kalori sayılan kayıtlar (yanlış miktar burada göze çarpar) */
   top?: { lotId: string; amount: number; days: number | null }[];
+  /** Gıda: miktarı gerçek olamayacak kadar büyük olduğu için sayılmayan kayıtlar */
+  implausible?: { lotId: string; amount: number }[];
 }
 
 export interface AutonomyResult {
@@ -216,6 +218,8 @@ interface Tally {
   expired: number;
   unconvertible: number;
   counted: { lotId: string; amount: number }[];
+  /** Miktarı gerçek olamayacak kadar büyük, sayılmayan kayıtlar */
+  implausible: { lotId: string; amount: number }[];
 }
 
 function tally(
@@ -224,7 +228,7 @@ function tally(
   catalogBySlug: ReadonlyMap<string, CatalogItemInput>,
   opts: { today: string; evacuation: boolean; params: Params; fallbackPack?: { size: number; unit: string } },
 ): Tally {
-  const t: Tally = { amount: 0, skipped: 0, expired: 0, unconvertible: 0, counted: [] };
+  const t: Tally = { amount: 0, skipped: 0, expired: 0, unconvertible: 0, counted: [], implausible: [] };
   const evalOpts = { today: opts.today, planEnd: opts.today, days: 0, evacuation: opts.evacuation, params: opts.params };
   for (const lot of lots) {
     const item = catalogBySlug.get(lot.slug);
@@ -236,6 +240,11 @@ function tally(
     if (e.state === "excluded") continue;
     if (e.state === "unconvertible") {
       t.unconvertible += 1;
+      t.skipped += 1;
+      continue;
+    }
+    if (e.state === "implausible") {
+      t.implausible.push({ lotId: lot.id, amount: e.amount });
       t.skipped += 1;
       continue;
     }
@@ -255,6 +264,7 @@ function skippedText(t: Tally, unconvertibleWhat: string): string {
   const parts: string[] = [];
   if (t.expired) parts.push(`tarihi geçmiş ${t.expired} lot`);
   if (t.unconvertible) parts.push(`${unconvertibleWhat} ${t.unconvertible} lot`);
+  if (t.implausible.length) parts.push(`miktarı gerçek görünmeyen ${t.implausible.length} lot`);
   return parts.length ? ` Sayılmayan: ${parts.join(", ")}.` : "";
 }
 
@@ -333,6 +343,7 @@ export function computeAutonomy(input: ComputeAutonomyInput): AutonomyResult {
     days: foodDays,
     applies: needs.kcalPerDay > 0,
     skipped: food.skipped,
+    implausible: food.implausible.sort((a, b) => b.amount - a.amount),
     top: food.counted
       .sort((a, b) => b.amount - a.amount)
       .slice(0, TOP_LOTS)

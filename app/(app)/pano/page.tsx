@@ -6,7 +6,7 @@ import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar } from "@/components/app/score";
 import { alertLink } from "@/components/dashboard/alert-link";
-import { AutonomyDetails } from "@/components/dashboard/autonomy-card";
+import { AutonomyDetails, ImplausibleFoods } from "@/components/dashboard/autonomy-card";
 import { Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { DateTimeline } from "@/components/dashboard/date-timeline";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
@@ -183,6 +183,7 @@ export default async function DashboardPage() {
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[7fr_5fr] lg:items-start lg:gap-5">
         <div className="contents lg:grid lg:gap-5">
           {ps ? <SupplyHero autonomy={mainAutonomy} plan={ps.plan} score={ps.score} /> : null}
+          <ImplausibleFoods rows={autonomy} lots={d.lotById} className="order-1" />
 
           <DateTimeline entries={d.timeline} today={today} writable={writable} className="order-3" />
         </div>
