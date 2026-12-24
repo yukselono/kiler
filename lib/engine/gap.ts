@@ -45,7 +45,7 @@ function lotKcal(lot: LotInput, item: CatalogItemInput | undefined, nominalVolta
   const unit = normalizeUnit(lot.unit);
   const prodPack = productPack(lot);
   const catPack = catalogPack(item);
-  const prodKcal = lot.product?.kcalPerPack && lot.product.kcalPerPack > 0 ? lot.product.kcalPerPack : null;
+  const prodKcal = lot.product?.kcalPerPack != null && lot.product.kcalPerPack >= 0 ? lot.product.kcalPerPack : null; // 0: çay, tuz
   const catKcal = item?.kcalPerPack && item.kcalPerPack > 0 ? item.kcalPerPack : null;
 
   if (isCountUnit(unit)) {
@@ -60,7 +60,7 @@ function lotKcal(lot: LotInput, item: CatalogItemInput | undefined, nominalVolta
   }
 
   const densities = [
-    prodPack && prodKcal ? { ...prodPack, kcal: prodKcal } : null,
+    prodPack && prodKcal != null ? { ...prodPack, kcal: prodKcal } : null,
     catPack && catKcal ? { ...catPack, kcal: catKcal } : null,
   ];
   for (const d of densities) {

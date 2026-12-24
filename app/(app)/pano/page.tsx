@@ -248,7 +248,7 @@ export default async function DashboardPage() {
           {ps ? (
             <MoreDetails icon={Hourglass} title="Kaç gün dayanırız?" note="Hesabın gerekçesi ve planlar">
               <div className="space-y-4">
-                <AutonomyDetails rows={autonomy} />
+                <AutonomyDetails rows={autonomy} lots={d.lotById} />
                 {d.history.length > 1 ? (
                   <div className="flex items-center justify-between gap-3 border-t pt-3">
                     <span>Hazırlık skorunun gidişi</span>

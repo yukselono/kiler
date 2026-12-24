@@ -7,6 +7,8 @@ import type { Db } from "@/lib/db/client";
 import { lot, type Plan, product, target, type TargetRow } from "@/lib/db/schema";
 import { computeScore, computeStock, computeTargets } from "@/lib/engine";
 import type { EngineResult, LotInput, ScoreResult, StockLine, Target } from "@/lib/engine/types";
+import { withFoodPack } from "@/lib/inventory/food-pack";
+import { receiptTextOf } from "@/lib/paste/match";
 import { buildEngineInput, type HouseholdModel, loadHouseholdModel, toCatalogItemInput } from "./model";
 
 export interface RecomputeResult {
@@ -185,7 +187,10 @@ export async function loadStockLots(db: Db, model: HouseholdModel): Promise<LotI
         needsCheck: l.needsCheck,
         valveType: pr?.valveType ?? null,
       };
-      return input;
+      return withFoodPack(input, entry.item.unit, {
+        product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null,
+        receipt: receiptTextOf(l.note),
+      });
     })
     .filter((x): x is LotInput => x !== null);
 }

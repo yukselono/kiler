@@ -3,6 +3,7 @@
  * Anthropic SDK'sını içermez, tarayıcı paketine girebilir).
  */
 import type { PackUnit } from "@/lib/barcode/units";
+import { isCountUnit } from "@/lib/engine/units";
 import { CATEGORIES } from "@/lib/i18n/tr";
 
 export const RECEIPT_MAX_IMAGES = 3;
@@ -44,9 +45,11 @@ export interface ReceiptReading {
 
 /**
  * Satırın stoktaki miktarı: paket boyutu biliniyorsa adet × boyut, o birimle (2 × 5 L → 10 L); yoksa adet. Birim
- * hedefin birimine motor çevirir (lib/engine/gap.ts; "adet" için katalog paketinden).
+ * hedefin birimine motor çevirir (lib/engine/gap.ts; "adet" için katalog paketinden). Katalogdaki gıda kaleminde "100'lü"
+ * paket 100 paket değil 1 pakettir; pil ve bez gibi tek tek sayılan ürünlerde adet × içindeki sayı kalır.
  */
-export function receiptLineQuantity(l: Pick<ReceiptLine, "count" | "packSize" | "packUnit">): { quantity: number; unit: string } {
+export function receiptLineQuantity(l: Pick<ReceiptLine, "count" | "packSize" | "packUnit"> & Partial<Pick<ReceiptLine, "category" | "catalogItemId">>): { quantity: number; unit: string } {
+  if (l.packUnit && isCountUnit(l.packUnit) && l.category === "Gıda" && l.catalogItemId) return { quantity: l.count, unit: "paket" };
   if (l.packSize !== null && l.packUnit) {
     const q = l.count * l.packSize;
     return { quantity: Math.round(q * 1000) / 1000, unit: l.packUnit };

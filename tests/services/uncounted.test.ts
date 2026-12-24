@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
+import { getAutonomy } from "@/lib/services/autonomy";
 import { listLots } from "@/lib/services/inventory";
 import { addToList, listItems } from "@/lib/services/list";
 import { createLot, type LotCreateInput, updateLot } from "@/lib/services/lots";
@@ -38,6 +39,21 @@ async function setup() {
     addReceiptLots(db, id, u.id, { source: "fis", rows: [{ newItem: { name, category }, quantity, unit, text: name }] }, TODAY);
   return { u, id, read, add, receipt };
 }
+
+describe("gıda günü", () => {
+  it("fişten “100 adet” giren eski kayıt günleri şişirmez; en çok sayılan kayıtlar sırayla gelir", async () => {
+    const { id, add } = await setup();
+    const crackers = await add("kuru-gida", { quantity: 100, unit: "adet", note: "Fiş (Migros): KRAKER 100'LÜ" });
+    const rice = await add("kuru-gida", { quantity: 2, unit: "paket", note: "Fiş: BALDO PİRİNÇ 1KG" });
+    const model = await loadHouseholdModel(db, id);
+    const food = (await getAutonomy(db, model, TODAY))[0].result.resources.find((r) => r.key === "food")!;
+    expect(food.stock).toBe(7690);
+    expect(food.top?.map((t) => [t.lotId, t.amount])).toEqual([
+      [rice.id, 7000],
+      [crackers.id, 690],
+    ]);
+  });
+});
 
 describe("plana sayılmayan kayıtlar", () => {
   it("fişten açılan “Kedi kumu” kalemi bulunur, bağlanınca hedefe sayılır, listeden düşer ve adı kalır", async () => {

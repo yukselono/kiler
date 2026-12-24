@@ -8,6 +8,8 @@ import { effectiveExpiry as engineExpiry } from "@/lib/engine/gap";
 import { AGE_GROUP_LABEL } from "@/lib/engine/needs";
 import { fixFloat, roundKcal } from "@/lib/engine/round";
 import type { CatalogItemInput, EngineInput, LotInput } from "@/lib/engine/types";
+import { withFoodPack } from "@/lib/inventory/food-pack";
+import { receiptTextOf } from "@/lib/paste/match";
 import { diffDays } from "@/lib/dates";
 import type { OfflineLot } from "@/lib/offline/db";
 import type { OutageKit, PetRation, RationLine } from "./types";
@@ -154,7 +156,7 @@ export function rationGuide(input: EngineInput, heat: number): { people: RationL
 export function offlineLotsToInputs(
   lots: readonly OfflineLot[],
   kit: Pick<OutageKit, "items" | "productKcal">,
-  products: ReadonlyMap<string, { packSize: number | null; packUnit: string | null }> = new Map(),
+  products: ReadonlyMap<string, { packSize: number | null; packUnit: string | null; brand?: string | null; name?: string | null }> = new Map(),
 ): LotInput[] {
   const out: LotInput[] = [];
   for (const l of lots) {
@@ -162,7 +164,7 @@ export function offlineLotsToInputs(
     if (!item) continue;
     const pr = l.productId ? products.get(l.productId) : undefined;
     const kcal = l.productId ? kit.productKcal[l.productId] : undefined;
-    out.push({
+    const input: LotInput = {
       id: l.id,
       slug: item.slug,
       quantity: l.quantity,
@@ -175,7 +177,9 @@ export function offlineLotsToInputs(
       product: pr || kcal != null ? { packSize: pr?.packSize ?? null, packUnit: pr?.packUnit ?? null, kcalPerPack: kcal ?? null } : null,
       locationId: l.locationId,
       needsCheck: l.needsCheck,
-    });
+    };
+    // Sunucudaki `loadStockLots` ile aynı paket bilgisi
+    out.push(withFoodPack(input, item.unit, { product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null, receipt: receiptTextOf(l.note) }));
   }
   return out;
 }

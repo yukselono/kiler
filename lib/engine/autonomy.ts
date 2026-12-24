@@ -100,6 +100,8 @@ export interface AutonomyResource {
   labelWh?: number;
   /** Sayılmayan lotlar (tarihi geçmiş, birimi çevrilemeyen) */
   skipped: number;
+  /** Gıda: en çok kalori sayılan kayıtlar (yanlış miktar burada göze çarpar) */
+  top?: { lotId: string; amount: number; days: number | null }[];
 }
 
 export interface AutonomyResult {
@@ -120,6 +122,7 @@ export interface AutonomyResult {
 /* ------------------------------------------------------------------ */
 
 const DAYS_ROUND = 10;
+const TOP_LOTS = 5;
 
 /** Gün sayısı: abartmamak için 1 ondalığa aşağı yuvarlanır (4,96 → 4,9). */
 export function floorDays(x: number): number {
@@ -212,6 +215,7 @@ interface Tally {
   skipped: number;
   expired: number;
   unconvertible: number;
+  counted: { lotId: string; amount: number }[];
 }
 
 function tally(
@@ -220,7 +224,7 @@ function tally(
   catalogBySlug: ReadonlyMap<string, CatalogItemInput>,
   opts: { today: string; evacuation: boolean; params: Params; fallbackPack?: { size: number; unit: string } },
 ): Tally {
-  const t: Tally = { amount: 0, skipped: 0, expired: 0, unconvertible: 0 };
+  const t: Tally = { amount: 0, skipped: 0, expired: 0, unconvertible: 0, counted: [] };
   const evalOpts = { today: opts.today, planEnd: opts.today, days: 0, evacuation: opts.evacuation, params: opts.params };
   for (const lot of lots) {
     const item = catalogBySlug.get(lot.slug);
@@ -241,6 +245,7 @@ function tally(
       continue;
     }
     t.amount += e.counted;
+    if (e.counted > 0) t.counted.push({ lotId: lot.id, amount: e.counted });
   }
   t.amount = fixFloat(t.amount);
   return t;
@@ -328,6 +333,10 @@ export function computeAutonomy(input: ComputeAutonomyInput): AutonomyResult {
     days: foodDays,
     applies: needs.kcalPerDay > 0,
     skipped: food.skipped,
+    top: food.counted
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, TOP_LOTS)
+      .map((l) => ({ ...l, days: daysOf(l.amount, needs.kcalPerDay) })),
     reason:
       needs.kcalPerDay > 0
         ? `${fmt(food.amount, 0)} kcal ÷ ${fmt(needs.kcalPerDay, 0)} kcal/gün (stres/soğuk payı dahil, 0–24 ay bebekler hariç) = ${dayText(foodDays)}.${skippedText(food, "kalorisi bilinmeyen")}`
