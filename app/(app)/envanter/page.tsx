@@ -8,6 +8,7 @@ import { BulkBar, BulkSelectProvider, GroupSelectAll, HideWhileSelecting, Invent
 import { DuplicatesCard } from "@/components/inventory/duplicates";
 import { InventoryFilters } from "@/components/inventory/filters";
 import { SwipeHint } from "@/components/app/swipe-hint";
+import { RememberOrder } from "@/components/inventory/lot-pager";
 import { LotList, LotTableHead } from "@/components/inventory/lot-row";
 import { Button } from "@/components/ui/button";
 import { aiEnabled } from "@/lib/ai/quota";
@@ -17,9 +18,10 @@ import { db } from "@/lib/db/client";
 import { formatQuantity } from "@/lib/i18n/tr";
 import { duplicateGroups, totalQuantity } from "@/lib/inventory/duplicates";
 import { fillRow } from "@/lib/inventory/fill";
+import { groupRows } from "@/lib/inventory/order";
 import type { DateStatus } from "@/lib/inventory/status";
 import { receiptTextOf } from "@/lib/paste/match";
-import { consumeFirst, type InventoryRow, listLocations, listLots } from "@/lib/services/inventory";
+import { consumeFirst, listLocations, listLots } from "@/lib/services/inventory";
 
 export const metadata: Metadata = { title: "Envanter" };
 
@@ -44,22 +46,9 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
     listLocations(db, ctx.householdId),
   ]);
 
-  const groups = new Map<string, InventoryRow[]>();
-  // Grup içinde tarihi en yakın olan üstte, tarihsizler sonda
-  const byDate = [...rows].sort((a, b) => (a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9));
-  if (view === "liste") for (const r of rows) groups.set(r.item.category, []); // kategoriler katalog sırasında kalır
-  for (const r of byDate) {
-    const key = view === "konum" ? (r.location?.name ?? "Konum yok") : r.item.category;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
-  if (view === "konum") {
-    const order = [...locations.map((l) => l.name), "Konum yok"];
-    const sorted = [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
-    groups.clear();
-    for (const [k, v] of sorted) groups.set(k, v);
-  }
+  const groups = groupRows(rows, view, locations.map((l) => l.name));
   const fifo = unfiltered && !filters.includeInactive ? consumeFirst(rows, 3) : [];
-  const expired = unfiltered && !filters.includeInactive ? byDate.filter((r) => r.dateStatus === "expired") : [];
+  const expired = unfiltered && !filters.includeInactive ? rows.filter((r) => r.dateStatus === "expired").sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0)) : [];
   const writable = canWrite(ctx.role);
 
   const duplicates =
@@ -124,6 +113,8 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
             </div>
           }
         />
+        {/* Süzülmüş listeden açılan üründe kaydırma da o listede kalır */}
+        <RememberOrder ids={unfiltered && view === "liste" ? null : groups.flatMap(([, items]) => items.map((r) => r.lot.id))} />
         <InventoryFilters locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
         {writable && rows.length ? <SwipeHint right="tüketildi" left="atıldı" /> : null}
 
@@ -190,7 +181,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
             ) : null}
           </div>
         ) : (
-          [...groups.entries()].map(([group, items], i) => (
+          groups.map(([group, items], i) => (
             <section key={group} aria-label={group}>
               <div className="sticky top-0 z-10 -mx-4 flex min-h-12 items-center bg-background/95 px-4 backdrop-blur lg:mx-0 lg:px-0">
                 <h2 className="flex items-center gap-2.5 text-[1.1875rem] leading-tight font-semibold tracking-tight">

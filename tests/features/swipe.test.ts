@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { commitDistance, startsAtEdge, swipeAxis, swipeOffset, swipeResult } from "@/lib/swipe";
+import { groupRows } from "@/lib/inventory/order";
+import { commitDistance, startsAtEdge, swipeAxis, swipeOffset, swipeResult, turnDistance } from "@/lib/swipe";
 
 const both = { right: true, left: true };
 
@@ -28,10 +29,28 @@ describe("Satır kaydırma", () => {
     expect(swipeResult(40, 1, 358, both)).toBeNull();
     expect(swipeResult(150, -1, 358, both)).toBeNull();
   });
+  it("ürün sayfası daha kısa yolda çevrilir", () => {
+    expect([turnDistance(240), turnDistance(358), turnDistance(1200)]).toEqual([72, 89.5, 120]);
+    expect(swipeResult(-90, 0, 358, both, turnDistance(358))).toBe("left");
+    expect(swipeResult(-80, 0, 358, both, turnDistance(358))).toBeNull();
+  });
   it("işlemi olmayan yöne satır yalnızca esner", () => {
     const only = { right: true, left: false };
     expect(swipeResult(-300, -2, 358, only)).toBeNull();
     expect(swipeOffset(-300, only)).toBe(-24);
     expect(swipeOffset(80, only)).toBe(80);
+  });
+});
+
+describe("Envanter sırası (liste ve ürün sayfasında aynı)", () => {
+  const row = (id: string, category: string, daysLeft: number | null, place: string | null = null) => ({ id, item: { category }, location: place ? { name: place } : null, daysLeft });
+  const rows = [row("su", "Su", null, "Kiler"), row("makarna", "Gıda", 300, "Mutfak"), row("ton", "Gıda", 20), row("tuz", "Gıda", null, "Kiler")];
+  const ids = (g: [string, { id: string }[]][]) => g.map(([k, items]) => [k, items.map((i) => i.id)]);
+
+  it("kategoriler katalog sırasında, içinde tarihi en yakın üstte, tarihsiz sonda", () => {
+    expect(ids(groupRows(rows))).toEqual([["Su", ["su"]], ["Gıda", ["ton", "makarna", "tuz"]]]);
+  });
+  it("konum görünümünde konumların kendi sırası; boş konum ve konumsuz kayıt", () => {
+    expect(ids(groupRows(rows, "konum", ["Mutfak", "Balkon", "Kiler"]))).toEqual([["Mutfak", ["makarna"]], ["Kiler", ["su", "tuz"]], ["Konum yok", ["ton"]]]);
   });
 });

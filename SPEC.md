@@ -214,7 +214,7 @@ Gereksinimler:
 | "Bugün"deki kontroller | Yaptım | – |
 | Tur | Doğru | Burada değil |
 
-Ekran kenarından 24 px içinde başlayan dokunuş sayılmaz (iOS geri hareketi). Çoklu seçimde ve izleyicide kaydırma kapalıdır. Ayarlar'daki kişi, konum ve cihazlar kaydırarak silinmez.
+Ekran kenarından 24 px içinde başlayan dokunuş sayılmaz (iOS geri hareketi). Çoklu seçimde ve izleyicide kaydırma kapalıdır. Ayarlar'daki kişi, konum ve cihazlar kaydırarak silinmez. Ürün sayfasında kaydırma işlem yapmaz, sayfa çevirir ([5.17](#517-son-hareketler-ve-toplu-işlem)).
 
 ### 5.7 Siparişler
 
@@ -309,6 +309,7 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 - `/hareketler`: hanenin stok geçmişi (`audit_log`), en yeni üstte, günlere ayrılmış (Bugün, Dün, tarih). Kim, neyi ekledi, tüketti, taşıdı ya da güncelledi; tablo içe aktarmaları tek satır. Süzgeçler: tür (eklenen, tüketilen, taşınan, güncellenen) ve kişi; sayfa başına 50 kayıt ("Daha eski hareketler").
 - Aynı kişinin iki dakika içinde art arda yaptığı aynı işlemler (aynı konuma ekleme ya da taşıma, aynı durum değişikliği) tek satırda toplanır: "5 ürün taşındı → Kiler". Silinen ürün ya da kullanıcı adı yerine "Silinmiş …" yazar.
 - Envanterde toplu işlem (yazabilen üyeler): "Seç" ile lotlar işaretlenir (grup başına "Tümünü seç"); alttaki çubuktan seçilenler tek işlemde başka konuma taşınır ya da tüketildi / atıldı işaretlenir (en çok 200 lot). Zaten o konumda ya da stokta olmayan lotlar atlanır. Bildirimdeki "Geri al" her lotu önceki durumuna ve konumuna döndürür. Her lot için ayrı geçmiş kaydı yazılır.
+- Ürün sayfaları arasında geçiş: sola kaydırınca sonraki, sağa kaydırınca önceki ürün; sağ üstteki sıra göstergesinin ("12 / 58") ok düğmeleri aynı işi yapar. Sıra envanterdeki listenin sırasıdır; süzülmüş ya da konuma göre dizilmiş listeden açılan üründe o liste izlenir (bu sekmede). Listenin sonunda başa dönülmez. Bağlantı yokken ürün yerinde kalır, bildirim çıkar. Geçişler tarayıcı geçmişine eklenmez: geri hareketi doğrudan envantere döner. Tüketilmiş kayıtta geçiş yoktur.
 
 ### 5.18 Deprem sonrası kontrol
 

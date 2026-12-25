@@ -1,9 +1,10 @@
-import { ArrowLeft, ExternalLink, Link2, Pencil } from "lucide-react";
+import { ExternalLink, Link2, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateBadge } from "@/components/app/date-badge";
 import { CheckDoneButton, LotActions } from "@/components/inventory/lot-actions";
+import { LotPager } from "@/components/inventory/lot-pager";
 import { ProductFill } from "@/components/inventory/product-fill";
 import { UsePaceEditor } from "@/components/inventory/use-pace";
 import { Badge } from "@/components/ui/badge";
@@ -12,12 +13,14 @@ import { aiEnabled } from "@/lib/ai/quota";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
+import type { CatalogItem } from "@/lib/db/schema";
 import { checkKindLabel, dateTypeLabel, formatMoney, formatNumber, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
 import { fillRow, isIncomplete } from "@/lib/inventory/fill";
 import { isFoodRecord } from "@/lib/inventory/food-pack";
+import { groupRows } from "@/lib/inventory/order";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
 import { paceDigits } from "@/lib/inventory/use-rate";
-import { getLotDetail, listLocations } from "@/lib/services/inventory";
+import { getLotDetail, listLocations, listLots } from "@/lib/services/inventory";
 import { getLotUse } from "@/lib/services/use-rates";
 
 export const metadata: Metadata = { title: "Lot" };
@@ -31,14 +34,20 @@ const actionLabel: Record<string, string> = {
   sync: "Tur modunda güncellendi",
 };
 
+const subtitle = (item: Pick<CatalogItem, "name" | "category" | "defaultPriority">) => `${item.name} · ${item.category} · ${priorityLabel[item.defaultPriority]}`;
+
 export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
   const { id } = await params;
   const ctx = await requireMember(`/envanter/${id}`);
   const detail = await getLotDetail(db, ctx.householdId, id);
   if (!detail) notFound();
   const today = todayInTz(ctx.household.timezone);
-  const locations = await listLocations(db, ctx.householdId);
-  const use = await getLotUse(db, ctx.householdId, id, today);
+  const [locations, use, lots] = await Promise.all([
+    listLocations(db, ctx.householdId),
+    getLotUse(db, ctx.householdId, id, today),
+    listLots(db, ctx.householdId, today),
+  ]);
+  const items = groupRows(lots).flatMap(([, rows]) => rows.map((r) => ({ id: r.lot.id, title: r.title, sub: subtitle(r.item) })));
   const locName = new Map(locations.map((l) => [l.id, l.name]));
   const { lot: l, item, product: p, location: loc } = detail;
   const title = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.name;
@@ -58,14 +67,11 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
   };
 
   return (
-    <div className="space-y-6">
-      <Link href="/envanter" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Envanter
-      </Link>
+    <LotPager id={l.id} items={items}>
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">
-          {item.name} · {item.category} · {priorityLabel[item.defaultPriority]}
+          {subtitle(item)}
         </p>
         <div className="flex flex-wrap gap-1.5">
           <DateBadge status={dateStatus(l, today)} iso={exp} precision={l.status === "opened" ? "day" : l.datePrecision} dateType={l.dateType} daysLeft={daysLeft(l, today)} />
@@ -264,6 +270,6 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
           ))}
         </ol>
       </section>
-    </div>
+    </LotPager>
   );
 }
