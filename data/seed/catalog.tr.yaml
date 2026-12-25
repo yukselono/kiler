@@ -104,6 +104,16 @@
   valve_type: msf1a
   note: "Depolanan su tavanını aşan günlerde suyu kaynatmak için."
 
+- slug: damacana-pompasi
+  name: Elle çalışan damacana pompası
+  category: Su
+  unit: adet
+  default_priority: onemli
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
 # ---------------------------------------------------------------- Gıda
 - slug: hazir-yemek-konservesi
   name: Hazır yemek konservesi (ısıtmadan yenebilir)
@@ -528,6 +538,16 @@
   default_quantity: 1
   note: "Su kesintisinde bulaşık yükünü azaltır."
 
+- slug: kagit-mendil
+  name: Kâğıt mendil
+  category: Hijyen
+  unit: kutu
+  default_priority: iyi
+  preferred_source: Migros
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
 # ---------------------------------------------------------------- Sağlık
 - slug: ilk-yardim-cantasi
   name: İlk yardım çantası
@@ -592,6 +612,28 @@
   scope: both
   pack: { size: 10, unit: adet }
   note: "Deprem sonrası toz ve enkaz ortamı için."
+
+- slug: ors-tozu
+  name: Sıvı-tuz tozu (ORS)
+  category: Sağlık
+  unit: paket
+  default_priority: onemli
+  preferred_source: Eczane
+  date_type_default: SKT
+  rule_key: risk
+  default_quantity: 1
+  note: "Kullanımı ambalajda yazar. Bebek, hamile ve sürekli hastalığı olan için doktora sorun."
+
+- slug: turnike-bandaj
+  name: Turnike ve basınçlı bandaj
+  category: Sağlık
+  unit: set
+  default_priority: onemli
+  preferred_source: Eczane
+  date_type_default: SKT
+  rule_key: risk
+  default_quantity: 1
+  note: "Ancak ilk yardım eğitimi alan biri varsa işe yarar."
 
 # ---------------------------------------------------------------- Pişirme
 - slug: kamp-ocagi
@@ -705,6 +747,60 @@
   date_type_default: none
   rule_key: evac.thermal_blanket
   scope: bag
+
+- slug: termofor
+  name: Termofor (sıcak su torbası)
+  category: Isınma
+  unit: adet
+  default_priority: iyi
+  preferred_source: Eczane
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: kapi-pencere-bandi
+  name: Kapı ve pencere bandı
+  category: Isınma
+  unit: set
+  default_priority: iyi
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+  note: "Isı kaybını azaltır. Ocak ya da soba yanarken havalandırmayı kapatmayın."
+
+- slug: gunes-perdesi
+  name: Güneş kesen perde ya da cam filmi
+  category: Isınma
+  unit: set
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+  note: "Evi serin tutar; güneş alan odalar için."
+
+- slug: usb-vantilator
+  name: Pilli ya da USB vantilatör
+  category: Isınma
+  unit: adet
+  default_priority: iyi
+  preferred_source: Hepsiburada
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+  note: "Çok yüksek sıcaklıkta tek başına yetmez."
+
+- slug: yedek-kiyafet
+  name: Yedek pamuklu kıyafet (uzun kollu)
+  category: Isınma
+  unit: takım
+  default_priority: onemli
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+  note: "Sentetik kumaş ısıda erir. Kirlenen giysiyi ayırmak için yanına torba koyun."
 
 # ---------------------------------------------------------------- Enerji
 - slug: powerbank
@@ -970,6 +1066,67 @@
   scope: bag
   note: "Kapının yanında, kolay ulaşılır yerde."
 
+- slug: saglam-ayakkabi
+  name: Sağlam kapalı ayakkabı (yatağın yanında)
+  category: Güvenlik
+  unit: çift
+  default_priority: onemli
+  preferred_source: Diğer
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: cadir-branda
+  name: Çadır ya da branda
+  category: Güvenlik
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: lastik-cizme
+  name: Lastik çizme
+  category: Güvenlik
+  unit: çift
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: kacis-merdiveni
+  name: Katlanır kaçış merdiveni
+  category: Güvenlik
+  unit: adet
+  default_priority: iyi
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+  note: "1. ya da 2. katta ve tek çıkış varsa."
+
+- slug: kar-kuregi
+  name: Kar küreği
+  category: Güvenlik
+  unit: adet
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: arac-kar-seti
+  name: Araç kar seti (zincir, kürek, battaniye)
+  category: Güvenlik
+  unit: set
+  default_priority: onemli
+  preferred_source: Bauhaus
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
 # ---------------------------------------------------------------- Yapılacak
 - slug: gorev-bulusma-plani
   name: Aile buluşma noktası ve iletişim planı belirle
@@ -1005,4 +1162,67 @@
   default_priority: doktora
   date_type_default: none
   rule_key: todo.regular_meds
+  default_quantity: 1
+
+- slug: gorev-ev-disi-stok
+  name: 3 günlük stoğu ev dışında da tut (depo, yakın bir ev)
+  category: Yapılacak
+  unit: görev
+  default_priority: onemli
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: gorev-cevrimdisi-harita
+  name: Telefonlara çevrimdışı harita indir
+  category: Yapılacak
+  unit: görev
+  default_priority: onemli
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: gorev-siginak
+  name: En yakın sığınağı öğren ve kâğıda yaz
+  category: Yapılacak
+  unit: görev
+  default_priority: kritik
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: gorev-yarim-depo
+  name: Araçta en az yarım depo yakıt tut
+  category: Yapılacak
+  unit: görev
+  default_priority: onemli
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: gorev-cikis-yolu
+  name: Evden çıkış yolunu çiz ve karanlıkta dene
+  category: Yapılacak
+  unit: görev
+  default_priority: kritik
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: gorev-yamac-rotasi
+  name: Yamaçtan uzaklaşan kaçış yolunu belirle
+  category: Yapılacak
+  unit: görev
+  default_priority: kritik
+  date_type_default: none
+  rule_key: risk
+  default_quantity: 1
+
+- slug: gorev-yuksege-rota
+  name: Kıyıdan yükseğe yürüyüş yolunu belirle
+  category: Yapılacak
+  unit: görev
+  default_priority: kritik
+  date_type_default: none
+  rule_key: risk
   default_quantity: 1

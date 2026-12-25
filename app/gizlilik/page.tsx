@@ -96,7 +96,8 @@ export default function PrivacyPage() {
               Giriş kodları bu kayda yazılmaz.
             </li>
             <li>
-              <strong>Hane bilgileri:</strong> hane adı, il (hava tahmini için il merkezinin yaklaşık konumu), ev
+              <strong>Hane bilgileri:</strong> hane adı, ülke, il (hava tahmini için il merkezinin yaklaşık konumu) ve isterseniz
+              ilçe (yalnızca planın risk düzeyi için; açık adres istenmez), planda seçtiğiniz riskler, ev
               özellikleri (kat, ısınma, pişirme, balkon, araç), mevsim tarihleri, saklama konumları, pilli cihazlar,
               stok ve son kullanma tarihleri, planlar, alışveriş listesi, siparişler (site, sipariş numarası, tutar),
               girdiyseniz aylık hazırlık bütçesi ve kalemler için tahmini fiyatlar, aile tatbikatı kayıtları (tarih, süre, katılan
@@ -218,7 +219,7 @@ export default function PrivacyPage() {
               &quot;Nottan güncelle&quot;yi kullandığınızda yapıştırdığınız ürün satırları, stoktaki ürünlerinizin adı, miktarı ve son tarihi, fiş ya da faturadan
               gelenlerin belgedeki satırı, katalog kalem adları ve günün tarihi gönderilir. Gıda gününü hesaplamak için stoktaki gıdaların adı, fiş satırı,
               kalemi, paketi ve miktarı, siz bir düğmeye basmadan, ürün başına bir kez gönderilir ve gelen paket ağırlığı ile kalori hanenizde saklanır. Fiş ekranında &quot;Ürünleri ara&quot;ya basarsanız seçili satırların
-              yazısı, okunan adı ve fiyatı ile mağaza adı gönderilir; Claude ürün adlarını web aramasıyla arar. &quot;Ürün bağlantısı&quot; alanına yapıştırdığınız adres (izleme parametreleri atılarak) ve katalog kalem adları gönderilir; sayfayı Anthropic&apos;in sunucusu açar, IP adresiniz markete iletilmez. Hesabınızdaki adınız, e-posta
+              yazısı, okunan adı ve fiyatı ile mağaza adı gönderilir; Claude ürün adlarını web aramasıyla arar. &quot;Bilgileri tamamla&quot; ekranında ya da bir ürünün sayfasında aramayı başlatırsanız aynı bilgiler (fişteki yazı ya da ürünün adı, paket boyutu, birim fiyatı, mağaza) seçili kayıtlar için gönderilir; kendi yazdığınız notlar gönderilmez. &quot;Ürün bağlantısı&quot; alanına yapıştırdığınız adres (izleme parametreleri atılarak) ve katalog kalem adları gönderilir; sayfayı Anthropic&apos;in sunucusu açar, IP adresiniz markete iletilmez. Hesabınızdaki adınız, e-posta
               adresiniz ve hane adınız gönderilmez (faturanın üzerinde yazan bilgiler dosyayla birlikte gider). Anthropic&apos;in ticari koşullarına göre API ile gönderilen veriler
               model eğitiminde kullanılmaz; kötüye kullanım denetimi için sınırlı bir süre saklanabilir.
             </li>

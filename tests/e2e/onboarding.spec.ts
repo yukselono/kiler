@@ -31,7 +31,9 @@ test("yeni hesap: sihirbaz → ilk öneriler → alışveriş listesi → pano",
   await waitForHydration(page.getByRole("button", { name: "Devam" }));
 
   // 1. Hane
-  await page.getByLabel("İl / ilçe (isteğe bağlı)").fill("İstanbul");
+  await expect(page.getByLabel("Ülke")).toHaveValue("TR");
+  await page.getByLabel("İl", { exact: true }).selectOption("İstanbul");
+  await page.getByLabel("İlçe (isteğe bağlı)").selectOption("Kadıköy");
   await page.getByRole("button", { name: "Devam" }).click();
 
   // 2. Kişiler: iki kişi daha; üçüncüsü çocuk olunca otomatik adı da "Çocuk C" olur
@@ -56,8 +58,19 @@ test("yeni hesap: sihirbaz → ilk öneriler → alışveriş listesi → pano",
   await expect(templates.getByRole("checkbox", { name: /Mutfak dolabı/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Devam" }).click();
 
-  // 5. Plan: 1 hafta
+  // 5. Plan: yere göre riskler seçili gelir, savaş ve siber saldırı gelmez; süreyi hane 1 haftaya indirir
   await expect(wizard.getByText("Adım 5/5: Plan")).toBeVisible();
+  const quake = page.getByTestId("risk-deprem");
+  await expect(quake.getByRole("checkbox")).toBeChecked();
+  await expect(quake).toContainText("Yüksek (öneri)");
+  await expect(page.getByTestId("risk-siber").getByRole("checkbox")).not.toBeChecked();
+  const suggestion = page.getByTestId("risk-suggestion");
+  await expect(suggestion).toContainText("Önerilen süre: 14 gün");
+  await expect(page.getByRole("switch", { name: /Çıkış çantası/ })).toBeChecked();
+  await quake.getByRole("checkbox").click();
+  await expect(suggestion).toContainText("Önerilen süre: 5 gün");
+  await quake.getByRole("checkbox").click();
+  await expect(suggestion).toContainText("Önerilen süre: 14 gün");
   await page.getByRole("radiogroup", { name: "Süre" }).getByRole("radio", { name: "1 hafta" }).click();
   await page.getByTestId("onboarding-submit").click();
 
@@ -73,12 +86,11 @@ test("yeni hesap: sihirbaz → ilk öneriler → alışveriş listesi → pano",
   await addGaps.click();
   await expect(page.getByText(/^Alışveriş listesine \d+ kalem eklendi\.$/)).toBeVisible();
 
-  // Liste: öncelik plandan (doğalgaz çalışıyor → kamp ocağı yedek, Kritik değil); nakit para listeye girmez
+  // Liste: öncelik plandan (yüksek deprem riski doğalgazı da keser → kamp ocağı Kritik); nakit para listeye girmez
   await page.goto("/liste");
   const row = (name: string) => page.getByTestId("list-item").filter({ hasText: name });
   await expect(row("Kamp ocağı (gazlı)")).toBeVisible();
-  await expect(row("Kamp ocağı (gazlı)")).not.toContainText("Kritik");
-  await expect(row("Gaz kartuşu (kamp ocağı)")).not.toContainText("Kritik");
+  await expect(row("Kamp ocağı (gazlı)")).toContainText("Kritik");
   await expect(row("İçme suyu")).toContainText("Kritik");
   await expect(page.getByText("Nakit para (küçük banknot)")).toHaveCount(0);
   await expect(page.getByText("Belge fotokopileri (kimlik, tapu, sigorta)")).toHaveCount(0);

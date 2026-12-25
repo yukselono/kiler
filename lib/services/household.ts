@@ -4,12 +4,14 @@
  */
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
+import { findProvince } from "@/data/provinces.tr";
 import { annualDate, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { check, device, household, location, membership, person, pet, plan } from "@/lib/db/schema";
 import { withoutHealthData } from "@/lib/person-fields";
 import type { LocationForm, OnboardingData, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
-import { personSchema, petSchema, planSchema, locationSchema } from "@/lib/schemas";
+import { districtOptions, type Place } from "@/lib/risk/plan";
+import { personSchema, petSchema, placeSchema, planSchema, locationSchema, type PlaceForm } from "@/lib/schemas";
 import { hasHealthConsent } from "./consent";
 import { drillCheckValues } from "./drill";
 import { recomputeTargets } from "./targets";
@@ -23,11 +25,37 @@ export function homePlanName(days: number) {
 }
 export const BAG_PLAN_NAME = "Acil çanta — 72 saat";
 
+const bagPlanValues = (seasonMode: "auto" | "both") => ({
+  name: BAG_PLAN_NAME,
+  days: 3,
+  outages: ["power", "water", "gas", "comms"],
+  evacuation: true,
+  seasonMode,
+  campStove: false,
+});
+
 /** Donma sıcaklığı bilinmeyen ısıtılmayan konum için ilk kışın başında "donma testi" görevi. */
 function freezeTestDueOn(today: string, winterStart: string) {
   const { y } = parseIso(today);
   const thisYear = annualDate(winterStart, y);
   return today <= thisYear ? thisYear : today;
+}
+
+/**
+ * Hanenin yeri kaydedilirken: hava ve deprem uyarıları için ilin merkezi yaklaşık konum olur; Türkiye dışında ve il
+ * bulunamazsa konum silinir. İlçe yalnızca risk verisi olan ilçeyse saklanır.
+ */
+export function placeValues(raw: PlaceForm) {
+  const p = placeSchema.parse(raw);
+  const place: Place = { country: p.country, city: p.country === "TR" ? p.city || null : null };
+  const province = p.country === "TR" ? findProvince(place.city) : null;
+  return {
+    country: p.country,
+    city: place.city ?? null,
+    district: p.district && districtOptions(place).includes(p.district) ? p.district : null,
+    lat: province?.lat ?? null,
+    lon: province?.lon ?? null,
+  };
 }
 
 export async function createHousehold(db: Db, userId: string, input: OnboardingData, today: string): Promise<string> {
@@ -38,7 +66,7 @@ export async function createHousehold(db: Db, userId: string, input: OnboardingD
       .insert(household)
       .values({
         name: input.name,
-        city: input.city ?? null,
+        ...placeValues(input),
         ...input.home,
         ...(healthConsent ? { healthConsentAt: new Date(), healthConsentBy: userId } : {}),
       })
@@ -96,20 +124,10 @@ export async function createHousehold(db: Db, userId: string, input: OnboardingD
       evacuation: false,
       seasonMode: input.plan.seasonMode,
       campStove: input.plan.campStove,
+      risks: input.plan.risks ?? null,
       sort: 0,
     });
-    if (input.createBagPlan) {
-      await tx.insert(plan).values({
-        householdId: hh.id,
-        name: BAG_PLAN_NAME,
-        days: 3,
-        outages: ["power", "water", "gas", "comms"],
-        evacuation: true,
-        seasonMode: input.plan.seasonMode,
-        campStove: false,
-        sort: 1,
-      });
-    }
+    if (input.createBagPlan) await tx.insert(plan).values({ ...bagPlanValues(input.plan.seasonMode), householdId: hh.id, sort: 1 });
     return hh.id;
   });
 
@@ -291,13 +309,16 @@ export async function deleteLocation(db: Db, householdId: string, locationId: st
 export async function upsertPlan(db: Db, householdId: string, raw: PlanForm) {
   const p = planSchema.parse(raw);
   const values = {
-    name: p.name || (p.evacuation ? BAG_PLAN_NAME : homePlanName(p.days)),
+    // Kendiliğinden verilen ad ("Ev — 14 gün") süre değişince eskimesin
+    name: (/^Ev — \d+ gün$/.test(p.name ?? "") ? "" : p.name) || (p.evacuation ? BAG_PLAN_NAME : homePlanName(p.days)),
     days: p.days,
     outages: p.outages,
     evacuation: p.evacuation,
     seasonMode: p.seasonMode,
     campStove: p.campStove,
     active: p.active,
+    // Çantanın içeriği riske göre değişmez (SPEC §5.23)
+    ...(p.risks === undefined ? {} : { risks: p.evacuation ? null : p.risks }),
   };
   if (p.id) {
     const [row] = await db
@@ -314,6 +335,26 @@ export async function upsertPlan(db: Db, householdId: string, raw: PlanForm) {
     .values({ ...values, householdId, sort: existing.length })
     .returning({ id: plan.id });
   return row.id;
+}
+
+/**
+ * Çıkış çantası planını açar ya da kapatır: kapatınca plan ve çantadaki ürünler silinmez, uyarısı ve puanı durur.
+ * Açarken varsa eskisi etkinleşir, yoksa 72 saatlik yeni plan açılır.
+ */
+export async function setBagPlan(db: Db, householdId: string, on: boolean, seasonMode: "auto" | "both" = "auto"): Promise<void> {
+  const bags = await db.select({ id: plan.id, active: plan.active }).from(plan).where(and(eq(plan.householdId, householdId), eq(plan.evacuation, true))).orderBy(plan.sort);
+  if (!on) {
+    await db.update(plan).set({ active: false }).where(and(eq(plan.householdId, householdId), eq(plan.evacuation, true), eq(plan.active, true)));
+  } else if (!bags.length) {
+    const all = await db.select({ id: plan.id }).from(plan).where(eq(plan.householdId, householdId));
+    await db.insert(plan).values({ ...bagPlanValues(seasonMode), householdId, sort: all.length });
+  } else if (!bags.some((b) => b.active)) {
+    await db.update(plan).set({ active: true }).where(eq(plan.id, bags[0].id));
+  }
+}
+
+export async function setHouseholdPlace(db: Db, householdId: string, place: PlaceForm): Promise<void> {
+  await db.update(household).set(placeValues(place)).where(eq(household.id, householdId));
 }
 
 export async function deletePlan(db: Db, householdId: string, planId: string) {

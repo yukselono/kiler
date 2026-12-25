@@ -5,7 +5,7 @@ import { saveHouseholdAction } from "@/app/(app)/ayarlar/hane/actions";
 import { Field, StickyActions, TextInput } from "@/components/app/form";
 import { HomeEditor, type HomeForm } from "@/components/app/household-editors";
 import { Button } from "@/components/ui/button";
-import { ProvinceSelect } from "./province-select";
+import { PlaceFields } from "@/components/risk/place-fields";
 import { type MonthDayValue, SeasonDateField } from "./season-date-field";
 import { useAction } from "@/components/app/use-action";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,9 @@ import { SectionTitle, settingsCard, settingsColumns } from "./settings-header";
 export interface HouseholdFormValue {
   householdId: string;
   name: string;
+  country: string;
   city: string;
+  district: string;
   home: HomeForm;
   winterStart: MonthDayValue;
   summerStart: MonthDayValue;
@@ -41,7 +43,7 @@ export function HouseholdForm({ initial, writable, children }: { initial: Househ
   function submit() {
     if (nameError || seasonError) return;
     const snapshot = form;
-    run(() => saveHouseholdAction({ ...snapshot, city: snapshot.city.trim() || null }), {
+    run(() => saveHouseholdAction(snapshot), {
       success: "Hane bilgileri kaydedildi.",
       onSuccess: () => setSaved(snapshot),
     });
@@ -70,7 +72,7 @@ export function HouseholdForm({ initial, writable, children }: { initial: Househ
                   onChange={(e) => set({ name: e.target.value })}
                 />
               </Field>
-              <ProvinceSelect id="hh-city" value={form.city} onChange={(city) => set({ city })} />
+              <PlaceFields idPrefix="hh" value={{ country: form.country, city: form.city, district: form.district }} onChange={(place) => set(place)} />
             </div>
           </section>
 

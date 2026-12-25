@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Check, Plus, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { ChoiceChips, Field, FormError, SwitchRow, TextInput } from "@/components/app/form";
+import { ChoiceChips, Field, FormError, TextInput } from "@/components/app/form";
 import { LogoMark } from "@/components/app/logo";
 import { useAction } from "@/components/app/use-action";
 import {
@@ -16,9 +16,12 @@ import {
   PlanEditor,
   personAge,
 } from "@/components/app/household-editors";
+import { PlaceFields } from "@/components/risk/place-fields";
+import { RiskSection } from "@/components/risk/risk-section";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { autoNickname, withoutHealthForm } from "@/lib/person-fields";
+import { changePlace, type PlaceValue, type PlanDraft, suggestionOf, suggestRisks } from "@/lib/risk/draft";
 import type { LocationForm, PersonForm, PetForm, PlanForm } from "@/lib/schemas";
 import { completeOnboarding } from "./actions";
 
@@ -41,7 +44,7 @@ export function OnboardingWizard({
 }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("Evimiz");
-  const [city, setCity] = useState("");
+  const [place, setPlace] = useState<PlaceValue>({ country: "TR", city: "", district: "" });
   const [people, setPeople] = useState<PersonForm[]>(() => [newPerson(nextKey(), today, { nickname: "Yetişkin A" })]);
   const [pets, setPets] = useState<PetForm[]>([]);
   const [home, setHome] = useState<HomeForm>(DEFAULT_HOME);
@@ -50,6 +53,12 @@ export function OnboardingWizard({
   const [customName, setCustomName] = useState("");
   const [plan, setPlan] = useState<PlanForm>({ days: 14, outages: ["power", "water"], seasonMode: "auto", campStove: true });
   const [createBagPlan, setCreateBagPlan] = useState(true);
+  const draft: PlanDraft = { plan, place, bag: createBagPlan };
+  const setDraft = (next: PlanDraft) => {
+    setPlan(next.plan);
+    setPlace(next.place);
+    setCreateBagPlan(next.bag);
+  };
   // Sağlık bilgileri (hamilelik, emzirme, düzenli ilaç, alerji/beslenme notu) yalnızca açık rızayla girilir.
   const [healthConsent, setHealthConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +71,8 @@ export function OnboardingWizard({
         next.balcony === "none" ? sel.filter((n) => !balconyTemplates.includes(n)) : [...new Set([...sel, ...balconyTemplates])],
       );
     }
+    // Çıkış çantası önerisi kata bağlı (selde yalnızca zemin kat): öneriyi izliyorsa yenilenir
+    if (plan.risks && createBagPlan === suggestionOf(draft, home).bag) setCreateBagPlan(suggestionOf(draft, next).bag);
     setHome(next);
   }
 
@@ -92,6 +103,8 @@ export function OnboardingWizard({
       }
     }
     setError(null);
+    // Riskler yere göre seçili gelir; plan adımına ilk girişte öneri uygulanır
+    if (delta > 0 && step === STEPS.length - 2 && !plan.risks) setDraft(suggestRisks(draft, home));
     setStep((s) => Math.min(STEPS.length - 1, Math.max(0, s + delta)));
     // Azaltılmış hareket tercihinde yumuşak kaydırma yok.
     window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -113,7 +126,7 @@ export function OnboardingWizard({
       () =>
         completeOnboarding({
           name,
-          city: city || null,
+          ...place,
           people: healthConsent ? people : people.map(withoutHealthForm),
           pets,
           home,
@@ -149,9 +162,7 @@ export function OnboardingWizard({
           <Field label="Hane adı" htmlFor="hh-name">
             <TextInput id="hh-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
           </Field>
-          <Field label="İl / ilçe (isteğe bağlı)" hint="Mevsim tarihleri için; varsayılan Ankara takvimi." htmlFor="hh-city">
-            <TextInput id="hh-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Ankara" maxLength={60} />
-          </Field>
+          <PlaceFields idPrefix="hh" value={place} onChange={(next) => setDraft(changePlace(draft, next, home))} />
         </section>
       ) : null}
 
@@ -303,14 +314,9 @@ export function OnboardingWizard({
 
       {step === 4 ? (
         <section className="space-y-5">
-          <p className="text-sm text-muted-foreground">Ne kadar süreye hazırlanmak istiyorsunuz? Farklı süreleri sonra karşılaştırabilirsiniz.</p>
+          <p className="text-sm text-muted-foreground">Neye hazırlanıyorsunuz? Öneriler hazır; sizi ilgilendirmeyeni çıkarın, eksik olanı ekleyin.</p>
+          <RiskSection idPrefix="kurulum" draft={draft} onChange={setDraft} home={home} />
           <PlanEditor value={plan} onChange={setPlan} home={home} />
-          <SwitchRow
-            label="“Acil çanta — 72 saat” planı da oluştur"
-            description="Evden çıkış için ayrı liste; çantaya ayrılan ürünler ev stoğundan düşülmez."
-            checked={createBagPlan}
-            onCheckedChange={setCreateBagPlan}
-          />
         </section>
       ) : null}
 

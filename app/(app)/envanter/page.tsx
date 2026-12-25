@@ -1,4 +1,4 @@
-import { ClipboardPaste, History, PackageMinus, Plus, Printer, ScanLine } from "lucide-react";
+import { ChevronRight, ClipboardPaste, History, PackageMinus, Plus, Printer, ScanLine, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
@@ -10,11 +10,13 @@ import { InventoryFilters } from "@/components/inventory/filters";
 import { SwipeHint } from "@/components/app/swipe-hint";
 import { LotList, LotTableHead } from "@/components/inventory/lot-row";
 import { Button } from "@/components/ui/button";
+import { aiEnabled } from "@/lib/ai/quota";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { formatQuantity } from "@/lib/i18n/tr";
 import { duplicateGroups, totalQuantity } from "@/lib/inventory/duplicates";
+import { fillRow } from "@/lib/inventory/fill";
 import type { DateStatus } from "@/lib/inventory/status";
 import { receiptTextOf } from "@/lib/paste/match";
 import { consumeFirst, type InventoryRow, listLocations, listLots } from "@/lib/services/inventory";
@@ -71,6 +73,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
           where: [g[0].location?.name ?? "Konum yok", g[0].lot.expiresOn ? formatLotDate(g[0].lot.expiresOn, g[0].lot.datePrecision) : "Tarih yok"].join(" · "),
         }))
       : [];
+  const toFill = writable && unfiltered && !filters.includeInactive && aiEnabled() ? rows.flatMap((r) => fillRow(r) ?? []).filter((r) => r.category === "Gıda").length : 0;
   const soonCount = rows.filter((r) => r.dateStatus === "soon").length;
 
   return (
@@ -125,6 +128,16 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
         {writable && rows.length ? <SwipeHint right="tüketildi" left="atıldı" /> : null}
 
         <DuplicatesCard groups={duplicates} />
+        {toFill ? (
+          <Link href="/envanter/tamamla" className="flex min-h-16 items-center gap-3 rounded-[1.375rem] bg-card px-4 py-2.5 hover:bg-muted lg:px-6 dark:border" data-testid="fill-card">
+            <Sparkles className="size-6 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{toFill} gıdanın kalorisi bilinmiyor</span>
+              <span className="block text-sm text-muted-foreground">Yapay zekâyla bul ve tamamla</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+          </Link>
+        ) : null}
 
         {expired.length ? (
           <section aria-labelledby="gecen">

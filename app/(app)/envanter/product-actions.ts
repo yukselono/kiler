@@ -6,6 +6,7 @@ import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { PrefError } from "@/lib/services/catalog-prefs";
+import { type FillInput, fillLots, type FillResult, type FillUndo, undoFill } from "@/lib/services/fill";
 import { createProduct, itemForLink, type LinkItemInput, type ProductCreateInput, type ProductUpdateInput, updateProduct } from "@/lib/services/products";
 import { recomputeTargets } from "@/lib/services/targets";
 
@@ -16,6 +17,25 @@ async function userErrors<T>(p: Promise<T>): Promise<T> {
     if (e instanceof PrefError) throw new UserError(e.message);
     throw e;
   }
+}
+
+/** Eksik kayıtları internette bulunan ürünle tamamlar (düzenleyici); önceki hal "Geri al" için döner. */
+export async function fillProductsAction(input: FillInput): Promise<ActionResult<FillResult>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const result = await userErrors(fillLots(db, ctx.householdId, ctx.user.id, input));
+    refresh();
+    return result;
+  });
+}
+
+export async function undoFillAction(prev: FillUndo): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    await undoFill(db, ctx.householdId, ctx.user.id, prev);
+    refresh();
+    return undefined;
+  });
 }
 
 /** Yeni ürün (düzenleyici): marka, paket, paket kalorisi, valf tipi. Kimliği döner. */

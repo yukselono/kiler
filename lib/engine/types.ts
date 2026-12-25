@@ -89,6 +89,8 @@ export interface PlanInput {
   seasonMode: "auto" | "both";
   /** Yedek pişirme için gazlı kamp ocağı kullanılacak mı */
   campStove: boolean;
+  /** Seçilen riskler, düzeyleri konumdan çözülmüş (SPEC §5.23). Yoksa risk seçilmemiş genel plan. */
+  risks?: readonly import("@/lib/risk/plan").ResolvedRisk[] | null;
 }
 
 export interface CatalogItemInput {

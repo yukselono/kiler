@@ -8,14 +8,14 @@
  */
 import { and, asc, count, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
-import { findProvince } from "@/data/provinces.tr";
 import { daysInMonth } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { check, device, household, invite, location, lot, membership, person, pet } from "@/lib/db/schema";
 import type { Params, ParamsOverride } from "@/lib/engine/params";
 import type { NotifySettings } from "@/lib/notify";
-import { homeSchema } from "@/lib/schemas";
+import { homeSchema, placeSchema } from "@/lib/schemas";
 import { safeName } from "@/lib/security/names";
+import { placeValues } from "./household";
 
 /* ------------------------------------------------------------------ */
 /* Mevsim tarihleri ('MM-DD')                                          */
@@ -55,12 +55,7 @@ export const householdSettingsSchema = z
   .object({
     householdId: z.string().uuid(),
     name: safeName(60, { requiredMessage: "Hane adı gerekli.", label: "Hane adı" }),
-    city: z
-      .string()
-      .trim()
-      .max(60, "İl / ilçe en fazla 60 karakter.")
-      .nullish()
-      .transform((s) => (s ? s : null)),
+    ...placeSchema.shape,
     home: homeSchema,
     winterStart: monthDaySchema,
     summerStart: monthDaySchema,
@@ -73,15 +68,11 @@ export type HouseholdSettingsInput = z.input<typeof householdSettingsSchema>;
 export type HouseholdSettings = z.output<typeof householdSettingsSchema>;
 
 export async function updateHouseholdSettings(db: Db, householdId: string, data: HouseholdSettings) {
-  // Hava tahmini için yaklaşık konum: ilin merkezi (il bulunamazsa konum silinir).
-  const province = findProvince(data.city);
   await db
     .update(household)
     .set({
       name: data.name,
-      city: data.city,
-      lat: province?.lat ?? null,
-      lon: province?.lon ?? null,
+      ...placeValues(data),
       ...data.home,
       seasonWinterStart: formatMonthDay(data.winterStart),
       seasonSummerStart: formatMonthDay(data.summerStart),

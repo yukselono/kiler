@@ -97,6 +97,7 @@ test("tur: sağa doğru, sola burada değil; geri alınınca kart döner", async
   await expect(card).toBeVisible();
   // Kartın üst kısmından tutulur: ortasında miktar düğmeleri var
   const grip = card.getByRole("heading");
+  await waitForHydration(card.getByRole("button").first());
   await touchDrag(page, grip, 230);
   await expect(card.getByTestId("lot-verified")).toBeVisible();
   await touchDrag(page, grip, -230);

@@ -140,7 +140,9 @@ export async function collectPersonalData(db: Db, userId: string, now: Date = ne
       name: h.name,
       yourRole: m.role,
       settings: {
+        country: h.country,
         city: h.city,
+        district: h.district,
         lat: h.lat,
         lon: h.lon,
         timezone: h.timezone,

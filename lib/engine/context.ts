@@ -3,6 +3,8 @@
  * mevsimler, kişi bilgileri, su ve kalori ihtiyacı, pilli cihazlar). Kurallar yalnızca bu bağlamı okur.
  */
 import { addDays } from "@/lib/dates";
+import { waterDays } from "@/lib/risk/plan";
+import type { RiskKey, RiskLevel } from "@/lib/risk/risks";
 import { DEFAULT_SEASON, seasonsForPlan } from "@/lib/season/calendar";
 import {
   AGE_GROUP_LABEL,
@@ -117,6 +119,10 @@ export interface EngineContext {
   household: HouseholdInput;
   plan: PlanInput;
   days: number;
+  /** Suyun kesik sayıldığı gün: seçilen riskler suyu daha kısa kesiyorsa plan süresinden az */
+  waterDays: number;
+  /** Seçilen riskler; risk seçilmemiş planda ve çantada null */
+  risks: ReadonlyMap<RiskKey, RiskLevel> | null;
   evacuation: boolean;
   /** today + days */
   planEnd: string;
@@ -196,7 +202,7 @@ function personContext(person: PersonInput, people: PersonInput[], today: string
   };
 }
 
-function waterNeeds(input: EngineInput, seasons: Season[], days: number): WaterNeeds {
+function waterNeeds(input: EngineInput, hot: boolean, days: number): WaterNeeds {
   const { params, today } = input;
   const w = params.water;
   const lines: NeedLine[] = [
@@ -204,7 +210,7 @@ function waterNeeds(input: EngineInput, seasons: Season[], days: number): WaterN
     ...input.pets.filter((pet) => pet.waterLPerDay > 0).map(petWaterLine),
   ];
   const perDayBase = fixFloat(lines.reduce((sum, l) => sum + l.value, 0));
-  const heat = seasons.includes("summer") ? w.heatMultiplier : 1;
+  const heat = hot ? w.heatMultiplier : 1;
   const perDay = fixFloat(perDayBase * heat);
   const storedDays = Math.max(0, Math.min(days, w.storedDaysCap));
   const remainingDays = Math.max(0, days - storedDays);
@@ -320,6 +326,8 @@ export function buildContext(input: EngineInput): EngineContext {
   const heatingLoss =
     (powerOutage && (household.heating === "combi" || household.heating === "central" || household.heating === "electric")) ||
     (gasOutage && (household.heating === "combi" || household.heating === "central"));
+  const risks = plan.risks && !evacuation ? new Map(plan.risks.map((r) => [r.key, r.level])) : null;
+  const waterNeedDays = risks ? waterDays(plan.risks!, days, household, effectiveOutages) : days;
   const primaryCookingWorks = household.cooking === "gas" ? !gasOutage : !powerOutage;
   const cookingAvailable = !evacuation && (plan.campStove || primaryCookingWorks);
   const gasIndoors =
@@ -348,6 +356,8 @@ export function buildContext(input: EngineInput): EngineContext {
     household,
     plan,
     days,
+    waterDays: waterNeedDays,
+    risks,
     evacuation,
     planEnd,
     seasons,
@@ -375,7 +385,8 @@ export function buildContext(input: EngineInput): EngineContext {
     catalogBySlug: new Map(catalog.map((i) => [i.slug, i])),
     availableRuleKeys,
     preferredPacks: input.preferredPacks ?? {},
-    water: waterNeeds(input, seasons, days),
+    // Yaz dönemi ya da yüksek sıcak riski: ikisi birden olsa da çarpan bir kez uygulanır
+    water: waterNeeds(input, seasons.includes("summer") || risks?.get("sicak") === "high", waterNeedDays),
     food: foodNeeds(people, params, days, cookingAvailable, availableShareKeys),
     devices,
     devicesAreDefault: isDefault,

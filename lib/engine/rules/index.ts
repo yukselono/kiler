@@ -88,6 +88,8 @@ export const RULES: Readonly<Record<string, Rule>> = {
   "comms.radio": energy.radio,
   // Sabit ve görevler
   fixed: fixed.fixed,
+  // Yalnızca seçilen riskle önerilen kalemler: miktarı ../risk-items.ts verir
+  risk: () => null,
   "fixed.per_person": fixed.fixedPerPerson,
   "fixed.per_adult": fixed.fixedPerAdult,
   "fixed.water_outage": fixed.fixedWaterOutage,

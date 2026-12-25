@@ -4,15 +4,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DateBadge } from "@/components/app/date-badge";
 import { CheckDoneButton, LotActions } from "@/components/inventory/lot-actions";
+import { ProductFill } from "@/components/inventory/product-fill";
 import { UsePaceEditor } from "@/components/inventory/use-pace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { aiEnabled } from "@/lib/ai/quota";
-import { TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { checkKindLabel, dateTypeLabel, formatMoney, formatNumber, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
+import { fillRow, isIncomplete } from "@/lib/inventory/fill";
 import { isFoodRecord } from "@/lib/inventory/food-pack";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
 import { paceDigits } from "@/lib/inventory/use-rate";
@@ -43,8 +44,8 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
   const title = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.name;
   const exp = effectiveExpiry(l);
   const food = isFoodRecord(item, l.unit);
-  // Ürünü bilinmeyen ya da (gıdada) kalorisi tahminle sayılan kayıt; kendi sayfasından okunmuş ürün tamamdır
-  const incomplete = item.category !== TASK_CATEGORY && (!p || (food && !p.kcalPerPack && !p.url));
+  const incomplete = isIncomplete(detail);
+  const fill = fillRow(detail);
 
   const fmt = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === "") return "—";
@@ -150,14 +151,16 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
       </dl>
 
       {incomplete && canWrite(ctx.role) && aiEnabled() ? (
-        <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="link-prompt">
+        <section className="space-y-3 rounded-2xl border bg-card p-4" data-testid="link-prompt">
           <div>
             <h2 className="font-semibold">Ürün bilgisi eksik</h2>
             <p className="text-sm text-muted-foreground">
-              {food ? "Kalorisi bilinmiyor ya da tahminle sayılıyor. Ürünün market sayfasından adı, gramı ve kalorisi yazılabilir." : "Ürünün market sayfasından adı ve paket boyutu yazılabilir."}
+              {food ? "Kalorisi bilinmiyor ya da tahminle sayılıyor. " : ""}
+              {fill ? `“${fill.label}” internette aranabilir ya da ürünün market sayfasını yapıştırabilirsiniz.` : "Ürünün market sayfasını yapıştırın; adı, gramı ve kalorisi dolsun."}
             </p>
           </div>
-          <Button asChild variant="outline" className="h-12 shrink-0">
+          {fill ? <ProductFill key={l.version} householdId={ctx.householdId} rows={[fill]} single /> : null}
+          <Button asChild variant={fill ? "ghost" : "outline"} className="h-12 w-full sm:w-auto">
             <Link href={`/envanter/${l.id}/duzenle?baglanti=1`}>
               <Link2 /> Bağlantıdan tamamla
             </Link>

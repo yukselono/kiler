@@ -6,6 +6,7 @@ import { buildContext, type EngineContext } from "./context";
 import { fmt } from "./format";
 import { packFor } from "./pack";
 import { buildRotation } from "./rotation";
+import { withRisks } from "./risk-items";
 import { fixFloat } from "./round";
 import { isTodoRule, RULES } from "./rules";
 import { PET_FOOD_RULE_KEY, petFoodKind } from "./rules/pets";
@@ -61,7 +62,10 @@ function planNotes(ctx: EngineContext): string[] {
     notes.push("Pişirme imkânı yok: pişirme gerektiren kuru gıda ve baklagil payı diğer gıdalara dağıtıldı.");
   }
   if (ctx.water.heat !== 1) {
-    notes.push(`Plan yaz dönemini kapsıyor: içme suyu × ${fmt(ctx.water.heat)} (sıcak hava).`);
+    notes.push(`${ctx.summer ? "Plan yaz dönemini kapsıyor" : "Aşırı sıcak riski yüksek"}: içme suyu × ${fmt(ctx.water.heat)} (sıcak hava).`);
+  }
+  if (ctx.waterDays < ctx.days) {
+    notes.push(`Su ${ctx.waterDays} günlük hesaplandı: planı ${ctx.days} güne uzatan risk suyu kesmez. Su kesintisini siz işaretlerseniz bütün süre için hesaplanır.`);
   }
   if (ctx.water.remainingDays > 0 && !ctx.evacuation) {
     notes.push(
@@ -118,7 +122,7 @@ export function computeTargets(input: EngineInput): EngineResult {
   for (const item of ctx.catalog) {
     const rule = item.ruleKey ? RULES[item.ruleKey] : undefined;
     if (!rule) continue;
-    const draft = rule(ctx, item);
+    const draft = withRisks(ctx, item, rule(ctx, item));
     if (!draft) continue;
     if (!isTodoRule(item.ruleKey) && !(draft.quantity > 0)) continue;
     const unit = draft.unit ?? item.unit;

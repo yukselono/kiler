@@ -20,7 +20,9 @@ export const drinkingWater: Rule = (ctx) => {
   const heat = w.heat !== 1 ? ` × ${fmt(w.heat)} (sıcak hava${elle(ctx, "water.heatMultiplier")})` : "";
   const daysText = capped
     ? `${w.storedDays} gün (depolanan su tavanı${elle(ctx, "water.storedDaysCap")}; plan ${ctx.days} gün)`
-    : `${w.storedDays} gün`;
+    : ctx.waterDays < ctx.days
+      ? `${w.storedDays} gün (seçtiğiniz riskler suyu daha uzun kesmez; plan ${ctx.days} gün)`
+      : `${w.storedDays} gün`;
   const reason = `${who}: ${parts} = ${fmt(w.perDayBase)} L/gün${heat} × ${daysText} ${resultText(w.storedLitresRaw, quantity, "L")}`;
 
   const trace = [

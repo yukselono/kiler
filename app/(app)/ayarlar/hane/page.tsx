@@ -33,7 +33,9 @@ async function HouseholdSettings() {
         initial={{
           householdId: h.id,
           name: h.name,
+          country: h.country,
           city: h.city ?? "",
+          district: h.district ?? "",
           home: {
             floor: h.floor,
             hasBoosterPump: h.hasBoosterPump,

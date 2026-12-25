@@ -149,7 +149,9 @@ describe("ayarlar bileşenleri SSR", () => {
         initial: {
           householdId: HH,
           name: "Deniz Evi",
+          country: "TR",
           city: "İzmir",
+          district: "",
           home: DEFAULT_HOME,
           winterStart: { month: 10, day: 15 },
           summerStart: { month: 5, day: 15 },

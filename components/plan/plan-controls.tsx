@@ -8,9 +8,12 @@ import { deletePlanAction, savePlanAction } from "@/app/(app)/plan/actions";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { SwitchRow } from "@/components/app/form";
 import { type HomeForm, PlanEditor } from "@/components/app/household-editors";
+import { RiskSection } from "@/components/risk/risk-section";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { type PlaceValue, type PlanDraft, suggestRisks } from "@/lib/risk/draft";
+import type { PlanRisks } from "@/lib/risk/risks";
 import type { PlanForm } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +26,18 @@ export interface PlanSummary {
   seasonMode: "auto" | "both";
   campStove: boolean;
   active: boolean;
+  risks: PlanRisks | null;
 }
+
+/** Planla birlikte düzenlenen hane bilgisi */
+export interface PlanSetting {
+  home: HomeForm;
+  place: PlaceValue;
+  /** Etkin çıkış çantası planı var mı */
+  bag: boolean;
+}
+
+const samePlace = (a: PlaceValue, b: PlaceValue) => a.country === b.country && a.city === b.city && a.district === b.district;
 
 export function PlanTabs({ plans, currentId }: { plans: PlanSummary[]; currentId: string }) {
   return (
@@ -46,34 +60,51 @@ export function PlanTabs({ plans, currentId }: { plans: PlanSummary[]; currentId
   );
 }
 
-export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; home: HomeForm; canDelete: boolean }) {
+/** `pickRisks`: riski seçilmemiş planı önerilen risklerle açar. */
+export function PlanEditButton({ plan, setting, canDelete, pickRisks }: { plan: PlanSummary; setting: PlanSetting; canDelete: boolean; pickRisks?: boolean }) {
+  const { home } = setting;
+  const start = (): PlanDraft => {
+    const draft = { plan: toForm(plan), place: setting.place, bag: setting.bag };
+    return pickRisks ? suggestRisks(draft, home) : draft;
+  };
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<PlanForm>(toForm(plan));
+  const [draft, setDraft] = useState<PlanDraft>(start);
+  const form = draft.plan;
+  const setForm = (next: PlanForm) => setDraft({ ...draft, plan: next });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { pending, run } = useAction();
   const router = useRouter();
   return (
     <>
       <Button
-        variant="outline"
-        className="h-12 bg-card"
-        data-testid="plan-edit"
+        variant={pickRisks ? "default" : "outline"}
+        className={cn("h-12", !pickRisks && "bg-card")}
+        data-testid={pickRisks ? "plan-pick-risks" : "plan-edit"}
         onClick={() => {
-          setForm(toForm(plan));
+          setDraft(start());
           setOpen(true);
         }}
       >
-        <Settings2 /> Planı düzenle
+        {pickRisks ? (
+          "Riskleri seç"
+        ) : (
+          <>
+            <Settings2 /> Planı düzenle
+          </>
+        )}
       </Button>
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent className="max-h-[92dvh]">
+        <DrawerContent className="max-h-[92dvh] lg:mx-auto lg:max-w-2xl">
           <DrawerHeader>
             <DrawerTitle>{plan.name}</DrawerTitle>
-            <DrawerDescription>Süre, kesintiler ve mevsim. Kaydedince hedefler yeniden hesaplanır; elle değiştirdikleriniz korunur.</DrawerDescription>
+            <DrawerDescription>
+              {plan.evacuation ? "Süre ve mevsim." : "Yer, riskler ve süre."} Kaydedince hedefler yeniden hesaplanır; elle değiştirdikleriniz korunur.
+            </DrawerDescription>
           </DrawerHeader>
-          <div className="overflow-y-auto px-4 pb-2">
+          <div className="space-y-5 overflow-y-auto px-4 pb-2">
+            {plan.evacuation ? null : <RiskSection idPrefix="plan" draft={draft} onChange={setDraft} home={home} showPlace />}
             <PlanEditor value={form} onChange={setForm} home={home} showName />
-            <div className="mt-4">
+            <div>
               <SwitchRow label="Plan etkin" description="Etkin planlar için uyarı ve skor hesaplanır." checked={form.active ?? true} onCheckedChange={(v) => setForm({ ...form, active: v })} />
             </div>
           </div>
@@ -93,7 +124,7 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
               className="h-12 flex-1"
               disabled={pending}
               onClick={() =>
-                void run(() => savePlanAction({ ...form, id: plan.id, evacuation: plan.evacuation }), {
+                void run(() => savePlanAction({ ...form, id: plan.id, evacuation: plan.evacuation }, plan.evacuation ? undefined : extras(draft, setting)), {
                   success: "Plan güncellendi, hedefler yeniden hesaplandı.",
                   onSuccess: () => setOpen(false),
                 })
@@ -127,29 +158,41 @@ export function PlanEditButton({ plan, home, canDelete }: { plan: PlanSummary; h
   );
 }
 
-export function NewPlanButton({ home }: { home: HomeForm }) {
+export function NewPlanButton({ setting }: { setting: PlanSetting }) {
+  const { home } = setting;
+  const start = () => suggestRisks({ plan: { days: 3, outages: [], seasonMode: "auto", campStove: true, evacuation: false }, place: setting.place, bag: setting.bag }, home);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<PlanForm>({ days: 30, outages: ["power", "water"], seasonMode: "auto", campStove: true, evacuation: false });
+  const [draft, setDraft] = useState<PlanDraft>(start);
+  const form = draft.plan;
+  const setForm = (next: PlanForm) => setDraft({ ...draft, plan: next });
   const { pending, run } = useAction();
   const router = useRouter();
   return (
     <>
-      <Button variant="ghost" className="h-11" onClick={() => setOpen(true)}>
+      <Button
+        variant="ghost"
+        className="h-11"
+        onClick={() => {
+          setDraft(start());
+          setOpen(true);
+        }}
+      >
         <Plus /> Yeni plan
       </Button>
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent className="max-h-[92dvh]">
+        <DrawerContent className="max-h-[92dvh] lg:mx-auto lg:max-w-2xl">
           <DrawerHeader>
             <DrawerTitle>Yeni plan</DrawerTitle>
-            <DrawerDescription>Aynı hane için farklı süre ve senaryoları karşılaştırabilirsiniz.</DrawerDescription>
+            <DrawerDescription>Aynı hane için farklı risk ve süreleri karşılaştırabilirsiniz.</DrawerDescription>
           </DrawerHeader>
           <div className="space-y-4 overflow-y-auto px-4 pb-2">
             <SwitchRow
               label="Evden çıkış (acil çanta) planı"
               description="Çantaya ayrılan ürünler sayılır; ev stoğundan düşülmez."
               checked={!!form.evacuation}
-              onCheckedChange={(v) => setForm({ ...form, evacuation: v, days: v ? 3 : form.days })}
+              onCheckedChange={(v) => setDraft(v ? { ...start(), plan: { ...start().plan, evacuation: true, days: 3, risks: null } } : start())}
             />
+            {form.evacuation ? null : <RiskSection idPrefix="yeni" draft={draft} onChange={setDraft} home={home} showPlace hideBag />}
             <PlanEditor value={form} onChange={setForm} home={home} showName />
           </div>
           <DrawerFooter>
@@ -157,7 +200,7 @@ export function NewPlanButton({ home }: { home: HomeForm }) {
               className="h-12"
               disabled={pending}
               onClick={() =>
-                void run(() => savePlanAction(form), {
+                void run(() => savePlanAction(form, form.evacuation ? undefined : extras({ ...draft, bag: setting.bag }, setting)), {
                   onSuccess: (id) => {
                     setOpen(false);
                     router.push(`/plan?plan=${id}`);
@@ -174,6 +217,14 @@ export function NewPlanButton({ home }: { home: HomeForm }) {
   );
 }
 
+/** Yalnızca değişen hane bilgisi gönderilir. */
+function extras(draft: PlanDraft, saved: PlanSetting) {
+  return {
+    ...(samePlace(draft.place, saved.place) ? {} : { place: draft.place }),
+    ...(draft.bag === saved.bag ? {} : { bag: draft.bag }),
+  };
+}
+
 function toForm(p: PlanSummary): PlanForm {
   return {
     id: p.id,
@@ -184,5 +235,6 @@ function toForm(p: PlanSummary): PlanForm {
     seasonMode: p.seasonMode,
     campStove: p.campStove,
     active: p.active,
+    risks: p.risks,
   };
 }

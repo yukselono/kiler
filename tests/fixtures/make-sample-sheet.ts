@@ -162,7 +162,7 @@ export const SAMPLE_LIST: SampleListRow[] = [
   item("Isınma", "Termal içlik", "Kişi başı bir takım", "Diğer", "Yatak odası dolabı", "Önemli", false, null, null, null, "termal-iclik"),
   item("Isınma", "Yün çorap ve bere", "3 takım", "Diğer", "Yatak odası dolabı", "Önemli", true, null, null, null, "yun-corap-bere"),
   item("Isınma", "Termal battaniye (folyo)", "3 adet", "Hepsiburada", "Acil çanta", "Önemli", true, null, null, null, "termal-battaniye"),
-  item("Isınma", "Sıcak su torbası", "2 adet", "Eczane", "Yatak odası dolabı", "İyi olur", true, null, null, null, "new"),
+  item("Isınma", "Sıcak su torbası", "2 adet", "Eczane", "Yatak odası dolabı", "İyi olur", true, null, null, null, "termofor"),
   empty,
   heading("🔋 ENERJİ"),
   item("Enerji", "Powerbank 20.000 mAh", "2 x 20.000 mAh", "Hepsiburada", "Çalışma odası", "Kritik", true, null, "3 ayda bir", "Her 3 ayda bir şarj et", "powerbank"),

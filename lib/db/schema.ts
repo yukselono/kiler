@@ -21,6 +21,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { NotifySettings } from "@/lib/notify";
+import type { PlanRisks } from "@/lib/risk/risks";
 import type { ParamsOverride } from "@/lib/engine/params";
 import type { PackInfo, TraceStep } from "@/lib/engine/types";
 
@@ -120,7 +121,11 @@ export const rateLimit = pgTable(
 export const household = pgTable("household", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  /** Ülke kodu (lib/risk/countries.ts); risk düzeyleri ve ulusal süre önerisi buna göre */
+  country: text("country").notNull().default("TR"),
   city: text("city"),
+  /** İlçe (isteğe bağlı): yalnızca risk düzeyi için */
+  district: text("district"),
   lat: doublePrecision("lat"),
   lon: doublePrecision("lon"),
   timezone: text("timezone").notNull().default("Europe/Istanbul"),
@@ -308,6 +313,8 @@ export const plan = pgTable(
     evacuation: boolean("evacuation").notNull().default(false),
     seasonMode: text("season_mode", { enum: ["auto", "both"] }).notNull().default("auto"),
     campStove: boolean("camp_stove").notNull().default(true),
+    /** Seçilen riskler ve düzeyleri (SPEC §5.23); null: risk seçilmemiş genel plan */
+    risks: jsonb("risks").$type<PlanRisks>(),
     active: boolean("active").notNull().default(true),
     sort: integer("sort").notNull().default(0),
     createdAt: createdAt(),

@@ -135,10 +135,11 @@ hane ve kişi profili, senaryo ve süre, öneri motoru, envanter ve lotlar, konu
 
 **Evcil hayvan:** tür, kilo, günlük mama (g) ve su (L), kullanıcı girer.
 
-**Ev özellikleri:** kat (zemin/ara/üst), hidrofor var mı (elektrik gidince su kesilir mi), ısınma (kombi / merkezi kazan / elektrikli / soba), pişirme (doğalgaz / elektrikli / indüksiyon), balkon (yok / açık / kapalı), araç var mı (şarj kaynağı), konum (il-ilçe ya da koordinat; mevsim ve hava durumu için).
+**Ev özellikleri:** kat (zemin/ara/üst), hidrofor var mı (elektrik gidince su kesilir mi), ısınma (kombi / merkezi kazan / elektrikli / soba), pişirme (doğalgaz / elektrikli / indüksiyon), balkon (yok / açık / kapalı), araç var mı (şarj kaynağı), konum (ülke, il, isteğe bağlı ilçe; risk düzeyi ve hava durumu için, açık adres sorulmaz).
 
 ### 5.2 Senaryo ve süre (plan)
 
+- **Riskler:** plan, hanenin yerine ve seçtiği risklere göre süre, kesinti ve ürün önerir ([5.23](#523-konuma-ve-riske-göre-plan)). Risk seçilmemiş plan aşağıdaki ayarlarla genel hesaplanır.
 - **Süre:** 3, 7, 14, 30, 90, 365 gün ya da özel.
 - **Kesintiler:** elektrik, su, doğalgaz, iletişim. Ev özelliklerinden varsayılan gelir: hidrofor varsa "elektrik kesintisi → su kesintisi" otomatik işaretlenir; kombi varsa "elektrik kesintisi → ısınma yok".
 - **Evden çıkış:** Ayrı bir "Acil çanta — 72 saat" planı üretir. Bu plana ayrılan lotlar ev stoğundan düşülmez ama "çantada" olarak işaretlenir.
@@ -351,6 +352,24 @@ Son güne yakın gelen uyarı, birden çok paketi bitirmeye yetmez. Bu yüzden h
 - Okunan ad, marka, kap boyutu ve paket kalorisi formda yeni ürün olarak görünür; kaydetmeden hiçbir şey değişmez. Pakette birden çok kap varsa (6 × 75 g) ve kayıt paketi sayıyorsa miktar kaplara çevrilir ve söylenir. Fiyat yalnızca yeni kayıtta ve boşsa yazılır. Aynı sayfadan daha önce açılmış ürün yinelenmez, bilgisi yenilenir.
 - Kalem: kullanıcının seçtiği katalog kalemi kalır; yoksa uyan katalog kalemi, o da yoksa ürünün adıyla haneye özel kalem. Kaydın kalemi yalnızca o kaydın kullandığı bir hane kalemiyse ("Gurme ürün") yeni kalem açılmaz, adı ve kategorisi düzeltilir.
 - Fişte ne olduğu yazmayan satır ("ORNEK GOLD SERISI") uydurma adla değil belgedeki yazıyla eklenir ve gözden geçirmede işaretlenir.
+
+### 5.23 Konuma ve riske göre plan
+
+- **Riskler (16):** deprem, sel, heyelan, çığ, orman yangını, aşırı soğuk, aşırı sıcak, tsunami, savaş, nükleer/kimyasal kaza; her yerde olabilenler: siber saldırı, salgın, uzun elektrik/internet kesintisi, uzun su kesintisi, tedarik kesintisi, ev yangını (`lib/risk/risks.ts`).
+- **Düzey:** düşük / orta / yüksek. Sıra: hanenin seçimi → ilçe → il → "veri yok" (orta sayılır, düşük sayılmaz). İl verisi 81 il için, ilçe verisi (deprem ve tsunami) Ankara, İstanbul ve Hatay için vardır (`data/risk.tr.ts`). Deprem düzeyi yer ivmesinden: < 0,135 g düşük, < 0,27 g orta, üstü yüksek (sınırlar 0,15 ve 0,30; %10 pay). Değerler sağlam zemin içindir; ekranda olasılık ya da resmî harita olmadığı söylenir.
+- **Seçili gelenler:** il ya da ilçede orta ve yüksek olanlar. Her yerde olabilen riskler ve savaş hiçbir zaman, tsunami kıyı ilçesi bilinmeden seçili gelmez.
+- **Süre:** seçilen risklerin en uzunu; toplanmaz. Taban 3, öneri tavanı 14 gün. Türkiye dışında ülkenin resmî süresi taban olur (`lib/risk/countries.ts`), risk düzeyi verisi yoktur.
+- **Su:** yalnızca suyu kesen risklerin süresi kadar hesaplanır (en az 3 gün). Kullanıcı su kesintisini kendisi işaretlerse planın bütün süresi.
+- **Ürünler:** temel hedeflerin üstüne riske özel ihtiyaçlar gelir (`lib/engine/risk-items.ts`). Aynı ürün birden çok riskte varsa büyük miktar ve yüksek öncelik alınır. Düdük, iş eldiveni ve FFP2 maske risk seçilen planda yalnızca ilgili riskle önerilir. Düşük düzey yalnızca süreyi etkiler.
+- **Çıkış çantası:** evden çıkmanın gerçekten beklendiği durumda önerilir: deprem, orman yangını ve heyelan yüksekken; tsunami ve savaş ortadan itibaren; sel yalnızca zemin katta; konum bilinmiyorsa. Kapatılınca çanta planı durur, silinmez. Çantanın içeriği riske göre değişmez.
+- **Öneriyi izleme:** risk ya da yer değişince süre, kesintiler ve çanta yeni öneriye geçer; hanenin elle değiştirdiği değer kalır (`lib/risk/draft.ts`). Eski planlar risk seçilene kadar aynı kalır; Plan sayfası bir kez risk seçmeyi önerir.
+- **Kaynak ve sınır:** ilçe değerleri ikincil bir yayından (sayfada bağlantı verilir), illerin bir bölümü harita renginden yaklaşık okunmuştur. Günler, eşikler ve miktarlar varsayımdır; veri yılda bir ve büyük afetten sonra gözden geçirilmelidir.
+
+### 5.24 Eksik ürün bilgisini internetten tamamlama
+
+- Ürünü bilinmeyen ya da kalorisi tahminle sayılan gıdalar Envanter'in üstünde "… gıdanın kalorisi bilinmiyor" kartında toplanır; kart "Bilgileri tamamla" ekranını (`/envanter/tamamla`) açar. Aynı arama kaydın kendi sayfasında "Adından bul" düğmesindedir (gıda dışı kayıtta da).
+- Aranan ad: belgedeki yazı, yoksa ürünün ya da hanenin kendi kaleminin adı. Genel kalemde ("Kuru gıda") aranacak ad yoktur, kayıt listeye girmez. Mağaza nottan tanınır ve kendi sitesinde aranır; aynı ürün bir kez sorulur. Arama, fişteki ürün aramasıyla aynıdır ([5.15](#515-fişten-toplu-ekleme)): aynı model, aynı günlük hak, sayfası aramada çıkmayan ya da yazan boyutla çelişen aday atılır.
+- Sonuç onaylanmadan hiçbir şey değişmez. Kesin olmayan eşleşme seçili gelmez, çeşit kullanıcıya sorulur. Onaylanınca kayda ad, marka, paket, kalori ve sayfa adresi yazılır; konum, tarih, fiyat ve not kalır. Paket sayan kayıtta kap sayısı düzeltilir (1 adet 6 × 75 g → 6 kutu) ve önceden gösterilir. Arama sürerken değişen kayıt atlanır. "Geri al" vardır.
 
 ## 6. Öneri motoru: varsayılanlar ve formüller
 
@@ -647,7 +666,7 @@ erDiagram
 
 ### 9.1 Tablolar (özet)
 
-**household** — `id`, `name`, `city`, `lat`, `lon`, `timezone` (varsayılan `Europe/Istanbul`), `floor` (`ground|mid|top`), `has_booster_pump`, `heating` (`combi|central|electric|stove`), `cooking` (`gas|electric|induction`), `balcony` (`none|open|closed`), `has_car`, `season_winter_start` (`10-15`), `season_summer_start` (`05-15`), `params` (jsonb, katsayı üstüne yazımları), `created_at`.
+**household** — `id`, `name`, `country` (varsayılan `TR`), `city`, `district` (nullable), `lat`, `lon`, `timezone` (varsayılan `Europe/Istanbul`), `floor` (`ground|mid|top`), `has_booster_pump`, `heating` (`combi|central|electric|stove`), `cooking` (`gas|electric|induction`), `balcony` (`none|open|closed`), `has_car`, `season_winter_start` (`10-15`), `season_summer_start` (`05-15`), `params` (jsonb, katsayı üstüne yazımları), `created_at`.
 
 **membership** — `household_id`, `user_id`, `role` (`owner|editor|viewer`), `notify` (jsonb: anlık açık mı, özet günü/saati, sessiz saatler, eşikler).
 
@@ -657,7 +676,7 @@ erDiagram
 
 **location** — `id`, `household_id`, `name`, `heated`, `winter_min_c` (nullable), `summer_max_c` (nullable), `sunlight`, `humidity`, `floor_level_open`, `child_lock`, `qr_token` (benzersiz, gizli), `sort`.
 
-**plan** — `id`, `household_id`, `name`, `days`, `outages` (text[]: `power|water|gas|comms`), `evacuation` (bool), `season_mode` (`auto|both`), `active`.
+**plan** — `id`, `household_id`, `name`, `days`, `outages` (text[]: `power|water|gas|comms`), `evacuation` (bool), `season_mode` (`auto|both`), `risks` (jsonb, nullable: risk → `auto|low|mid|high`; null = genel plan), `active`.
 
 **catalog_item** — `id`, `slug`, `name`, `category`, `unit`, `default_priority`, `preferred_source`, `date_type_default` (`STT|TETT|SKT|none`), `check_kind` + `check_interval_days`, `sensitivities` (text[]; bkz. 8.2), `max_storage_c` (nullable), `valve_type` (gaz için), `rule_key` (öneri kuralı), `note`, `household_id` (null = genel katalog; dolu = haneye özel kalem).
 
@@ -735,7 +754,7 @@ erDiagram
 
 Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano, kesinti modu, plan, liste ve ayarlar iki sütun olur.
 
-1. **Karşılama (ilk kurulum):** hane adı → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → plan ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
+1. **Karşılama (ilk kurulum):** hane adı ve yeri → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → riskler ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
 2. **Pano:** yeni hanede "İlk adımlar" kartı; su ve gıdanın kaç gün yeteceği (kavanozlar) ile hazırlık skoru (genel ve yalnızca Kritik); "Bugün" (tarihi geçenler, zamanı gelen kontroller, önemli uyarılar), tarih çizelgesi (altında tüketilecek ve yenilenecekler) ve kritik eksik kartları; "Daha fazlası" listesinde uyarılar, aile kartı, tarifler, hesabın gerekçesi ve mevsim; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).
 3. **Plan ve öneriler:** üstte tek cümle ("58 kalemin 9'u tamam"), altında kritik eksikler (su ve gıda önce), sonra kapalı gelen kategoriler; filtreli bağlantıda (`?goster=kritik|eksik`) kategoriler açıktır. Satırda mevcut / hedef ve eksik; dokununca gerekçe, hesap, "Listeye ekle", hedefi değiştirme ve tercihler açılır. Süre (3 gün · 1 hafta · 2 hafta · 1 ay · 3 ay · 1 yıl · özel) ve senaryo "Planı düzenle" çekmecesindedir. Bütçe, hesabın dayandığı bilgiler ve döner kiler takvimi "Daha fazlası"nda.
 4. **Envanter:** arama ve tek "Filtrele" düğmesi (gruplama: kategori ya da konum; kategori, konum, tarih durumu, öncelik, tüketilenler); açık filtreler dokununca kalkan etiketlerdir. Satırda solda ad, miktar ve yer, sağda kalan süre ve tarih; geniş ekranda sütunlu tablo. Lot detayı (geçmişiyle).

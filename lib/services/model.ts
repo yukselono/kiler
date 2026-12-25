@@ -22,6 +22,7 @@ import {
 } from "@/lib/db/schema";
 import { mergeParams, overriddenParamPaths, type Params } from "@/lib/engine/params";
 import { withoutHealthData } from "@/lib/person-fields";
+import { type Place, resolveRisks } from "@/lib/risk/plan";
 import type {
   CatalogItemInput,
   DeviceInput,
@@ -183,7 +184,9 @@ export function toDeviceInput(d: HouseholdModel["devices"][number]): DeviceInput
   };
 }
 
-export function toPlanInput(p: Pick<Plan, "id" | "name" | "days" | "outages" | "evacuation" | "seasonMode" | "campStove">): PlanInput {
+export const placeOf = (h: Pick<Household, "country" | "city" | "district">): Place => ({ country: h.country, city: h.city, district: h.district });
+
+export function toPlanInput(p: Pick<Plan, "id" | "name" | "days" | "outages" | "evacuation" | "seasonMode" | "campStove"> & Partial<Pick<Plan, "risks">>, place?: Place): PlanInput {
   return {
     id: p.id,
     name: p.name,
@@ -192,6 +195,7 @@ export function toPlanInput(p: Pick<Plan, "id" | "name" | "days" | "outages" | "
     evacuation: p.evacuation,
     seasonMode: p.seasonMode,
     campStove: p.campStove,
+    risks: p.risks && place && !p.evacuation ? resolveRisks(p.risks, place) : null,
   };
 }
 
@@ -236,7 +240,7 @@ export function preferredPacks(catalog: CatalogEntry[]): Record<string, Preferre
 
 /** Bir plan için motor girdisi. Haneye özel (kuralı olmayan) kalemler motora gitmez; onlar elle hedeflenir. */
 export function buildEngineInput(model: HouseholdModel, p: Plan | PlanInput, today: string): EngineInput {
-  const planInput = "householdId" in p ? toPlanInput(p as Plan) : (p as PlanInput);
+  const planInput = "householdId" in p ? toPlanInput(p as Plan, placeOf(model.household)) : (p as PlanInput);
   return {
     household: toHouseholdInput(model.household),
     people: model.people.map(toPersonInput),

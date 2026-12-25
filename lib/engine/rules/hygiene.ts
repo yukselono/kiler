@@ -26,17 +26,17 @@ export const toiletPaper: Rule = (ctx) => {
 export const wetWipes: Rule = (ctx) => {
   if (!ctx.waterOutage && !ctx.evacuation) return null;
   const rate = ctx.params.hygiene.wetWipesPerPersonDay;
-  const quantity = ceilInt(rate * ctx.persons * ctx.days);
+  const quantity = ceilInt(rate * ctx.persons * ctx.waterDays);
   if (quantity <= 0) return null;
   const why = ctx.evacuation ? "Evden çıkış" : "Su kesintisi";
   return {
     quantity,
     unit: "adet",
-    reason: `${why}: ${pv(ctx, rate, "adet", "hygiene.wetWipesPerPersonDay")} × ${ctx.persons} kişi × ${ctx.days} gün = ${fmt(quantity)} adet.`,
+    reason: `${why}: ${pv(ctx, rate, "adet", "hygiene.wetWipesPerPersonDay")} × ${ctx.persons} kişi × ${ctx.waterDays} gün = ${fmt(quantity)} adet.`,
     trace: [
       step(ctx, "Islak mendil", rate, "adet/kişi/gün", "hygiene.wetWipesPerPersonDay"),
       step(ctx, "Kişi", ctx.persons, "kişi"),
-      step(ctx, "Gün", ctx.days, "gün"),
+      step(ctx, "Gün", ctx.waterDays, "gün"),
       step(ctx, "Hedef", quantity, "adet"),
     ],
   };
@@ -46,17 +46,17 @@ export const wetWipes: Rule = (ctx) => {
 export const catLitter: Rule = (ctx) => {
   if (!ctx.waterOutage || ctx.evacuation) return null;
   const rate = ctx.params.hygiene.catLitterKgPerPersonDay;
-  const raw = fixFloat(rate * ctx.persons * ctx.days);
+  const raw = fixFloat(rate * ctx.persons * ctx.waterDays);
   const quantity = roundUp(raw, 0.1);
   if (quantity <= 0) return null;
   return {
     quantity,
     unit: "kg",
-    reason: `Su kesintisi (acil tuvalet): ${pv(ctx, rate, "kg", "hygiene.catLitterKgPerPersonDay")} × ${ctx.persons} kişi × ${ctx.days} gün ${resultText(raw, quantity, "kg")}.`,
+    reason: `Su kesintisi (acil tuvalet): ${pv(ctx, rate, "kg", "hygiene.catLitterKgPerPersonDay")} × ${ctx.persons} kişi × ${ctx.waterDays} gün ${resultText(raw, quantity, "kg")}.`,
     trace: [
       step(ctx, "Kedi kumu", rate, "kg/kişi/gün", "hygiene.catLitterKgPerPersonDay"),
       step(ctx, "Kişi", ctx.persons, "kişi"),
-      step(ctx, "Gün", ctx.days, "gün"),
+      step(ctx, "Gün", ctx.waterDays, "gün"),
       step(ctx, "Hedef", quantity, "kg"),
     ],
   };
@@ -66,18 +66,18 @@ export const catLitter: Rule = (ctx) => {
 export const garbageBags: Rule = (ctx) => {
   if (!ctx.waterOutage && !ctx.evacuation) return null;
   const rate = ctx.params.hygiene.garbageBagsPerPersonDay;
-  const raw = fixFloat(rate * ctx.persons * ctx.days);
+  const raw = fixFloat(rate * ctx.persons * ctx.waterDays);
   const quantity = ceilInt(raw);
   if (quantity <= 0) return null;
   const why = ctx.evacuation ? "Evden çıkış" : "Su kesintisi (acil tuvalet)";
   return {
     quantity,
     unit: "adet",
-    reason: `${why}: ${pv(ctx, rate, "adet", "hygiene.garbageBagsPerPersonDay")} × ${ctx.persons} kişi × ${ctx.days} gün ${resultText(raw, quantity, "adet")}.`,
+    reason: `${why}: ${pv(ctx, rate, "adet", "hygiene.garbageBagsPerPersonDay")} × ${ctx.persons} kişi × ${ctx.waterDays} gün ${resultText(raw, quantity, "adet")}.`,
     trace: [
       step(ctx, "Çöp poşeti", rate, "adet/kişi/gün", "hygiene.garbageBagsPerPersonDay"),
       step(ctx, "Kişi", ctx.persons, "kişi"),
-      step(ctx, "Gün", ctx.days, "gün"),
+      step(ctx, "Gün", ctx.waterDays, "gün"),
       step(ctx, "Hedef", quantity, "adet"),
     ],
   };

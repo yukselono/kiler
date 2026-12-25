@@ -32,6 +32,8 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3000
       APP_URL: http://localhost:3000
       CRON_SECRET: ci-cron-secret
+      # Sahte anahtar: fotoğraf, bağlantı ve arama düğmeleri görünsün. Testler yanıtları uydurur; bu anahtarla giden istek reddedilir.
+      ANTHROPIC_API_KEY: ci-dummy
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7

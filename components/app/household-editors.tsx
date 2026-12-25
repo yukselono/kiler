@@ -4,7 +4,7 @@
  * Hane profili düzenleyicileri: kişi, evcil hayvan, ev özellikleri, plan.
  * Hem karşılama sihirbazında hem Ayarlar'da kullanılır. Durum (state) üst bileşendedir.
  */
-import { ShieldCheck, Trash2 } from "lucide-react";
+import { ChevronDown, ShieldCheck, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
@@ -515,13 +515,14 @@ export function PlanEditor({
   const isPreset = DURATION_PRESETS.some((d) => d.days === days);
   const outages = (value.outages ?? []) as string[];
   const notes = home ? derivedOutageNotes(home, outages) : [];
+  const nameField = showName ? (
+    <Field label="Plan adı" htmlFor="plan-name">
+      <TextInput id="plan-name" value={value.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
+    </Field>
+  ) : null;
   return (
     <div className="space-y-5">
-      {showName ? (
-        <Field label="Plan adı" htmlFor="plan-name">
-          <TextInput id="plan-name" value={value.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
-        </Field>
-      ) : null}
+      {value.risks ? null : nameField}
       <Field label="Süre" hint={days >= 30 ? "30 gün ve üstünde gıda “döner kiler” mantığıyla planlanır." : undefined}>
         <ChoiceChips
           ariaLabel="Süre"
@@ -543,40 +544,58 @@ export function PlanEditor({
           </div>
         ) : null}
       </Field>
-      {!value.evacuation ? (
-        <Field label="Hangi kesintilere hazırlanıyorsunuz?">
+      <Fold when={!value.evacuation && !!value.risks}>
+        {!value.evacuation ? (
+          <Field label="Hangi kesintilere hazırlanıyorsunuz?">
+            <ChoiceChips
+              ariaLabel="Kesintiler"
+              multiple
+              options={opts(outageLabel)}
+              value={outages as ("power" | "water" | "gas" | "comms")[]}
+              onChange={(v) => set({ outages: v as PlanForm["outages"] })}
+            />
+            {notes.length ? (
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                {notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            ) : null}
+          </Field>
+        ) : null}
+        <Field label="Mevsim">
           <ChoiceChips
-            ariaLabel="Kesintiler"
-            multiple
-            options={opts(outageLabel)}
-            value={outages as ("power" | "water" | "gas" | "comms")[]}
-            onChange={(v) => set({ outages: v as PlanForm["outages"] })}
+            ariaLabel="Mevsim"
+            options={opts(seasonModeLabel)}
+            value={value.seasonMode ?? "auto"}
+            onChange={(v) => set({ seasonMode: v as PlanForm["seasonMode"] })}
           />
-          {notes.length ? (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-              {notes.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          ) : null}
         </Field>
-      ) : null}
-      <Field label="Mevsim">
-        <ChoiceChips
-          ariaLabel="Mevsim"
-          options={opts(seasonModeLabel)}
-          value={value.seasonMode ?? "auto"}
-          onChange={(v) => set({ seasonMode: v as PlanForm["seasonMode"] })}
-        />
-      </Field>
-      {!value.evacuation ? (
-        <SwitchRow
-          label="Yedek pişirme için kamp ocağı"
-          description="Gazlı kamp ocağı ve kartuş hesaplanır; CO dedektörü Kritik olur."
-          checked={value.campStove ?? true}
-          onCheckedChange={(v) => set({ campStove: v })}
-        />
-      ) : null}
+        {!value.evacuation ? (
+          <SwitchRow
+            label="Yedek pişirme için kamp ocağı"
+            description="Gazlı kamp ocağı ve kartuş hesaplanır; CO dedektörü Kritik olur."
+            checked={value.campStove ?? true}
+            onCheckedChange={(v) => set({ campStove: v })}
+          />
+        ) : null}
+      </Fold>
+      {/* Riskli planda süre, önerinin hemen altındadır */}
+      {value.risks ? nameField : null}
     </div>
+  );
+}
+
+/** Risklerden gelen ayarlar: değiştirmek isteyen açar, çoğu hane görmeden geçer. */
+function Fold({ when, children }: { when: boolean; children: ReactNode }) {
+  if (!when) return children;
+  return (
+    <details className="group border-y">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        Kesintiler, mevsim ve ocak
+        <ChevronDown className="size-5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="space-y-5 pt-2 pb-5">{children}</div>
+    </details>
   );
 }

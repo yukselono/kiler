@@ -20,8 +20,10 @@ async function mock(page: Page, over: Partial<Record<keyof typeof product, unkno
 }
 
 test("fişten belirsiz adla gelen kayıt bağlantıdan tamamlanır: ad, gram ve kalori yazılır", async ({ page }) => {
+  const probe = await page.request.post("/api/urun-baglantisi", { data: { url: "http://localhost:3000/x" } });
+  test.skip(probe.status() === 503, "Yapay zekâ kapalı (ANTHROPIC_API_KEY yok).");
   // Gerçek uç nokta: ürün sayfası olmayan adres yapay zekâya gitmeden reddedilir
-  expect((await page.request.post("/api/urun-baglantisi", { data: { url: "http://localhost:3000/x" } })).status()).toBe(400);
+  expect(probe.status()).toBe(400);
 
   const { pool, db } = openDb();
   const [home] = await db.select().from(schema.household).where(eq(schema.household.name, "E2E Evi"));
@@ -65,6 +67,8 @@ test("fişten belirsiz adla gelen kayıt bağlantıdan tamamlanır: ad, gram ve 
 });
 
 test("yeni ürün bağlantıdan eklenir: 6 × 75 g paket 6 kutu olur, seçilen kalem değişince ürün bilgisi kalır", async ({ page }) => {
+  await page.goto("/envanter/yeni");
+  test.skip((await page.getByRole("textbox", { name: "Ürün bağlantısı" }).count()) === 0, "Yapay zekâ kapalı (ANTHROPIC_API_KEY yok).");
   const { pool, db } = openDb();
   const [ton] = await db.select().from(schema.catalogItem).where(eq(schema.catalogItem.slug, "protein-konservesi"));
   await mock(page, { name: "E2E bağlantı ton balığı", units: 6, size: 75, catalogItemId: null, foundOn: "https://www.ornekmarket.com/ton" });

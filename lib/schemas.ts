@@ -5,6 +5,8 @@
 import { z } from "zod";
 import { isValidIso } from "@/lib/dates";
 import { DIAPER_SIZES, DIET_NOTE_MAX } from "@/lib/person-fields";
+import { COUNTRY_CODES } from "@/lib/risk/countries";
+import { RISK_KEYS } from "@/lib/risk/risks";
 import { safeName } from "@/lib/security/names";
 
 export const isoDate = z.string().refine((s) => isValidIso(s), "Geçerli bir tarih girin (YYYY-AA-GG).");
@@ -75,6 +77,8 @@ export const planSchema = z.object({
   seasonMode: z.enum(["auto", "both"]).default("auto"),
   campStove: z.boolean().default(true),
   active: z.boolean().default(true),
+  /** Seçilen riskler (SPEC §5.23); null: genel plan. Verilmezse kayıtlı seçim değişmez. */
+  risks: z.partialRecord(z.enum(RISK_KEYS), z.enum(["auto", "low", "mid", "high"])).nullish(),
 });
 export type PlanForm = z.input<typeof planSchema>;
 
@@ -92,9 +96,17 @@ export const locationSchema = z.object({
 });
 export type LocationForm = z.input<typeof locationSchema>;
 
+/** Hanenin yeri: risk düzeyleri ve hava uyarıları için. Açık adres istenmez. */
+export const placeSchema = z.object({
+  country: z.enum(COUNTRY_CODES, { error: "Ülke geçersiz." }).default("TR"),
+  city: trimmed(60).nullish().transform((s) => s || null),
+  district: trimmed(60).nullish().transform((s) => s || null),
+});
+export type PlaceForm = z.input<typeof placeSchema>;
+
 export const onboardingSchema = z.object({
   name: safeName(60, { requiredMessage: "Hane adı gerekli.", label: "Hane adı" }),
-  city: trimmed(60).nullish(),
+  ...placeSchema.shape,
   people: z.array(personSchema).min(1, "En az bir kişi ekleyin.").max(20),
   pets: z.array(petSchema).max(20).default([]),
   home: homeSchema,

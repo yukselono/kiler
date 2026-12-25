@@ -1,4 +1,4 @@
-import { CalendarRange, ChevronDown, Info, ScanLine, TriangleAlert, Upload, Wallet } from "lucide-react";
+import { CalendarRange, ChevronDown, Info, ScanLine, ShieldAlert, TriangleAlert, Upload, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
@@ -12,6 +12,7 @@ import type { PrefDrawerData } from "@/components/plan/pref-drawer";
 import { type StockContext, TargetRow, type TargetRowData } from "@/components/plan/target-row";
 import { TaskRow } from "@/components/plan/task-row";
 import { UncountedCard } from "@/components/plan/uncounted";
+import { RiskNotes } from "@/components/risk/risk-notes";
 import { Button } from "@/components/ui/button";
 import { isBuyable, TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { canWrite, requireMember } from "@/lib/dal";
@@ -25,10 +26,12 @@ import { gapToListInput } from "@/lib/list-input";
 import { isVegetarian } from "@/lib/engine/needs";
 import { picksFor } from "@/lib/plan/picks";
 import { planHeadline } from "@/lib/plan-view";
+import { countryOf } from "@/lib/risk/countries";
+import { provinceName, resolveRisks, riskNames } from "@/lib/risk/plan";
 import type { ListAddInput } from "@/lib/services/list";
 import { listItems } from "@/lib/services/list";
 import { productOptions } from "@/lib/services/catalog-options";
-import { buildEngineInput, type CatalogEntry, loadHouseholdModel, primaryPlan } from "@/lib/services/model";
+import { buildEngineInput, type CatalogEntry, loadHouseholdModel, placeOf, primaryPlan } from "@/lib/services/model";
 import { listLocations } from "@/lib/services/inventory";
 import { getPlanStock } from "@/lib/services/targets";
 import { uncountedLots } from "@/lib/services/uncounted";
@@ -53,6 +56,7 @@ function toSummary(p: Plan): PlanSummary {
     seasonMode: p.seasonMode,
     campStove: p.campStove,
     active: p.active,
+    risks: p.evacuation ? null : p.risks,
   };
 }
 
@@ -70,6 +74,8 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
     balcony: model.household.balcony,
     hasCar: model.household.hasCar,
   };
+  const h = model.household;
+  const setting = { home, place: { country: h.country, city: h.city ?? "", district: h.district ?? "" }, bag: model.plans.some((p) => p.evacuation && p.active) };
   const current = model.plans.find((p) => p.id === one(sp.plan)) ?? primaryPlan(model);
 
   if (!current) {
@@ -77,7 +83,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
       <div className="space-y-4">
         <PageHeader title="Plan ve öneriler" />
         <p className="text-muted-foreground">Henüz bir plan yok. Bir plan oluşturduğunuzda haneniz için hedefler hesaplanır.</p>
-        {writable ? <NewPlanButton home={home} /> : null}
+        {writable ? <NewPlanButton setting={setting} /> : null}
       </div>
     );
   }
@@ -92,6 +98,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   const uncounted = await uncountedLots(db, model, stock, today);
   const stockContext: StockContext = { locations: locations.map((l) => ({ id: l.id, name: l.name })), today, inBag: current.evacuation };
   const engine = computeTargets(buildEngineInput(model, current, today));
+  const risks = current.risks && !current.evacuation ? resolveRisks(current.risks, placeOf(h)) : null;
   const onList = new Set(list.map((l) => l.catalogItemId));
   const productsByItem = new Map<string, typeof products>();
   for (const p of products) if (p.catalogItemId) productsByItem.set(p.catalogItemId, [...(productsByItem.get(p.catalogItemId) ?? []), p]);
@@ -220,7 +227,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
       <PageHeader
         title="Plan ve öneriler"
         description={`${model.household.name} · ${model.people.length} kişi${model.pets.length ? ` · ${model.pets.length} evcil hayvan` : ""}`}
-        action={writable ? <NewPlanButton home={home} /> : null}
+        action={writable ? <NewPlanButton setting={setting} /> : null}
       />
 
       {welcome ? (
@@ -258,6 +265,11 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
             <h2 id="plan-durum" className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance lg:text-4xl">
               {planHeadline(done, rows.length)}
             </h2>
+            {risks?.length ? (
+              <p className="mt-2 text-[0.9375rem] leading-snug text-pretty" data-testid="plan-risks">
+                {riskNames(risks.map((r) => r.key))} {risks.length > 1 ? "risklerine" : "riskine"} göre
+              </p>
+            ) : null}
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-foreground/15 pt-3 text-[0.9375rem]">
               <span>
                 Hazırlık <b className="font-semibold tabular-nums">%{Math.round(stock.score.score * 100)}</b>
@@ -267,11 +279,23 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               </span>
               {writable ? (
                 <span className="ml-auto">
-                  <PlanEditButton plan={toSummary(current)} home={home} canDelete={model.plans.length > 1} />
+                  <PlanEditButton plan={toSummary(current)} setting={setting} canDelete={model.plans.length > 1} />
                 </span>
               ) : null}
             </div>
           </section>
+
+          {!current.risks && !current.evacuation && writable ? (
+            <section aria-labelledby="risk-sec" className="flex flex-col gap-3 rounded-[1.375rem] border border-primary/40 bg-primary/10 p-4 sm:flex-row sm:items-center sm:justify-between lg:p-6" data-testid="risk-prompt">
+              <div>
+                <h2 id="risk-sec" className="font-semibold">
+                  Bu plan hangi risklere göre olsun?
+                </h2>
+                <p className="text-sm">Siber saldırı, salgın, deprem, sel… Seçtikleriniz süreyi ve ürünleri belirler.</p>
+              </div>
+              <PlanEditButton plan={toSummary(current)} setting={setting} canDelete={false} pickRisks />
+            </section>
+          ) : null}
 
           <section aria-labelledby="kalemler" className="order-3 space-y-3">
             <div className="flex min-h-11 items-center justify-between gap-2">
@@ -397,6 +421,11 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                       <li key={n}>{n}</li>
                     ))}
                   </ul>
+                </MoreDetails>
+              ) : null}
+              {risks ? (
+                <MoreDetails icon={ShieldAlert} title="Risklere göre ne yapmalı" note={[h.district, provinceName(placeOf(h)) ?? countryOf(h.country).name].filter(Boolean).join(", ")}>
+                  <RiskNotes risks={risks} />
                 </MoreDetails>
               ) : null}
               <MoreDetails icon={Info} title="Hesap neye dayanıyor" note={basis}>

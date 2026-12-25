@@ -8,8 +8,8 @@ import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { catalogItem, plan, target } from "@/lib/db/schema";
-import { type PlanForm, planSchema } from "@/lib/schemas";
-import { deletePlan, upsertPlan } from "@/lib/services/household";
+import { type PlaceForm, placeSchema, type PlanForm, planSchema } from "@/lib/schemas";
+import { deletePlan, setBagPlan, setHouseholdPlace, upsertPlan } from "@/lib/services/household";
 import { addToList, type ListAddInput, listAddItemsSchema } from "@/lib/services/list";
 import { PickError, picksSchema, type PickUndo, pickUndoSchema, setPicks, undoPicks } from "@/lib/services/picks";
 import { recomputeTargets } from "@/lib/services/targets";
@@ -39,13 +39,21 @@ async function ownedPlan(householdId: string, rawPlanId: unknown) {
   return p;
 }
 
-export async function savePlanAction(form: PlanForm): Promise<ActionResult<string>> {
+/** `extra`: planla birlikte değişen hane bilgileri — yeri (risk düzeyleri buna göre) ve çıkış çantasının açık olup olmadığı. */
+export async function savePlanAction(form: PlanForm, extra?: { place?: PlaceForm; bag?: boolean }): Promise<ActionResult<string>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    const data = planSchema.parse(form);
+    const data = parse(planSchema, form);
+    const place = extra?.place ? parse(placeSchema, extra.place) : undefined;
+    const bag = parse(z.boolean().optional(), extra?.bag);
     if (data.id) await ownedPlan(ctx.householdId, data.id);
-    const id = await upsertPlan(db, ctx.householdId, data);
-    await recomputeTargets(db, ctx.householdId, { today: todayInTz(ctx.household.timezone), planIds: [id] });
+    const id = await db.transaction(async (tx) => {
+      if (place) await setHouseholdPlace(tx, ctx.householdId, place);
+      if (bag !== undefined) await setBagPlan(tx, ctx.householdId, bag, data.seasonMode);
+      return upsertPlan(tx, ctx.householdId, data);
+    });
+    // Yer bütün planların risk düzeyini değiştirir; çanta planı yeni açılmış olabilir
+    await recomputeTargets(db, ctx.householdId, { today: todayInTz(ctx.household.timezone), ...(place || bag !== undefined ? {} : { planIds: [id] }) });
     refresh();
     return id;
   });
