@@ -218,7 +218,7 @@ export default function PrivacyPage() {
               &quot;Nottan güncelle&quot;yi kullandığınızda yapıştırdığınız ürün satırları, stoktaki ürünlerinizin adı, miktarı ve son tarihi, fiş ya da faturadan
               gelenlerin belgedeki satırı, katalog kalem adları ve günün tarihi gönderilir. Gıda gününü hesaplamak için stoktaki gıdaların adı, fiş satırı,
               kalemi, paketi ve miktarı, siz bir düğmeye basmadan, ürün başına bir kez gönderilir ve gelen paket ağırlığı ile kalori hanenizde saklanır. Fiş ekranında &quot;Ürünleri ara&quot;ya basarsanız seçili satırların
-              yazısı, okunan adı ve fiyatı ile mağaza adı gönderilir; Claude ürün adlarını web aramasıyla arar. Hesabınızdaki adınız, e-posta
+              yazısı, okunan adı ve fiyatı ile mağaza adı gönderilir; Claude ürün adlarını web aramasıyla arar. &quot;Ürün bağlantısı&quot; alanına yapıştırdığınız adres (izleme parametreleri atılarak) ve katalog kalem adları gönderilir; sayfayı Anthropic&apos;in sunucusu açar, IP adresiniz markete iletilmez. Hesabınızdaki adınız, e-posta
               adresiniz ve hane adınız gönderilmez (faturanın üzerinde yazan bilgiler dosyayla birlikte gider). Anthropic&apos;in ticari koşullarına göre API ile gönderilen veriler
               model eğitiminde kullanılmaz; kötüye kullanım denetimi için sınırlı bir süre saklanabilir.
             </li>

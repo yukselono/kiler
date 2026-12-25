@@ -59,6 +59,9 @@ export interface ReceiptAddResult {
 
 type NewItem = { name: string; category: ReceiptCategory };
 
+/** Haneye özel açılan kalemin tarih türü */
+export const dateTypeForNewItem = (item: NewItem) => (isFoodItem(item) ? "TETT" : item.category === "Sağlık" ? "SKT" : "none");
+
 /** Yeni kalemleri açar; ad → kalem kimliği. Aynı adlı genel ya da hane kalemi varsa yenisi açılmaz. */
 export async function ensureItems(tx: Db, householdId: string, wanted: { item: NewItem; unit: string }[]): Promise<Map<string, string>> {
   const byName = new Map<string, string>();
@@ -88,7 +91,7 @@ export async function ensureItems(tx: Db, householdId: string, wanted: { item: N
         category: item.category,
         unit,
         defaultPriority: "iyi",
-        dateTypeDefault: isFoodItem(item) ? "TETT" : item.category === "Sağlık" ? "SKT" : "none",
+        dateTypeDefault: dateTypeForNewItem(item),
         sort: ++sort,
       })
       .returning({ id: catalogItem.id });

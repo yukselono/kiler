@@ -2,14 +2,11 @@
  * Konum QR etiketleri (SPEC §5.2): A4 PDF, 2 × 6 etiket ızgarası (yaklaşık 95 × 46 mm). Her etikette konum adı,
  * `${APP_URL}/q/${qrToken}` adresinin QR kodu ve küçük "Kiler" yazısı bulunur.
  *
- * Yalnızca sunucuda çalışır: pdfmake (serverExternalPackages) yazı tipini dosya sisteminden okur. Yazı tipi
- * pdfmake ile gelen Roboto'dur (Türkçe ğüşıöçİ karakterlerini içerir); ağ ve diğer yerel dosyalara erişim kapalıdır.
+ * Yalnızca sunucuda çalışır; çizim ve yazı tipi lib/print/pdf.ts'tedir.
  */
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { qrSvg } from "@/lib/labels/qr";
+import { renderPdf } from "@/lib/print/pdf";
 
 export interface LocationLabel {
   name: string;
@@ -113,61 +110,8 @@ export function buildLabelDocument(labels: LocationLabel[], opts: LabelSheetOpti
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* Çizim                                                               */
-/* ------------------------------------------------------------------ */
-
-type FontFiles = { normal: string; bold: string; italics: string; bolditalics: string };
-
-/** Kullanılan pdfmake örneğinin (CommonJS tekil nesne) en küçük arayüzü. */
-interface PdfMake {
-  setFonts(fonts: Record<string, FontFiles>): void;
-  setUrlAccessPolicy(callback: (url: string) => boolean): void;
-  setLocalAccessPolicy(callback: (path: string) => boolean): void;
-  createPdf(doc: LabelDocument): { getBuffer(): Promise<Buffer> };
-}
-
-function unwrapDefault<T>(mod: unknown): T {
-  const m = mod as { default?: unknown };
-  return (m && typeof m === "object" && "default" in m && m.default ? m.default : mod) as T;
-}
-
-/** pdfmake'in Roboto dosyaları; paketleyici `__dirname`'i değiştirdiyse proje kökünden çözülür. */
-async function robotoFiles(): Promise<FontFiles> {
-  const dict = unwrapDefault<Record<string, FontFiles>>(await import("pdfmake/fonts/Roboto.js"));
-  const files = dict[FONT];
-  if (files && Object.values(files).every((p) => existsSync(p))) return files;
-  const req = createRequire(path.join(process.cwd(), "package.json"));
-  const fontDir = path.join(path.dirname(req.resolve("pdfmake/package.json")), "fonts", "Roboto");
-  return {
-    normal: path.join(fontDir, "Roboto-Regular.ttf"),
-    bold: path.join(fontDir, "Roboto-Medium.ttf"),
-    italics: path.join(fontDir, "Roboto-Italic.ttf"),
-    bolditalics: path.join(fontDir, "Roboto-MediumItalic.ttf"),
-  };
-}
-
-let pdfMakeReady: Promise<PdfMake> | null = null;
-
-function loadPdfMake(): Promise<PdfMake> {
-  pdfMakeReady ??= (async () => {
-    const [pdfmake, files] = await Promise.all([import("pdfmake").then((m) => unwrapDefault<PdfMake>(m)), robotoFiles()]);
-    const allowed = new Set(Object.values(files));
-    pdfmake.setFonts({ [FONT]: files });
-    // Belge yalnızca kendi ürettiğimiz SVG'leri içerir: ağ erişimi yok, yerelde yalnızca yazı tipleri.
-    pdfmake.setUrlAccessPolicy(() => false);
-    pdfmake.setLocalAccessPolicy((p) => allowed.has(p));
-    return pdfmake;
-  })().catch((e: unknown) => {
-    pdfMakeReady = null;
-    throw e;
-  });
-  return pdfMakeReady;
-}
-
 export async function renderLabelsPdf(labels: LocationLabel[], opts: LabelSheetOptions = {}): Promise<Buffer> {
-  const pdfmake = await loadPdfMake();
-  return pdfmake.createPdf(buildLabelDocument(labels, opts)).getBuffer();
+  return renderPdf(buildLabelDocument(labels, opts));
 }
 
 /** QR'a yazılacak adres. */

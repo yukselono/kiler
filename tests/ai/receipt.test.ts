@@ -15,6 +15,7 @@ type Line = ReceiptOutput["lines"][number];
 const line = (over: Partial<Line>): Line => ({
   text: "SU 5L",
   name: "İçme suyu",
+  unclear: false,
   brand: null,
   count: null,
   packSize: null,
@@ -70,6 +71,11 @@ describe("toReceiptReading", () => {
       { text: "DOMATES", name: "Domates", brand: null, count: 1, packSize: null, packUnit: null, totalPrice: 66.7, catalogItemId: null, category: "Gıda" },
       { text: "NOHUT 400G", name: "Nohut konservesi", brand: "Tat", count: 1, packSize: 400, packUnit: "g", totalPrice: null, catalogItemId: CATALOG[1].id, category: "Gıda" },
     ]);
+  });
+
+  it("ne olduğu yazmayan satır işaretlenir", () => {
+    const r = toReceiptReading(out({ lines: [line({ text: "ORNEK GOLD SERISI", name: "Örnek Gold Serisi", unclear: true }), line({})] }), CATALOG, TODAY);
+    expect(r.lines.map((l) => [l.name, l.unclear])).toEqual([["Örnek Gold Serisi", true], ["İçme suyu", undefined]]);
   });
 
   it("satır miktarı: boyut biliniyorsa adet × boyut, yoksa adet", () => {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { createLotAction, updateLotAction } from "@/app/(app)/envanter/actions";
-import { createProductAction } from "@/app/(app)/envanter/product-actions";
+import { createProductAction, itemForLinkAction } from "@/app/(app)/envanter/product-actions";
 import { ChoiceChips, Field, FormError, inputClass, NativeSelect, StickyActions, TextArea, TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type DateValue, MonthYearPicker } from "@/components/app/month-year-picker";
@@ -18,6 +18,9 @@ import { formatLotDate } from "@/lib/dates";
 import { STOVE_RULE, VALVE_CONSUMABLE_RULES } from "@/lib/engine/valve";
 import { dateTypeHelp, dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
 import type { SettledListItem } from "@/lib/list-settle";
+import { fillFromLink, type LinkProduct } from "@/lib/product-link";
+import type { ReceiptCategory } from "@/lib/receipt/lines";
+import { LinkFill } from "./link-fill";
 import { EMPTY_PRODUCT, ProductEditDrawer, ProductFields, productFieldsFrom, productPayload } from "./product-editor";
 
 export interface CatalogOption {
@@ -31,6 +34,8 @@ export interface CatalogOption {
   /** Ocak/kartuş kalemlerinde katalog valf tipi */
   valveType?: string | null;
   ruleKey?: string | null;
+  /** Hanenin kendi açtığı kalem */
+  custom?: boolean;
 }
 export interface ProductOption {
   id: string;
@@ -66,6 +71,8 @@ export interface LotFormValue {
 
 const UNITS = ["adet", "L", "ml", "kg", "g", "paket", "kutu", "şişe", "rulo", "koli", "Wh", "mAh", "görev"];
 const NEW_PRODUCT = "__new__";
+/** Bağlantıdaki ürüne uyan kalem yok: kaydederken açılır */
+const NEW_ITEM = "__new_item__";
 
 export function LotForm({
   catalog,
@@ -73,12 +80,15 @@ export function LotForm({
   locations,
   today,
   initial,
+  link,
 }: {
   catalog: CatalogOption[];
   products: ProductOption[];
   locations: { id: string; name: string }[];
   today: string;
   initial?: Partial<LotFormValue>;
+  /** Ürün bağlantısından doldurma; yapay zekâ kapalıysa null */
+  link?: { householdId: string; focus: boolean } | null;
 }) {
   const router = useRouter();
   const editing = !!initial?.id;
@@ -102,6 +112,8 @@ export function LotForm({
   const [productEdits, setProductEdits] = useState<Record<string, ProductOption>>({});
   const [editOpen, setEditOpen] = useState(false);
   const [productChoice, setProductChoice] = useState<string>(initial?.productId ?? "");
+  const [newItem, setNewItem] = useState<{ name: string; category: ReceiptCategory } | null>(null);
+  const [itemFromLink, setItemFromLink] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction();
@@ -121,13 +133,43 @@ export function LotForm({
 
   function chooseItem(id: string) {
     const c = catalog.find((x) => x.id === id);
-    setProductChoice("");
+    setItemFromLink(false);
+    // Bağlantıdan ya da elle girilen yeni ürün, kalem değişince kaybolmasın; birimi de onun paketidir
+    const keep = productChoice === NEW_PRODUCT && !!newProduct.name.trim();
+    if (!keep) setProductChoice("");
     set({
       catalogItemId: id,
       productId: null,
-      unit: c?.unit ?? v.unit,
-      dateType: editing ? v.dateType : (c?.dateTypeDefault ?? "none"),
+      unit: keep ? v.unit : (c?.unit ?? v.unit),
+      dateType: editing || id === NEW_ITEM ? v.dateType : (c?.dateTypeDefault ?? "none"),
     });
+  }
+
+  /** Okunan ürünü forma yazar; miktar ve kalem değiştiyse söyler. */
+  function fill(p: LinkProduct): string[] {
+    const f = fillFromLink(p, editing ? { quantity: v.quantity, unit: v.unit } : null);
+    // Kullanıcının seçtiği kalem kalır; fişten belirsiz adla açılmış hane kalemi ise ürüne göre değişir
+    const keepItem = !!item && !itemFromLink && !(editing && item.custom);
+    const matched = keepItem ? item : (catalog.find((c) => c.id === p.catalogItemId) ?? null);
+    const dateDefault = matched ? matched.dateTypeDefault : p.category === "Gıda" || p.category === "Su" ? "TETT" : p.category === "Sağlık" ? "SKT" : "none";
+    setNewItem({ name: p.name, category: p.category });
+    setItemFromLink(!keepItem);
+    setProductChoice(NEW_PRODUCT);
+    setNewProduct(productFieldsFrom({ ...f, url: p.url }));
+    set({
+      catalogItemId: matched?.id ?? NEW_ITEM,
+      productId: null,
+      quantity: f.quantity,
+      unit: f.unit,
+      dateType: editing && (v.expiresOn || v.dateType !== "none") ? v.dateType : dateDefault,
+      ...(!editing && v.price == null && p.price != null ? { price: p.price } : {}),
+    });
+    const notes: string[] = [];
+    if (editing && (f.quantity !== v.quantity || f.unit !== v.unit)) {
+      notes.push(`Miktar ${formatNumber(v.quantity, 2)} ${v.unit} yerine ${formatNumber(f.quantity, 2)} ${f.unit} oldu, çünkü paketin içinde birden çok var.`);
+    }
+    if (editing && !keepItem && item) notes.push(`Kalem “${item.name}” yerine “${matched?.name ?? p.name}” oldu.`);
+    return notes;
   }
 
   function submit() {
@@ -139,16 +181,22 @@ export function LotForm({
     // Önce ürün (paket kalorisi ve valf tipiyle), sonra lot; ikisi tek işlem gibi çalıştırılır.
     void run(
       async (): Promise<ActionResult<{ id: string; conflicts: string[]; settled: SettledListItem[] }>> => {
+        let catalogItemId = v.catalogItemId;
+        if (catalogItemId === NEW_ITEM && newItem) {
+          const opened = await itemForLinkAction({ ...newItem, unit: v.unit, lotId: initial?.id ?? null });
+          if (!opened.ok) return opened;
+          catalogItemId = opened.data;
+        }
         let productId = productChoice && productChoice !== NEW_PRODUCT ? productChoice : null;
         if (np?.ok) {
-          const created = await createProductAction({ catalogItemId: v.catalogItemId, ...np.data });
+          const created = await createProductAction({ catalogItemId, ...np.data });
           if (!created.ok) return created;
           productId = created.data;
           setProductChoice(created.data);
           setNewProduct(EMPTY_PRODUCT);
         }
         const base = {
-          catalogItemId: v.catalogItemId,
+          catalogItemId,
           productId,
           locationId: v.locationId,
           quantity: v.quantity,
@@ -184,7 +232,9 @@ export function LotForm({
 
   return (
     <div className="space-y-5" data-testid="lot-form">
-      <Field label="Kalem" htmlFor="lot-item" hint={item ? `Birim: ${item.unit}${item.packSize ? ` · paket ${item.packSize} ${item.packUnit ?? ""}` : ""}` : "Ne ekliyorsunuz?"}>
+      {link ? <LinkFill householdId={link.householdId} autoFocus={link.focus} exclude={editing && firstItem?.custom ? firstItem.id : null} onFill={fill} /> : null}
+
+      <Field label="Kalem" htmlFor="lot-item" hint={v.catalogItemId === NEW_ITEM ? "Katalogda karşılığı yok; kayıt bu adla size özel bir kalemde durur." : item ? `Birim: ${item.unit}${item.packSize ? ` · paket ${item.packSize} ${item.packUnit ?? ""}` : ""}` : "Ne ekliyorsunuz?"}>
         <select
           id="lot-item"
           className={inputClass}
@@ -192,6 +242,11 @@ export function LotForm({
           onChange={(e) => chooseItem(e.target.value)}
         >
           <option value="">Kalem seçin…</option>
+          {newItem && (itemFromLink || v.catalogItemId === NEW_ITEM) ? (
+            <option value={NEW_ITEM}>
+              Yeni kalem: {newItem.name} ({newItem.category})
+            </option>
+          ) : null}
           {categories.map(([cat, items]) => (
             <optgroup key={cat} label={cat}>
               {items.map((c) => (

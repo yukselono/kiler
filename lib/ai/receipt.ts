@@ -23,6 +23,7 @@ export const RECEIPT_MAX_LINES = 80;
 const lineSchema = z.object({
   text: z.string().describe("The product line exactly as printed"),
   name: z.string().nullable().describe("What the product is, in plain Turkish without brand or abbreviations"),
+  unclear: z.boolean().describe("true when the printed line does not say what kind of product it is"),
   brand: z.string().nullable().describe("Brand only, if recognisable"),
   count: z.number().nullable().describe("Number of packages bought (the multiplier, e.g. 3 for '3 X 12,50'); null if not printed"),
   packSize: z.number().nullable().describe("Net quantity of one package if printed (1 for '1L', 500 for '500G'); for weighed goods the weight"),
@@ -51,6 +52,7 @@ Read, don't guess: when a value is not legible, return null.
 - lines: one entry per purchased product, in printed order. Skip totals (TOPLAM, ARA TOPLAM), VAT (KDV, TOPKDV), payment (NAKİT, KREDİ KARTI, PARA ÜSTÜ), discount-only lines (İNDİRİM), loyalty, the carrier-bag fee (POŞET, ALIŞVERİŞ POŞETİ; but ÇÖP POŞETİ, BUZDOLABI POŞETİ are products), shipping and service fees (KARGO, HİZMET BEDELİ) and footer text. When the same product is printed on several lines, keep them separate.
 - text: the product line as printed (e.g. "PNR SUT Y.YAGLI 1L"), without the price.
 - name: what the product is in plain Turkish without brand or abbreviations, as a shopper would say it ("Yarım yağlı süt", "Nohut konservesi", "Alkalin pil AA"). brand: the brand when recognisable from the abbreviation (PNR → Pınar), else null.
+- unclear: true when the line only prints a brand, series or word that does not tell what the product is ("ORNEK GOLD SERISI"). Then do not invent a kind of product such as "Gurme ürün" or "Özel ürün": set name to the printed words in normal spelling, brand included ("Örnek Gold Serisi"), and brand to null. Otherwise false.
 - count: the package multiplier ("3 AD X 12,50" or "3 X 12,50" on the line or the line above → 3). null when no multiplier is printed.
 - packSize + packUnit: the net quantity of one package when printed in the line (1L, 500G, 5 LT, 4'LÜ → 4 adet). For goods sold by weight ("0,742 KG X 89,90"), packSize is the weight (0.742, kg) and count is null.
 - totalPrice: the line total in TL after a discount printed directly under it. Turkish receipts use a decimal comma (12,50 → 12.5).
@@ -98,6 +100,7 @@ export function toReceiptReading(out: ReceiptOutput, catalog: readonly LabelCata
       totalPrice: inRange(l.totalPrice, 0, 1_000_000) ?? (l.totalPrice === 0 ? 0 : null),
       catalogItemId: (item ?? sure(l.name, l.category))?.id ?? null,
       category: l.category,
+      ...(l.unclear ? { unclear: true } : {}),
     });
   }
 

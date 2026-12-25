@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { LotForm } from "@/components/inventory/lot-form";
+import { aiEnabled } from "@/lib/ai/quota";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
@@ -32,6 +33,7 @@ export default async function NewLotPage({ searchParams }: PageProps<"/envanter/
         products={products}
         locations={locations.map((l) => ({ id: l.id, name: l.name }))}
         today={todayInTz(ctx.household.timezone)}
+        link={aiEnabled() ? { householdId: ctx.householdId, focus: one(sp.baglanti) === "1" } : null}
         initial={
           item
             ? {

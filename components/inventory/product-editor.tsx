@@ -21,6 +21,8 @@ export interface ProductFieldsValue {
   packUnit: string;
   kcalPerPack: string;
   valveType: string;
+  /** Ürün sayfası; boş: değişmez (formda gösterilmez) */
+  url?: string;
 }
 
 export const EMPTY_PRODUCT: ProductFieldsValue = { brand: "", name: "", barcode: "", packSize: "", packUnit: "", kcalPerPack: "", valveType: "" };
@@ -35,6 +37,7 @@ export function productFieldsFrom(p: {
   packUnit: string | null;
   kcalPerPack?: number | null;
   valveType?: string | null;
+  url?: string | null;
 }): ProductFieldsValue {
   const dec = (n: number | null | undefined) => (n != null ? String(n).replace(".", ",") : "");
   return {
@@ -45,12 +48,13 @@ export function productFieldsFrom(p: {
     packUnit: p.packUnit ?? "",
     kcalPerPack: dec(p.kcalPerPack),
     valveType: p.valveType ?? "",
+    ...(p.url ? { url: p.url } : {}),
   };
 }
 
 /** Form değerini sunucu işlemi girdisine çevirir; hata varsa mesaj. */
 export function productPayload(v: ProductFieldsValue):
-  | { ok: true; data: { brand: string | null; name: string; barcode: string | null; packSize: number | null; packUnit: string | null; kcalPerPack: number | null; valveType: ValveType | null } }
+  | { ok: true; data: { brand: string | null; name: string; barcode: string | null; packSize: number | null; packUnit: string | null; kcalPerPack: number | null; valveType: ValveType | null; url?: string } }
   | { ok: false; error: string } {
   if (!v.name.trim()) return { ok: false, error: "Ürün adını yazın." };
   const packSize = v.packSize.trim() ? parseDecimal(v.packSize) : null;
@@ -70,6 +74,7 @@ export function productPayload(v: ProductFieldsValue):
       packUnit: packSize ? v.packUnit : null,
       kcalPerPack: kcal,
       valveType: (VALVE_TYPES as readonly string[]).includes(v.valveType) ? (v.valveType as ValveType) : null,
+      ...(v.url ? { url: v.url } : {}),
     },
   };
 }

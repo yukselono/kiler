@@ -383,6 +383,8 @@ export const catalogPref = pgTable(
      * biriminden bir tane). Bütçe planı yalnızca son sipariş fiyatı yoksa kullanır.
      */
     priceEstimate: numeric("price_estimate", { precision: 12, scale: 2, mode: "number" }),
+    /** "Yapılacak" kaleminde işin yapıldığı gün (SPEC §5.3); null: yapılmadı */
+    doneOn: date("done_on", { mode: "string" }),
     updatedAt: updatedAt(),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.catalogItemId] })],
@@ -858,7 +860,7 @@ export const aiUsage = pgTable(
       .notNull()
       .references(() => household.id, { onDelete: "cascade" }),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    kind: text("kind", { enum: ["label", "receipt", "paste", "food", "lookup"] }).notNull(),
+    kind: text("kind", { enum: ["label", "receipt", "paste", "food", "lookup", "link"] }).notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),

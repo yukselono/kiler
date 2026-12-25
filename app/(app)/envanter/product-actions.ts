@@ -6,7 +6,7 @@ import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { PrefError } from "@/lib/services/catalog-prefs";
-import { createProduct, type ProductCreateInput, type ProductUpdateInput, updateProduct } from "@/lib/services/products";
+import { createProduct, itemForLink, type LinkItemInput, type ProductCreateInput, type ProductUpdateInput, updateProduct } from "@/lib/services/products";
 import { recomputeTargets } from "@/lib/services/targets";
 
 async function userErrors<T>(p: Promise<T>): Promise<T> {
@@ -24,6 +24,14 @@ export async function createProductAction(input: ProductCreateInput): Promise<Ac
     const ctx = await assertMember("editor");
     const row = await userErrors(createProduct(db, ctx.householdId, input));
     return row.id;
+  });
+}
+
+/** Bağlantıdan okunan ürüne uyan kalem yoksa: aç ya da düzenlenen kaydın kendi kalemini düzelt (düzenleyici). */
+export async function itemForLinkAction(input: LinkItemInput): Promise<ActionResult<string>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    return itemForLink(db, ctx.householdId, input);
   });
 }
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, ExternalLink, Link2, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,10 +7,13 @@ import { CheckDoneButton, LotActions } from "@/components/inventory/lot-actions"
 import { UsePaceEditor } from "@/components/inventory/use-pace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { aiEnabled } from "@/lib/ai/quota";
+import { TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { checkKindLabel, dateTypeLabel, formatMoney, formatNumber, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
+import { isFoodRecord } from "@/lib/inventory/food-pack";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
 import { paceDigits } from "@/lib/inventory/use-rate";
 import { getLotDetail, listLocations } from "@/lib/services/inventory";
@@ -39,6 +42,9 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
   const { lot: l, item, product: p, location: loc } = detail;
   const title = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.name;
   const exp = effectiveExpiry(l);
+  const food = isFoodRecord(item, l.unit);
+  // Ürünü bilinmeyen ya da (gıdada) kalorisi tahminle sayılan kayıt; kendi sayfasından okunmuş ürün tamamdır
+  const incomplete = item.category !== TASK_CATEGORY && (!p || (food && !p.kcalPerPack && !p.url));
 
   const fmt = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === "") return "—";
@@ -91,11 +97,22 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
             </dd>
           </div>
         ) : null}
-        {p?.packSize ? (
+        {p?.packSize || p?.kcalPerPack ? (
           <div>
             <dt className="text-muted-foreground">Paket</dt>
-            <dd className="font-medium">
-              {p.packSize} {p.packUnit}
+            <dd className="font-medium tabular-nums">
+              {[p.packSize ? `${formatNumber(p.packSize, 2)} ${p.packUnit ?? ""}`.trim() : null, p.kcalPerPack ? `${formatNumber(p.kcalPerPack, 0)} kcal` : null].filter(Boolean).join(" · ")}
+            </dd>
+          </div>
+        ) : null}
+        {p?.url ? (
+          <div>
+            <dt className="text-muted-foreground">Ürün sayfası</dt>
+            <dd>
+              <a href={p.url} target="_blank" rel="noopener noreferrer" className="-my-2.5 inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
+                {new URL(p.url).hostname.replace(/^www\./, "")} <ExternalLink className="size-4" aria-hidden />
+                <span className="sr-only">(yeni sekme)</span>
+              </a>
             </dd>
           </div>
         ) : null}
@@ -131,6 +148,22 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
           </div>
         ) : null}
       </dl>
+
+      {incomplete && canWrite(ctx.role) && aiEnabled() ? (
+        <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="link-prompt">
+          <div>
+            <h2 className="font-semibold">Ürün bilgisi eksik</h2>
+            <p className="text-sm text-muted-foreground">
+              {food ? "Kalorisi bilinmiyor ya da tahminle sayılıyor. Ürünün market sayfasından adı, gramı ve kalorisi yazılabilir." : "Ürünün market sayfasından adı ve paket boyutu yazılabilir."}
+            </p>
+          </div>
+          <Button asChild variant="outline" className="h-12 shrink-0">
+            <Link href={`/envanter/${l.id}/duzenle?baglanti=1`}>
+              <Link2 /> Bağlantıdan tamamla
+            </Link>
+          </Button>
+        </section>
+      ) : null}
 
       {use ? (
         <section aria-labelledby="hiz" className="rounded-2xl border bg-card p-4 text-sm" data-testid="use-pace">

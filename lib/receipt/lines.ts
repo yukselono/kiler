@@ -31,6 +31,8 @@ export interface ReceiptLine {
   catalogItemId: string | null;
   /** Her satırda dolu: kalem eşleşmezse bu kategoride yeni hane kalemi açılır */
   category: ReceiptCategory;
+  /** Belgede ne olduğu yazmıyor (yalnızca marka ya da seri adı) */
+  unclear?: boolean;
 }
 
 /** Doğrulanmış okuma: istemciye giden biçim. */

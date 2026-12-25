@@ -1,4 +1,5 @@
 /** Ana ekranlar açılıyor mu (mobil görünüm)? */
+import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { addDays, todayInTz } from "@/lib/dates";
@@ -115,4 +116,26 @@ test("ürün sayfasından tüketim hızı değişir, tahmine döner; bildirim ü
   const done = page.locator("[data-sonner-toast]").filter({ hasText: "Tahmine dönüldü." });
   await done.hover();
   await expect(done).toBeHidden({ timeout: 15_000 });
+});
+
+test("QR etiketleri ve kağıt yedekler PDF olarak iner", async ({ page }) => {
+  for (const url of ["/api/labels", "/api/yazdir?tur=envanter", "/api/yazdir?tur=canta", "/api/yazdir?tur=aile-karti"]) {
+    const res = await page.request.get(url);
+    expect(res.status(), url).toBe(200);
+    expect(res.headers()["content-type"], url).toBe("application/pdf");
+    expect((await res.body()).subarray(0, 5).toString("latin1"), url).toBe("%PDF-");
+  }
+});
+
+test("derlemenin dışında kalan paketler Vercel'de de yüklenir", () => {
+  test.skip(!process.env.CI, "Yalnızca derlenmiş uygulamada");
+  // Vercel `require` ile ES modülü yüklemez, yerel Node 24 yükler: PDF kütüphanesi bu yüzden yalnızca canlıda bozuktu.
+  const script = `
+    const fs = require("node:fs"), root = process.cwd() + "/.next/node_modules/";
+    const names = fs.readdirSync(root).flatMap((n) => (n[0] === "@" ? fs.readdirSync(root + n).map((m) => n + "/" + m) : [n]));
+    const failed = names.filter((n) => { try { require(root + n); } catch (e) { return e.code === "ERR_REQUIRE_ESM"; } });
+    console.log(JSON.stringify({ count: names.length, failed }));`;
+  const out = JSON.parse(execFileSync(process.execPath, ["--no-experimental-require-module", "-e", script], { encoding: "utf8" }));
+  expect(out.count).toBeGreaterThan(0);
+  expect(out.failed).toEqual([]);
 });

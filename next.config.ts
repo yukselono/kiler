@@ -43,7 +43,8 @@ const nextConfig: NextConfig = {
     instantInsights: { validationLevel: "manual-warning" },
   },
   poweredByHeader: false,
-  serverExternalPackages: ["exceljs", "pdfmake", "embedded-postgres"],
+  // pdfmake buraya eklenmez: Vercel'de yüklenemiyor (lib/print/pdf.ts)
+  serverExternalPackages: ["exceljs", "embedded-postgres"],
   async redirects() {
     // Oturum çerezi olan ziyaretçi tanıtım sayfası yerine doğrudan panoya gider; çerezi olmayan statik tanıtım
     // sayfasını görür (app/page.tsx). Çerez adı Better Auth'un varsayılanıdır; HTTPS'te `__Secure-` önekiyle yazılır.

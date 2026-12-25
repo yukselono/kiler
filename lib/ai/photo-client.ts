@@ -5,6 +5,7 @@
  */
 import { thrownActionMessage } from "@/lib/actions/outcome";
 import type { LabelReading } from "@/lib/ai/label";
+import type { LinkProduct } from "@/lib/product-link";
 import type { LookupQuestion, LookupResult, MarketId } from "@/lib/receipt/lookup";
 import type { ReceiptReading } from "@/lib/receipt/lines";
 
@@ -118,6 +119,22 @@ export async function lookupReceiptProducts(
     const json = (await res.json().catch(() => null)) as { results?: LookupResult[]; failed?: number; error?: string } | null;
     if (!res.ok || !json?.results) return { ok: false, error: json?.error ?? "Ürünler internette aranamadı. Bu haliyle ekleyebilirsiniz." };
     return { ok: true, results: json.results, failed: json.failed ?? 0 };
+  } catch (err) {
+    return { ok: false, error: thrownActionMessage(err, navigator.onLine) };
+  }
+}
+
+/** Yapıştırılan ürün sayfasını okur (/api/urun-baglantisi). `exclude`: eşleşmede önerilmeyecek kalem. */
+export async function readLinkedProduct(url: string, householdId: string, exclude: string | null): Promise<{ ok: true; product: LinkProduct } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`/api/urun-baglantisi?hane=${encodeURIComponent(householdId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, haric: exclude }),
+    });
+    const json = (await res.json().catch(() => null)) as { product?: LinkProduct; error?: string } | null;
+    if (!res.ok || !json?.product) return { ok: false, error: json?.error ?? "Sayfa okunamadı. Bilgileri elle yazabilirsiniz." };
+    return { ok: true, product: json.product };
   } catch (err) {
     return { ok: false, error: thrownActionMessage(err, navigator.onLine) };
   }

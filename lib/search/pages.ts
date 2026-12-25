@@ -12,7 +12,7 @@ export interface SearchPage {
 export const SEARCH_PAGES: readonly SearchPage[] = [
   { title: "Pano", href: "/pano", detail: "Hazırlık skoru ve özet", words: "pano özet skor hazırlık ana sayfa" },
   { title: "Envanter", href: "/envanter", detail: "Evdeki stok ve son tarihler", words: "envanter stok ürün son kullanma tarih" },
-  { title: "Elle ürün ekle", href: "/envanter/yeni", detail: "Stoğa yeni ürün", words: "ekle yeni ürün elle lot" },
+  { title: "Elle ürün ekle", href: "/envanter/yeni", detail: "Stoğa yeni ürün; ürün bağlantısından da doldurulur", words: "ekle yeni ürün elle lot bağlantı link url market" },
   { title: "Fişten toplu ekle", href: "/envanter/fis", detail: "Fiş fotoğrafından ya da PDF faturadan", words: "fiş market fatura pdf e-arşiv toplu fotoğraf" },
   { title: "Nottan güncelle", href: "/envanter/metin", detail: "Yapıştırdığınız listeden miktar ve son tarihler", words: "not metin yapıştır liste toplu güncelle skt tarih sayım" },
   { title: "Tur modu", href: "/tur", detail: "Raf raf dolaşıp tarihleri girin", words: "tur qr barkod tarih gir dolaş" },

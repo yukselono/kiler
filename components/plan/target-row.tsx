@@ -54,6 +54,10 @@ export interface TargetRowData {
   stock?: StockCatalogItem | null;
   /** Kalori eksiği için ürün önerileri; eksik yoksa null */
   picks?: PicksData | null;
+  /** Görev ("Yapılacak"): stok satırı yerine işaret kutusu (TaskRow) */
+  isTask: boolean;
+  /** Görevin yapıldı işaretlendiği gün */
+  taskDoneOn: string | null;
   /** Envanterde olup bu kaleme sayılmayan kayıtlar */
   uncounted: UncountedLot[];
 }

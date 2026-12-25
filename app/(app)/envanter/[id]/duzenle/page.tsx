@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { LotForm } from "@/components/inventory/lot-form";
+import { aiEnabled } from "@/lib/ai/quota";
 import { canWrite, requireMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
@@ -11,8 +12,9 @@ import { getLot } from "@/lib/services/lots";
 
 export const metadata: Metadata = { title: "Lotu düzenle" };
 
-export default async function EditLotPage({ params }: PageProps<"/envanter/[id]/duzenle">) {
+export default async function EditLotPage({ params, searchParams }: PageProps<"/envanter/[id]/duzenle">) {
   const { id } = await params;
+  const { baglanti } = await searchParams;
   const ctx = await requireMember(`/envanter/${id}/duzenle`);
   if (!canWrite(ctx.role)) redirect(`/envanter/${id}`);
   const l = await getLot(db, ctx.householdId, id);
@@ -30,6 +32,7 @@ export default async function EditLotPage({ params }: PageProps<"/envanter/[id]/
         products={products}
         locations={locations.map((x) => ({ id: x.id, name: x.name }))}
         today={todayInTz(ctx.household.timezone)}
+        link={aiEnabled() ? { householdId: ctx.householdId, focus: baglanti === "1" } : null}
         initial={{
           id: l.id,
           version: l.version,

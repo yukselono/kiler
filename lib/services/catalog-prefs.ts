@@ -8,6 +8,7 @@ import { z } from "zod";
 import { addDays } from "@/lib/dates";
 import { STORE_NAME_MAX } from "@/lib/i18n/tr";
 import type { Db } from "@/lib/db/client";
+import { TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { type CatalogItem, catalogItem, catalogPref, check, product } from "@/lib/db/schema";
 
 export class PrefError extends Error {}
@@ -104,6 +105,16 @@ async function applyCheckInterval(db: Db, householdId: string, catalogItemId: st
       .where(eq(check.id, c.id));
   }
   return rows.length;
+}
+
+/** Plandaki görevi yapıldı işaretler ya da işareti kaldırır (SPEC §5.3). `doneOn`: yapıldığı gün, null: yapılmadı. */
+export async function setTaskDone(db: Db, householdId: string, catalogItemId: string, doneOn: string | null): Promise<void> {
+  const item = await visibleCatalogItem(db, householdId, catalogItemId);
+  if (item.category !== TASK_CATEGORY) throw new PrefError("Bu kalem bir görev değil.");
+  await db
+    .insert(catalogPref)
+    .values({ householdId, catalogItemId: item.id, doneOn })
+    .onConflictDoUpdate({ target: [catalogPref.householdId, catalogPref.catalogItemId], set: { doneOn, updatedAt: new Date() } });
 }
 
 /**

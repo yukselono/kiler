@@ -3,6 +3,7 @@
  * Motor saf fonksiyonlardır (lib/engine); bu katman veritabanı ile motor arasında köprüdür.
  */
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { TASK_CATEGORY } from "@/lib/catalog/buyable";
 import type { Db } from "@/lib/db/client";
 import { lot, type Plan, product, target, type TargetRow } from "@/lib/db/schema";
 import { buildContext, computeScore, computeStock, computeTargets, coverFoodGaps } from "@/lib/engine";
@@ -140,7 +141,11 @@ export function computePlanStock(model: HouseholdModel, p: Plan, today: string, 
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  const base = { lots, today, days: p.days, evacuation: p.evacuation, params: model.params, catalog: model.catalog.map(toCatalogItemInput) };
+  // Yapıldı işaretlenen görev stokta bir kayıt gibi sayılır; envantere kayıt açılmaz
+  const doneTasks = targets
+    .filter((x) => x.entry.pref?.doneOn && x.entry.item.category === TASK_CATEGORY)
+    .map((x): LotInput => ({ id: `task:${x.entry.item.slug}`, slug: x.entry.item.slug, quantity: x.t.quantity, unit: x.t.unit, status: "active", dateType: "none", expiresOn: null }));
+  const base = { lots: doneTasks.length ? [...lots, ...doneTasks] : lots, today, days: p.days, evacuation: p.evacuation, params: model.params, catalog: model.catalog.map(toCatalogItemInput) };
   const cooking = buildContext(buildEngineInput(model, p, today)).cookingAvailable;
   const fixed = new Set(targets.filter((x) => x.t.isOverride).map((x) => x.t.slug));
   const stockLines = (evacuation: boolean) => {

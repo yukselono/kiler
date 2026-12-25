@@ -155,6 +155,7 @@ Her plan için hedef listesi üretir: `[{ kalem, miktar, birim, öncelik, gerek�
 - **Gerekçe metni:** "3 kişi × 14 gün: yetişkin 3 L + yetişkin 3 L + emzirme ek 1 L + bebek 0,5 L = 7,5 L/gün → 105 L".
 - **Paket yuvarlama:** Hedef, tercih edilen ürünün paket boyutuna yukarı yuvarlanır (105 L → 21 × 5 L). Ürün seçilmemişse birim miktar gösterilir.
 - **Ne almalı:** Kalori hedefli kalemde eksik, somut ürünlerle gösterilir ("10 adet barbunya pilaki 400 g…"; `lib/plan/picks.ts`). Ürünler dayanma süresi ve saklama kolaylığına göre sıralanır (kolaylığın her derecesi yarım yıl sayılır); örnek sepet eksiği ilk dört ürüne kalori olarak eşit dağıtır. Adetler çekmecede değişir, liste ve toplam kalori birlikte güncellenir. Kaloriler market etiketlerinin yaklaşık ortalamasıdır, marka önerilmez; herkes vejetaryense etli ve balıklı ürünler çıkar. Listeye yazılınca kalemin genel satırının yerine geçer (geri alınabilir). Bu satırdan stoğa giren ürün kendi paket kalorisiyle sayılır.
+- **Görevler ("Yapılacak"):** Stok değil iştir; satıra dokununca yapıldı işaretlenir, günü yazılır ve geri alınabilir. Yapılan görev planda tamam sayılır, eksik uyarısı kapanır, envantere kayıt açılmaz (`catalog_pref.done_on`). İçe aktarılan tabloda "Tamam" yazan görev envanterdeki kayıtla tamamdır.
 - **Kullanıcı düzeltmesi:** Her hedef elle değiştirilebilir; değiştirilen hedef "elle" etiketi alır ve yeniden hesaplamada korunur (isterse sıfırlanır).
 - **Öncelik:** Katalogdaki varsayılan (Kritik / Önemli / İyi olur / Doktora sor) + senaryo kuralları. Örnek: ocakta gaz yakılıyorsa CO dedektörü her zaman Kritik.
 
@@ -342,6 +343,14 @@ Son güne yakın gelen uyarı, birden çok paketi bitirmeye yetmez. Bu yüzden h
 - **E-posta:** haftalık özetin "Tüketmeye başlayın" bölümü; konu satırında zamanı gelen ürün sayısı yazar.
 
 ---
+
+### 5.22 Ürün bağlantısından doldurma
+
+- "Stoğa ekle" ve kaydı düzenleme ekranının başındaki "Ürün bağlantısı" alanına market sayfasının adresi (ya da adresi içeren paylaşım metni) yapıştırılır. İzleme parametreleri atılır; IP, yerel ad, özel kapı ve parolalı adres kabul edilmez. Ürünü bilinmeyen ya da kalorisi tahminle sayılan kaydın sayfasında "Ürün bilgisi eksik" kartı bu alana götürür.
+- Sayfayı Claude Sonnet 5.5 kendi sayfa açma aracıyla okur (yalnızca verilen adres; uygulamanın sunucusu adrese bağlanmaz). Sayfa açılamazsa ürün, adresinde yazan adla web'de aranır; aramada gerçekten çıkan bir sayfaya dayanmayan bilgi reddedilir, dayanılan site ekranda söylenir. Etiket okumayla aynı günlük hak ve dakika sınırı.
+- Okunan ad, marka, kap boyutu ve paket kalorisi formda yeni ürün olarak görünür; kaydetmeden hiçbir şey değişmez. Pakette birden çok kap varsa (6 × 75 g) ve kayıt paketi sayıyorsa miktar kaplara çevrilir ve söylenir. Fiyat yalnızca yeni kayıtta ve boşsa yazılır. Aynı sayfadan daha önce açılmış ürün yinelenmez, bilgisi yenilenir.
+- Kalem: kullanıcının seçtiği katalog kalemi kalır; yoksa uyan katalog kalemi, o da yoksa ürünün adıyla haneye özel kalem. Kaydın kalemi yalnızca o kaydın kullandığı bir hane kalemiyse ("Gurme ürün") yeni kalem açılmaz, adı ve kategorisi düzeltilir.
+- Fişte ne olduğu yazmayan satır ("ORNEK GOLD SERISI") uydurma adla değil belgedeki yazıyla eklenir ve gözden geçirmede işaretlenir.
 
 ## 6. Öneri motoru: varsayılanlar ve formüller
 

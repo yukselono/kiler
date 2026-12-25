@@ -20,6 +20,7 @@ export async function catalogOptions(db: Db, householdId: string) {
     valveType: e.item.valveType,
     ruleKey: e.item.ruleKey,
     kcalPerPack: e.item.kcalPerPack,
+    custom: e.item.householdId !== null,
   }));
 }
 

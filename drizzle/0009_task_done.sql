@@ -1,0 +1,1 @@
+ALTER TABLE "catalog_pref" ADD COLUMN "done_on" date;

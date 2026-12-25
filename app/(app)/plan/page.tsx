@@ -10,6 +10,7 @@ import { NewPlanButton, PlanEditButton, type PlanSummary, PlanTabs } from "@/com
 import type { PicksData } from "@/components/plan/picks";
 import type { PrefDrawerData } from "@/components/plan/pref-drawer";
 import { type StockContext, TargetRow, type TargetRowData } from "@/components/plan/target-row";
+import { TaskRow } from "@/components/plan/task-row";
 import { UncountedCard } from "@/components/plan/uncounted";
 import { Button } from "@/components/ui/button";
 import { isBuyable, TASK_CATEGORY } from "@/lib/catalog/buyable";
@@ -167,6 +168,8 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               }
             : null,
         picks: l.target.unit === "kcal" && l.gap > 0 && isBuyable(entry.item, l.target.priority) ? picksOf(entry) : null,
+        isTask: entry.item.category === TASK_CATEGORY,
+        taskDoneOn: entry.pref?.doneOn ?? null,
         uncounted: uncounted.filter((u) => u.itemId === l.catalogItemId),
         category: entry.item.category,
       };
@@ -323,7 +326,11 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                         </summary>
                         <ul className="divide-y border-t">
                           {items.map((t) => (
-                            <TargetRow key={t.catalogItemId} t={t} writable={writable} stockContext={stockContext} />
+                            t.isTask ? (
+                              <TaskRow key={t.catalogItemId} t={t} writable={writable} />
+                            ) : (
+                              <TargetRow key={t.catalogItemId} t={t} writable={writable} stockContext={stockContext} />
+                            )
                           ))}
                         </ul>
                       </details>
@@ -357,9 +364,14 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               {critical.length ? (
                 <>
                   <ul className="divide-y">
-                    {critical.slice(0, CRITICAL_SHOWN).map((t, i) => (
-                      <TargetRow key={t.catalogItemId} t={t} writable={writable} stockContext={stockContext} hidePriority className={i >= CRITICAL_SHOWN_PHONE ? "max-lg:hidden" : undefined} />
-                    ))}
+                    {critical.slice(0, CRITICAL_SHOWN).map((t, i) => {
+                      const className = i >= CRITICAL_SHOWN_PHONE ? "max-lg:hidden" : undefined;
+                      return t.isTask ? (
+                        <TaskRow key={t.catalogItemId} t={t} writable={writable} className={className} />
+                      ) : (
+                        <TargetRow key={t.catalogItemId} t={t} writable={writable} stockContext={stockContext} hidePriority className={className} />
+                      );
+                    })}
                   </ul>
                   {writable && !welcome ? (
                     <div className="mt-3 px-4 lg:px-6">

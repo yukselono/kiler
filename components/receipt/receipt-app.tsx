@@ -452,7 +452,13 @@ export function ReceiptApp({
                   ) : null}
                 </div>
               ) : r.candidates ? (
-                <p className="pl-8 text-sm text-muted-foreground">Bu markette bulunamadı; fişteki gibi eklenecek.</p>
+                <p className="pl-8 text-sm text-muted-foreground">
+                  Bu markette bulunamadı; fişteki gibi eklenecek. Ekledikten sonra ürünü açıp sayfasının bağlantısını yapıştırabilirsiniz.
+                </p>
+              ) : r.line.unclear ? (
+                <p className="ml-8 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
+                  Belgede ne olduğu yazmıyor. “Ürünleri ara”ya basın ya da ekledikten sonra ürünü açıp sayfasının bağlantısını yapıştırın.
+                </p>
               ) : null}
               <div className="grid grid-cols-[1fr_auto] gap-2 pl-8">
                 <NativeSelect

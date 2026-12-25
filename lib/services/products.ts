@@ -2,12 +2,16 @@
  * Ürün kayıtları (marka, paket, paket kalorisi, valf tipi). Ürünler hanenindir; genel ürünler (householdId null)
  * buradan değiştirilemez. Kalem, hanenin görebildiği bir katalog kalemi olmalıdır.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { type Product, product } from "@/lib/db/schema";
+import { catalogItem, lot, type Product, product } from "@/lib/db/schema";
 import { VALVE_TYPES } from "@/lib/engine/valve";
+import { normalizeForMatch } from "@/lib/import/mapping";
+import { RECEIPT_CATEGORIES, type ReceiptCategory } from "@/lib/receipt/lines";
+import { isHttpUrl } from "@/lib/security/url";
 import { PrefError, visibleCatalogItem } from "./catalog-prefs";
+import { dateTypeForNewItem, ensureItems } from "./receipt";
 
 const emptyToNull = (s: unknown) => (typeof s === "string" && s.trim() === "" ? null : s);
 
@@ -23,6 +27,7 @@ export const productFields = {
     .max(200_000, "Paket kalorisi çok büyük.")
     .nullish(),
   valveType: z.enum(VALVE_TYPES, { error: "Geçersiz valf tipi." }).nullish(),
+  url: z.string().trim().max(500).refine(isHttpUrl, "Bağlantı geçersiz.").nullish(),
 };
 
 export const productCreateSchema = z.object({ catalogItemId: z.uuid({ error: "Kalem bulunamadı." }), ...productFields });
@@ -38,6 +43,16 @@ function packPair(size: number | null | undefined, unit: string | null | undefin
 export async function createProduct(db: Db, householdId: string, raw: ProductCreateInput): Promise<Product> {
   const input = productCreateSchema.parse(raw);
   await visibleCatalogItem(db, householdId, input.catalogItemId);
+  if (input.url) {
+    // Aynı sayfadan daha önce açılmış ürün: ikincisi açılmaz, bilgisi yenilenir
+    const [same] = await db
+      .select({ id: product.id })
+      .from(product)
+      .where(and(eq(product.householdId, householdId), eq(product.catalogItemId, input.catalogItemId), eq(product.url, input.url)));
+    if (same) {
+      return updateProduct(db, householdId, same.id, productUpdateSchema.parse(input));
+    }
+  }
   const [row] = await db
     .insert(product)
     .values({
@@ -49,6 +64,7 @@ export async function createProduct(db: Db, householdId: string, raw: ProductCre
       ...packPair(input.packSize, input.packUnit),
       kcalPerPack: input.kcalPerPack ?? null,
       valveType: input.valveType ?? null,
+      url: input.url ?? null,
       source: "manual",
     })
     .returning();
@@ -74,10 +90,54 @@ export async function updateProduct(db: Db, householdId: string, productId: stri
       ...packPair(size, unit),
       ...(patch.kcalPerPack !== undefined ? { kcalPerPack: patch.kcalPerPack ?? null } : {}),
       ...(patch.valveType !== undefined ? { valveType: patch.valveType ?? null } : {}),
+      ...(patch.url !== undefined ? { url: patch.url ?? null } : {}),
       version: existing.version + 1,
       updatedAt: new Date(),
     })
     .where(eq(product.id, productId))
     .returning();
   return row;
+}
+
+export const linkItemSchema = z.object({
+  name: z.string().trim().min(1, "Kalem adı gerekli.").max(120),
+  category: z.enum(RECEIPT_CATEGORIES as [ReceiptCategory, ...ReceiptCategory[]]),
+  unit: z.string().trim().min(1).max(20),
+  /** Düzenlenen kayıt: yalnızca onun kullandığı hane kalemi yeni açılmaz, adı düzeltilir */
+  lotId: z.uuid().nullish(),
+});
+export type LinkItemInput = z.input<typeof linkItemSchema>;
+
+/**
+ * Bağlantıdan okunan ürüne uyan kalem yoksa haneye özel kalem (SPEC §5.22). Aynı adlı kalem varsa o kullanılır. Kayıt,
+ * hanenin başka hiçbir kayıtta kullanılmayan kendi kalemindeyse (fişten "Gurme ürün" gibi belirsiz adla açılmış) kalemin
+ * adı ve kategorisi düzeltilir.
+ */
+export async function itemForLink(db: Db, householdId: string, raw: LinkItemInput): Promise<string> {
+  const { lotId, unit, ...item } = linkItemSchema.parse(raw);
+  const key = normalizeForMatch(item.name);
+  return db.transaction(async (tx) => {
+    const [own] = lotId
+      ? await tx
+          .select({ id: catalogItem.id, category: catalogItem.category })
+          .from(lot)
+          .innerJoin(catalogItem, eq(catalogItem.id, lot.catalogItemId))
+          .where(and(eq(lot.id, lotId), eq(lot.householdId, householdId), eq(catalogItem.householdId, householdId)))
+      : [];
+    if (own) {
+      const others = await tx.select({ id: lot.id }).from(lot).where(and(eq(lot.catalogItemId, own.id), ne(lot.id, lotId!))).limit(1);
+      const names = await tx
+        .select({ id: catalogItem.id, name: catalogItem.name })
+        .from(catalogItem)
+        .where(or(isNull(catalogItem.householdId), eq(catalogItem.householdId, householdId)));
+      if (!others.length && !names.some((n) => n.id !== own.id && normalizeForMatch(n.name) === key)) {
+        await tx
+          .update(catalogItem)
+          .set({ ...item, ...(item.category !== own.category ? { dateTypeDefault: dateTypeForNewItem(item) } : {}) })
+          .where(eq(catalogItem.id, own.id));
+        return own.id;
+      }
+    }
+    return (await ensureItems(tx, householdId, [{ item, unit }])).get(key)!;
+  });
 }
