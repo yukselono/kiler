@@ -5,6 +5,7 @@
  */
 import { thrownActionMessage } from "@/lib/actions/outcome";
 import type { LabelReading } from "@/lib/ai/label";
+import type { LookupQuestion, LookupResult, MarketId } from "@/lib/receipt/lookup";
 import type { ReceiptReading } from "@/lib/receipt/lines";
 
 export const MAX_PHOTOS = 3;
@@ -98,6 +99,25 @@ export async function readReceiptFiles(input: { photos: readonly Blob[] } | { pd
     const json = (await res.json().catch(() => null)) as { reading?: ReceiptReading; remaining?: number; error?: string } | null;
     if (!res.ok || !json?.reading) return { ok: false, error: json?.error ?? "Fiş okunamadı. Ürünleri elle ekleyebilirsiniz." };
     return { ok: true, reading: json.reading, remaining: json.remaining ?? 0 };
+  } catch (err) {
+    return { ok: false, error: thrownActionMessage(err, navigator.onLine) };
+  }
+}
+
+/** Fişteki ürünleri marketin sitesinde arar (/api/fis-detay). Sonuç soru sırasıyladır. */
+export async function lookupReceiptProducts(
+  input: { market: MarketId; store: string | null; lines: LookupQuestion[] },
+  householdId: string,
+): Promise<{ ok: true; results: LookupResult[]; failed: number } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`/api/fis-detay?hane=${encodeURIComponent(householdId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const json = (await res.json().catch(() => null)) as { results?: LookupResult[]; failed?: number; error?: string } | null;
+    if (!res.ok || !json?.results) return { ok: false, error: json?.error ?? "Ürünler internette aranamadı. Bu haliyle ekleyebilirsiniz." };
+    return { ok: true, results: json.results, failed: json.failed ?? 0 };
   } catch (err) {
     return { ok: false, error: thrownActionMessage(err, navigator.onLine) };
   }

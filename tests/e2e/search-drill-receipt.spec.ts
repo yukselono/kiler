@@ -185,3 +185,64 @@ test("PDF fatura: seçilir, kaldırılır, okunur; uygun olmayan dosya modele gi
   expect(sent).not.toContain("siparis-faturasi");
   expect(sent).not.toContain('name="foto"');
 });
+
+test("fişteki kısa adlar marketin sitesindeki ürüne çevrilir: 1 ton balığı 6 kutu olur", async ({ page }) => {
+  await page.goto("/envanter/fis");
+  test.skip((await page.getByTestId("receipt-pick").count()) === 0, "Fotoğraf okuma kapalı (ANTHROPIC_API_KEY yok).");
+  // Gerçek uç nokta: bozuk istek aramaya gitmeden reddedilir
+  expect((await page.request.post("/api/fis-detay", { data: { market: "yok", store: null, lines: [] } })).status()).toBe(400);
+
+  const l = (text: string, name: string, totalPrice: number) => ({ text, name, brand: null, count: 1, packSize: null, packUnit: null, totalPrice, catalogItemId: null, category: "Gıda" });
+  await page.route("**/api/fis-oku", (route) =>
+    route.fulfill({
+      json: {
+        reading: { isReceipt: true, store: "5M MİGROS", purchasedOn: null, note: null, lines: [l("ORNEK FUME TON", "E2E füme ton", 324.95), l("ORNEK FUME TON", "E2E füme ton", 324.95), l("ORNEK BALLI", "E2E bal", 129.95), l("ZZZ", "E2E bilinmeyen", 10)] },
+        remaining: 29,
+      },
+    }),
+  );
+  let asked: { market: string; lines: unknown[] } | null = null;
+  await page.route("**/api/fis-detay*", (route) => {
+    asked = route.request().postDataJSON();
+    const c = (name: string, units: number, size: number, price: number, slug: string) => ({ name, brand: "Örnek", units, kind: units > 1 ? "kutu" : "paket", size, sizeUnit: "g", kcalPer100: 200, price, url: `https://www.migros.com.tr/${slug}` });
+    return route.fulfill({
+      json: {
+        failed: 0,
+        results: [
+          { sure: true, candidates: [c("E2E füme ton balığı", 6, 75, 324.95, "ton-p-1")] },
+          { sure: false, candidates: [c("E2E zencefilli bal", 1, 49, 129.95, "bal-p-1"), c("E2E propolisli bal", 1, 49, 129.95, "bal-p-2")] },
+          { sure: false, candidates: [] },
+        ],
+      },
+    });
+  });
+  await waitForHydration(page.getByTestId("receipt-read"));
+  await page.getByTestId("receipt-input").setInputFiles(path.join(process.cwd(), "app/apple-icon.png"));
+  await page.getByTestId("receipt-read").click();
+
+  await expect(page.getByLabel("Market", { exact: true })).toHaveValue("migros");
+  await page.getByTestId("receipt-search").click();
+  await expect(page.getByTestId("receipt-lookup")).toContainText("3 farklı üründen 2 tanesi bulundu");
+  expect(asked!).toMatchObject({ market: "migros" });
+  expect(asked!.lines).toHaveLength(3);
+
+  const rows = page.getByTestId("receipt-row");
+  await expect(rows.nth(0)).toContainText("6 × 75 g");
+  await expect(rows.nth(0).getByLabel("Örnek E2E füme ton balığı: miktar")).toHaveValue("6");
+  await expect(rows.nth(0).getByRole("link", { name: /Ürün sayfası/ })).toHaveAttribute("href", "https://www.migros.com.tr/ton-p-1");
+  await expect(rows.nth(2)).toContainText("Kesin değil");
+  await rows.nth(2).getByLabel("ORNEK BALLI: marketteki ürün").selectOption("1");
+  await expect(rows.nth(2)).not.toContainText("Kesin değil");
+  await expect(rows.nth(3)).toContainText("Bu markette bulunamadı");
+  // Fişteki haline dönülebilir
+  await rows.nth(1).getByRole("button", { name: /^Bu değil/ }).click();
+  await expect(rows.nth(1).getByLabel("E2E füme ton: miktar")).toHaveValue("1");
+
+  await rows.nth(1).getByRole("checkbox").uncheck();
+  await rows.nth(3).getByRole("checkbox").uncheck();
+  await page.getByTestId("receipt-save").click();
+  await expect(page.getByTestId("receipt-saved")).toContainText("2 ürün stoğa eklendi");
+  await page.goto("/envanter");
+  await expect(page.getByText("Örnek E2E füme ton balığı").first()).toBeVisible();
+  await expect(page.getByText("Örnek E2E propolisli bal").first()).toBeVisible();
+});

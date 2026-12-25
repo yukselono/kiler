@@ -5,15 +5,15 @@
  * Bütün satırlar seçili gelir: kalemle eşleşmeyenler için AI'ın seçtiği kategoride yeni kalem açılır. Hiçbir şey
  * "Stoğa ekle"ye basılmadan yazılmaz.
  */
-import { Camera, CheckCircle2, FileText, ImagePlus, Loader2, X } from "lucide-react";
+import { Camera, CheckCircle2, ExternalLink, FileText, ImagePlus, Loader2, Search, X } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { addReceiptAction } from "@/app/(app)/envanter/actions";
 import { Field, NativeSelect, StickyActions, TextInput } from "@/components/app/form";
 import { showSettledToast } from "@/components/app/settled-toast";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
-import { type PreparedPhoto, preparePhoto, readReceiptFiles } from "@/lib/ai/photo-client";
+import { lookupReceiptProducts, type PreparedPhoto, preparePhoto, readReceiptFiles } from "@/lib/ai/photo-client";
 import { formatNumber } from "@/lib/i18n/tr";
 import {
   RECEIPT_CATEGORIES,
@@ -21,10 +21,26 @@ import {
   RECEIPT_MAX_IMAGES,
   RECEIPT_MAX_PDF_BYTES,
   type ReceiptCategory,
+  type ReceiptLine,
   type ReceiptReading,
   type ReceiptSource,
   receiptLineQuantity,
 } from "@/lib/receipt/lines";
+import {
+  ANY_MARKET,
+  applyCandidate,
+  candidateSize,
+  candidateTitle,
+  detectMarket,
+  fitsPrintedSize,
+  LOOKUP_MAX_LINES,
+  type LookupCandidate,
+  lookupQuestion,
+  type MarketId,
+  MARKETS,
+  questionKey,
+  type RowProduct,
+} from "@/lib/receipt/lookup";
 import { cn } from "@/lib/utils";
 
 interface Option {
@@ -45,7 +61,31 @@ interface Row {
   quantity: string;
   unit: string;
   price: number | null;
+  line: ReceiptLine;
+  /** Marketin sitesinde bulunanlar; null: henüz aranmadı */
+  candidates: LookupCandidate[] | null;
+  /** Seçili aday; -1: fişteki gibi */
+  pick: number;
+  sure: boolean;
+  product: RowProduct | null;
 }
+
+const MARKET_OPTIONS = [...MARKETS.map((m) => ({ value: m.id as string, label: m.name })), { value: ANY_MARKET, label: "Başka market (bütün internette ara)" }];
+
+const qtyText = (n: number) => String(n).replace(".", ",");
+
+/** Satırı seçilen adaya göre doldurur; -1 fişteki haline döndürür. */
+function pickCandidate(r: Row, pick: number): Row {
+  const c = pick < 0 ? null : (r.candidates?.[pick] ?? null);
+  if (!c) {
+    const q = receiptLineQuantity(r.line);
+    return { ...r, pick: -1, product: null, quantity: qtyText(q.quantity), unit: q.unit, label: receiptLabel(r.line) };
+  }
+  const a = applyCandidate(r.line, c);
+  return { ...r, pick, product: a.product, quantity: qtyText(a.quantity), unit: a.unit, label: candidateTitle(c) };
+}
+
+const receiptLabel = (l: ReceiptLine) => [l.brand, l.name].filter(Boolean).join(" ") || l.text;
 
 const NEW = "yeni:";
 const NEW_OPTIONS = RECEIPT_CATEGORIES.map((c) => ({ value: `${NEW}${c}`, label: `Yeni kalem · ${c}` }));
@@ -66,12 +106,17 @@ function toRows(reading: ReceiptReading): Row[] {
       key: String(i),
       include: true,
       text: l.text,
-      label: [l.brand, l.name].filter(Boolean).join(" ") || l.text,
+      label: receiptLabel(l),
       name: l.name || l.text,
       item: l.catalogItemId ?? `${NEW}${l.category}`,
-      quantity: String(q.quantity).replace(".", ","),
+      quantity: qtyText(q.quantity),
       unit: q.unit,
       price: l.totalPrice,
+      line: l,
+      candidates: null,
+      pick: -1,
+      sure: false,
+      product: null,
     };
   });
 }
@@ -100,6 +145,11 @@ export function ReceiptApp({
   const [locationId, setLocationId] = useState(locations.length === 1 ? locations[0].id : "");
   const [acquiredOn, setAcquiredOn] = useState(today);
   const [saved, setSaved] = useState<{ created: number; listed: number } | null>(null);
+  const [market, setMarket] = useState<MarketId>(ANY_MARKET);
+  const [searching, setSearching] = useState(false);
+  const [searchNote, setSearchNote] = useState<string | null>(null);
+  /** Başka fişe geçilince eski aramanın yanıtı yok sayılır */
+  const searchId = useRef(0);
   const { pending, run } = useAction();
 
   const options = useMemo(
@@ -162,11 +212,62 @@ export function ReceiptApp({
     setSource(pdf ? "fatura" : "fis");
     setRead(res.reading);
     setRows(toRows(res.reading));
+    setMarket(detectMarket(res.reading.store));
     if (res.reading.purchasedOn) setAcquiredOn(res.reading.purchasedOn);
     setPhase("review");
   };
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  /** Kullanıcı karar verince uyarı kalkar */
+  const choose = (key: string, pick: number) => setRows((rs) => rs.map((r) => (r.key === key ? { ...pickCandidate(r, pick), sure: true } : r)));
+
+  const search = async () => {
+    // Seçili ve henüz bulunamamış satırlar; aynı ürün bir kez sorulur
+    const wanted = new Map<string, Row[]>();
+    for (const r of rows) {
+      if (!r.include || r.candidates?.length) continue;
+      const key = questionKey(lookupQuestion(r.line));
+      wanted.set(key, [...(wanted.get(key) ?? []), r]);
+    }
+    const asked = [...wanted].slice(0, LOOKUP_MAX_LINES);
+    if (!asked.length) return;
+    const id = ++searchId.current;
+    setSearching(true);
+    setSearchNote(null);
+    const res = await lookupReceiptProducts({ market, store: read?.store ?? null, lines: asked.map(([, rs]) => lookupQuestion(rs[0].line)) }, householdId);
+    if (id !== searchId.current) return;
+    setSearching(false);
+    if (!res.ok) {
+      setSearchNote(res.error);
+      return;
+    }
+    setRemaining((n) => (n === null ? n : Math.max(0, n - 1)));
+    const byKey = new Map(asked.map(([key], i) => [key, res.results[i]]));
+    const fitting = (r: Row) => (byKey.get(questionKey(lookupQuestion(r.line)))?.candidates ?? []).filter((c) => fitsPrintedSize(c, r.line));
+    const found = asked.filter(([, rs]) => fitting(rs[0]).length).length;
+    setRows((rs) =>
+      rs.map((r) => {
+        const hit = byKey.get(questionKey(lookupQuestion(r.line)));
+        if (!hit || r.candidates?.length) return r;
+        const candidates = fitting(r);
+        const next = { ...r, candidates, sure: hit.sure && candidates[0] === hit.candidates[0] };
+        // Arama sürerken elle düzeltilen miktar korunur
+        const untouched = r.quantity === qtyText(receiptLineQuantity(r.line).quantity);
+        return candidates.length && untouched ? pickCandidate(next, 0) : next;
+      }),
+    );
+    const left = wanted.size - asked.length;
+    setSearchNote(
+      [
+        `${asked.length} farklı üründen ${found} tanesi bulundu.`,
+        found < asked.length ? "Bulunamayanları başka bir markette ya da bütün internette arayabilirsiniz." : null,
+        left > 0 ? `${left} ürün daha var: yeniden arayın.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  };
 
   const save = () => {
     const bad = chosen.find((r) => parseQty(r.quantity) === null);
@@ -182,7 +283,7 @@ export function ReceiptApp({
           acquiredOn,
           source,
           store: read?.store ?? null,
-          rows: chosen.map((r) => ({ ...(r.item.startsWith(NEW) ? { newItem: { name: r.name, category: r.item.slice(NEW.length) as ReceiptCategory } } : { catalogItemId: r.item }), quantity: parseQty(r.quantity)!, unit: r.unit, price: r.price, text: r.text })),
+          rows: chosen.map((r) => ({ ...(r.item.startsWith(NEW) ? { newItem: { name: r.name, category: r.item.slice(NEW.length) as ReceiptCategory } } : { catalogItemId: r.item }), quantity: parseQty(r.quantity)!, unit: r.unit, price: r.price, text: r.text, product: r.product })),
         }),
       {
         success: (d) => (d.settled.length ? null : `${d.created} ürün stoğa eklendi.`),
@@ -196,6 +297,9 @@ export function ReceiptApp({
   };
 
   const reset = () => {
+    searchId.current++;
+    setSearching(false);
+    setSearchNote(null);
     setPhotos([]);
     setPdf(null);
     setRows([]);
@@ -257,6 +361,32 @@ export function ReceiptApp({
           </div>
         </div>
 
+        <div className="space-y-3 rounded-2xl border bg-card p-4" data-testid="receipt-lookup">
+          <div className="space-y-1">
+            <h2 className="font-semibold">Ürünlerin tam halini bul</h2>
+            <p className="text-sm text-muted-foreground">Kısa adlar marketin sitesinde aranır; paketteki adet, gram ve kalori dolar.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field label="Market" htmlFor="receipt-market">
+              <NativeSelect id="receipt-market" value={market} disabled={searching} onChange={(e) => setMarket(e.target.value as MarketId)} options={MARKET_OPTIONS} />
+            </Field>
+            <Button
+              variant="outline"
+              className="h-12"
+              onClick={() => void search()}
+              disabled={searching || pending || !rows.some((r) => r.include && !r.candidates?.length)}
+              aria-busy={searching}
+              data-testid="receipt-search"
+            >
+              {searching ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Search className="size-5" aria-hidden />}
+              {searching ? "Aranıyor…" : rows.some((r) => r.candidates) ? "Bulunamayanları ara" : "Ürünleri ara"}
+            </Button>
+          </div>
+          <p className="text-sm empty:hidden" role="status">
+            {searching ? "Bir iki dakika sürebilir. Bu sayfada kalın." : searchNote}
+          </p>
+        </div>
+
         <ul className="space-y-2" aria-label={source === "fatura" ? "Fatura satırları" : "Fiş satırları"}>
           {rows.map((r) => (
             <li key={r.key} className={cn("space-y-2 rounded-2xl border bg-card p-3", !r.include && "opacity-70")} data-testid="receipt-row">
@@ -276,6 +406,54 @@ export function ReceiptApp({
                   </span>
                 </span>
               </label>
+              {r.candidates?.length ? (
+                <div className="space-y-1.5 pl-8" data-testid="receipt-found">
+                  {!r.sure ? (
+                    <p className="rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
+                      {r.candidates.length > 1 ? "Kesin değil. Aldığınız çeşidi seçin." : "Kesin değil. Ürün sayfasından kontrol edin."}
+                    </p>
+                  ) : null}
+                  {r.candidates.length > 1 ? (
+                    <NativeSelect
+                      aria-label={`${r.text}: marketteki ürün`}
+                      value={String(r.pick)}
+                      onChange={(e) => choose(r.key, Number(e.target.value))}
+                      options={[
+                        ...r.candidates.map((c, i) => ({ value: String(i), label: `${candidateSize(c)} · ${c.name}${c.price !== null ? ` · ${formatNumber(c.price, 2)} ₺` : ""}` })),
+                        { value: "-1", label: "Hiçbiri, fişteki gibi kalsın" },
+                      ]}
+                    />
+                  ) : null}
+                  {r.pick >= 0 ? (
+                    <div className="flex flex-wrap items-center gap-x-4 text-sm">
+                      <span className="w-full tabular-nums sm:w-auto">
+                        <strong className="font-semibold">{candidateSize(r.candidates[r.pick])}</strong>
+                        {r.product?.kcalPerPack ? ` · ${r.unit} başına ${formatNumber(r.product.kcalPerPack, 0)} kcal` : ""}
+                      </span>
+                      <a
+                        href={r.candidates[r.pick].url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        Ürün sayfası <ExternalLink className="size-4" aria-hidden />
+                        <span className="sr-only">({r.label}, yeni sekme)</span>
+                      </a>
+                      {r.candidates.length === 1 ? (
+                        <button type="button" className="min-h-11 text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => choose(r.key, -1)}>
+                          Bu değil<span className="sr-only">: {r.label}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : r.candidates.length === 1 ? (
+                    <button type="button" className="min-h-11 text-left text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => choose(r.key, 0)}>
+                      Bulunan ürünü kullan: {candidateTitle(r.candidates[0])}, {candidateSize(r.candidates[0])}
+                    </button>
+                  ) : null}
+                </div>
+              ) : r.candidates ? (
+                <p className="pl-8 text-sm text-muted-foreground">Bu markette bulunamadı; fişteki gibi eklenecek.</p>
+              ) : null}
               <div className="grid grid-cols-[1fr_auto] gap-2 pl-8">
                 <NativeSelect
                   aria-label={`${r.label}: kalem`}

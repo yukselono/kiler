@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { addToList } from "@/lib/services/list";
+import { withFoodPack } from "@/lib/inventory/food-pack";
 import { createLot } from "@/lib/services/lots";
 import { createOrder } from "@/lib/services/orders";
 import { addReceiptLots } from "@/lib/services/receipt";
@@ -145,6 +146,22 @@ describe("fişten toplu ekleme", () => {
     expect(lots.some((l) => l.quantity === 5)).toBe(true);
     // Ne kalem ne yeni ad: reddedilir
     await expect(add([{ quantity: 1, unit: "adet" }])).rejects.toThrow();
+  });
+
+  it("marketin sitesinde bulunan ürün lota bağlanır; aynı ürünün satırları tek ürün kaydını paylaşır", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const product = { name: "Füme ton balığı", brand: "Örnek", packSize: 75, packUnit: "g", kcalPerPack: 145, url: "https://www.migros.com.tr/ornek-p-1" };
+    const row = { newItem: { name: "Füme ton balığı", category: "Gıda" as const }, quantity: 6, unit: "kutu", text: "ORNEK FUME TON 3LU", product };
+    await addReceiptLots(db, id, u.id, { store: "Migros", rows: [row, row] }, TODAY);
+    const products = await db.select().from(schema.product).where(eq(schema.product.householdId, id));
+    expect(products).toEqual([expect.objectContaining(product)]);
+    const lots = await db.select().from(schema.lot).where(eq(schema.lot.householdId, id));
+    expect(lots.map((l) => [l.productId, l.quantity, l.unit])).toEqual([[products[0].id, 6, "kutu"], [products[0].id, 6, "kutu"]]);
+    // Gıda günü ürünün kendi kalorisini sayar; fişteki "3LU" yeniden bölünmez
+    const counted = withFoodPack({ quantity: 6, unit: "kutu", product }, { slug: "x", unit: "kcal", category: "Gıda" }, { product: product.name, receipt: row.text });
+    expect([counted.quantity, counted.product?.kcalPerPack]).toEqual([6, 145]);
+    await expect(addReceiptLots(db, id, u.id, { rows: [{ ...row, product: { ...product, url: "javascript:alert(1)" } }] }, TODAY)).rejects.toThrow();
   });
 
   it("geçersiz ya da başka hanenin kalemi: hiçbir satır yazılmaz", async () => {

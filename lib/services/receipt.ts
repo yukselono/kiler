@@ -6,12 +6,13 @@
 import { inArray, isNull, or, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
-import { catalogItem } from "@/lib/db/schema";
+import { catalogItem, product } from "@/lib/db/schema";
 import { householdSlug, isFoodItem, normalizeForMatch } from "@/lib/import/mapping";
 import type { SettledListItem } from "@/lib/list-settle";
 import { optionalIsoDate } from "@/lib/schemas";
 import { RECEIPT_CATEGORIES, type ReceiptCategory } from "@/lib/receipt/lines";
 import { settleListForLot } from "./list";
+import { isHttpUrl } from "@/lib/security/url";
 import { createLot } from "./lots";
 
 export const RECEIPT_MAX_ROWS = 80;
@@ -32,6 +33,17 @@ export const receiptAddSchema = z.object({
         unit: z.string().trim().min(1).max(20),
         price: z.number().min(0).max(1_000_000).nullish(),
         text: z.string().trim().max(120).nullish(),
+        /** Marketin sitesinde bulunan ürün (lib/receipt/lookup.ts); lota bağlanır */
+        product: z
+          .object({
+            name: z.string().trim().min(1).max(120),
+            brand: z.string().trim().max(80).nullish(),
+            packSize: z.number().positive().max(1_000_000).nullish(),
+            packUnit: z.string().trim().max(10).nullish(),
+            kcalPerPack: z.number().min(0).max(250_000).nullish(),
+            url: z.string().max(500).refine(isHttpUrl).nullish(),
+          })
+          .nullish(),
       }).refine((r) => !!r.catalogItemId !== !!r.newItem, { error: "Kalem seçin." }),
     )
     .min(1, "Stoğa eklenecek satır seçin.")
@@ -98,10 +110,36 @@ export async function addReceiptLots(db: Db, householdId: string, userId: string
       .where(inArray(catalogItem.id, [...new Set(rows.map((r) => r.itemId))]));
     const dateType = new Map(items.map((i) => [i.id, i.dateTypeDefault]));
     const settled: SettledListItem[] = [];
+    // Fişte dört satır olan aynı ürün için tek ürün kaydı
+    const products = new Map<string, string>();
+    const productFor = async (r: (typeof rows)[number]): Promise<string | null> => {
+      if (!r.product) return null;
+      const p = r.product;
+      const key = JSON.stringify([r.itemId, p.name, p.brand, p.packSize, p.packUnit, p.url]);
+      const known = products.get(key);
+      if (known) return known;
+      const [row] = await tx
+        .insert(product)
+        .values({
+          householdId,
+          catalogItemId: r.itemId,
+          name: p.name,
+          brand: p.brand || null,
+          packSize: p.packSize ?? null,
+          packUnit: p.packUnit ?? null,
+          kcalPerPack: p.kcalPerPack ?? null,
+          url: p.url ?? null,
+          source: "manual",
+        })
+        .returning({ id: product.id });
+      products.set(key, row.id);
+      return row.id;
+    };
     for (const r of rows) {
       // Kalemin varlığı ve haneye aitliği createLot içinde denetlenir
       const lot = await createLot(tx, householdId, userId, {
         catalogItemId: r.itemId,
+        productId: await productFor(r),
         locationId: input.locationId ?? null,
         quantity: r.quantity,
         unit: r.unit,
