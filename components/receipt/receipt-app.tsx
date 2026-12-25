@@ -342,7 +342,7 @@ export function ReceiptApp({
         <div className="space-y-3 rounded-2xl border bg-card p-4">
           <p className="text-sm">
             {read.store ? <strong>{read.store}</strong> : source === "fatura" ? "Fatura" : "Fiş"}: {rows.length} satır okundu, {matched} tanesi bir kalemle eşleşti.
-            {matched < rows.length ? " Kalanlar için seçilen kategoride yeni kalem açılır." : ""} İstemediğiniz satırın işaretini kaldırın.
+            {matched < rows.length ? " Kalanlar için seçilen kategoride yeni kalem açılır." : ""} İstemediğiniz satırın işaretini kaldırın. Aynı ürünün satırları stokta tek kayıt olur.
           </p>
           {read.note ? <p className="rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">{read.note}</p> : null}
           <div className="grid gap-3 sm:grid-cols-2">

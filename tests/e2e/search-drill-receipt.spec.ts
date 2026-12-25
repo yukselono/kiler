@@ -238,11 +238,13 @@ test("fişteki kısa adlar marketin sitesindeki ürüne çevrilir: 1 ton balığ
   await rows.nth(1).getByRole("button", { name: /^Bu değil/ }).click();
   await expect(rows.nth(1).getByLabel("E2E füme ton: miktar")).toHaveValue("1");
 
-  await rows.nth(1).getByRole("checkbox").uncheck();
+  // Aynı ürünün iki satırı tek kayıtta toplanır: 2 × 6 = 12 kutu
+  await rows.nth(1).getByRole("button", { name: /^Bulunan ürünü kullan/ }).click();
   await rows.nth(3).getByRole("checkbox").uncheck();
   await page.getByTestId("receipt-save").click();
   await expect(page.getByTestId("receipt-saved")).toContainText("2 ürün stoğa eklendi");
   await page.goto("/envanter");
-  await expect(page.getByText("Örnek E2E füme ton balığı").first()).toBeVisible();
+  await expect(page.getByText("Örnek E2E füme ton balığı")).toHaveCount(1);
+  await expect(page.getByText(/12\s*kutu/).first()).toBeVisible();
   await expect(page.getByText("Örnek E2E propolisli bal").first()).toBeVisible();
 });

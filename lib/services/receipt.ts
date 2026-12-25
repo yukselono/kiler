@@ -52,6 +52,7 @@ export const receiptAddSchema = z.object({
 export type ReceiptAddInput = z.input<typeof receiptAddSchema>;
 
 export interface ReceiptAddResult {
+  /** Açılan kayıt sayısı: aynı ürünün satırları birleştiği için satırdan az olabilir */
   created: number;
   settled: SettledListItem[];
 }
@@ -96,6 +97,31 @@ export async function ensureItems(tx: Db, householdId: string, wanted: { item: N
   return byName;
 }
 
+/**
+ * Fişte ayrı satırlara basılmış aynı ürün tek kayıt olur: miktar ve tutar toplanır, son tarih bir kez girilir. Marketteki
+ * ürünü seçilmiş satırlar o ürüne, seçilmemişler belgedeki yazıya göre eşleşir; yazısız satır birleştirilmez. Bir satırın
+ * tutarı bilinmiyorsa toplam da bilinmez.
+ */
+function mergeSameProduct<T extends { itemId: string; quantity: number; unit: string; price?: number | null; text?: string | null; product?: object | null }>(rows: readonly T[]): T[] {
+  const merged = new Map<unknown, T>();
+  for (const r of rows) {
+    const same = r.product ?? (r.text ? normalizeForMatch(r.text) : null);
+    const key = same ? JSON.stringify([r.itemId, r.unit, same]) : r;
+    const first = merged.get(key);
+    merged.set(
+      key,
+      first
+        ? {
+            ...first,
+            quantity: Math.round((first.quantity + r.quantity) * 1000) / 1000,
+            price: first.price == null || r.price == null ? null : Math.round((first.price + r.price) * 100) / 100,
+          }
+        : r,
+    );
+  }
+  return [...merged.values()];
+}
+
 export async function addReceiptLots(db: Db, householdId: string, userId: string | null, raw: ReceiptAddInput, today: string): Promise<ReceiptAddResult> {
   const input = receiptAddSchema.parse(raw);
   const doc = input.source === "fatura" ? "Fatura" : "Fiş";
@@ -103,21 +129,16 @@ export async function addReceiptLots(db: Db, householdId: string, userId: string
 
   return db.transaction(async (tx) => {
     const created = await ensureItems(tx, householdId, input.rows.flatMap((r) => (r.newItem ? [{ item: r.newItem, unit: r.unit }] : [])));
-    const rows = input.rows.map((r) => ({ ...r, itemId: r.newItem ? created.get(normalizeForMatch(r.newItem.name))! : r.catalogItemId! }));
+    const rows = mergeSameProduct(input.rows.map((r) => ({ ...r, itemId: r.newItem ? created.get(normalizeForMatch(r.newItem.name))! : r.catalogItemId! })));
     const items = await tx
       .select({ id: catalogItem.id, dateTypeDefault: catalogItem.dateTypeDefault })
       .from(catalogItem)
       .where(inArray(catalogItem.id, [...new Set(rows.map((r) => r.itemId))]));
     const dateType = new Map(items.map((i) => [i.id, i.dateTypeDefault]));
     const settled: SettledListItem[] = [];
-    // Fişte dört satır olan aynı ürün için tek ürün kaydı
-    const products = new Map<string, string>();
     const productFor = async (r: (typeof rows)[number]): Promise<string | null> => {
       if (!r.product) return null;
       const p = r.product;
-      const key = JSON.stringify([r.itemId, p.name, p.brand, p.packSize, p.packUnit, p.url]);
-      const known = products.get(key);
-      if (known) return known;
       const [row] = await tx
         .insert(product)
         .values({
@@ -132,7 +153,6 @@ export async function addReceiptLots(db: Db, householdId: string, userId: string
           source: "manual",
         })
         .returning({ id: product.id });
-      products.set(key, row.id);
       return row.id;
     };
     for (const r of rows) {
@@ -155,6 +175,6 @@ export async function addReceiptLots(db: Db, householdId: string, userId: string
         else settled[i] = { ...s, before: settled[i].before };
       }
     }
-    return { created: input.rows.length, settled };
+    return { created: rows.length, settled };
   });
 }

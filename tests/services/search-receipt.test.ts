@@ -148,20 +148,46 @@ describe("fişten toplu ekleme", () => {
     await expect(add([{ quantity: 1, unit: "adet" }])).rejects.toThrow();
   });
 
-  it("marketin sitesinde bulunan ürün lota bağlanır; aynı ürünün satırları tek ürün kaydını paylaşır", async () => {
+  it("marketin sitesinde bulunan ürün lota bağlanır; aynı ürünün satırları tek kayıtta toplanır", async () => {
     const u = await makeUser(db);
     const id = await onboard(db, u.id);
     const product = { name: "Füme ton balığı", brand: "Örnek", packSize: 75, packUnit: "g", kcalPerPack: 145, url: "https://www.migros.com.tr/ornek-p-1" };
     const row = { newItem: { name: "Füme ton balığı", category: "Gıda" as const }, quantity: 6, unit: "kutu", text: "ORNEK FUME TON 3LU", product };
-    await addReceiptLots(db, id, u.id, { store: "Migros", rows: [row, row] }, TODAY);
+    await addReceiptLots(db, id, u.id, { store: "Migros", rows: [{ ...row, price: 324.95 }, { ...row, price: 324.95 }] }, TODAY);
     const products = await db.select().from(schema.product).where(eq(schema.product.householdId, id));
     expect(products).toEqual([expect.objectContaining(product)]);
     const lots = await db.select().from(schema.lot).where(eq(schema.lot.householdId, id));
-    expect(lots.map((l) => [l.productId, l.quantity, l.unit])).toEqual([[products[0].id, 6, "kutu"], [products[0].id, 6, "kutu"]]);
+    expect(lots.map((l) => [l.productId, l.quantity, l.unit, l.price])).toEqual([[products[0].id, 12, "kutu", 649.9]]);
     // Gıda günü ürünün kendi kalorisini sayar; fişteki "3LU" yeniden bölünmez
     const counted = withFoodPack({ quantity: 6, unit: "kutu", product }, { slug: "x", unit: "kcal", category: "Gıda" }, { product: product.name, receipt: row.text });
     expect([counted.quantity, counted.product?.kcalPerPack]).toEqual([6, 145]);
     await expect(addReceiptLots(db, id, u.id, { rows: [{ ...row, product: { ...product, url: "javascript:alert(1)" } }] }, TODAY)).rejects.toThrow();
+  });
+
+  it("fişte ayrı basılan aynı satırlar birleşir; başka çeşit, başka yazı ve başka birim ayrı kalır", async () => {
+    const u = await makeUser(db);
+    const id = await onboard(db, u.id);
+    const base = { newItem: { name: "Bal karışımı", category: "Gıda" as const }, quantity: 1, unit: "paket", price: 129.95, text: "ORNEK BAL" };
+    const up = { name: "Up", url: "https://www.migros.com.tr/up-p-1" };
+    const res = await addReceiptLots(
+      db,
+      id,
+      u.id,
+      {
+        rows: [
+          { ...base, product: up },
+          { ...base, product: { name: "Zen", url: "https://www.migros.com.tr/zen-p-1" } },
+          { ...base, product: up },
+          { ...base, text: "ORNEK CAY" },
+          { ...base, text: "Örnek  Çay", price: null },
+          { ...base, text: "ORNEK CAY", unit: "adet" },
+        ],
+      },
+      TODAY,
+    );
+    expect(res.created).toBe(4);
+    const lots = await db.select().from(schema.lot).where(eq(schema.lot.householdId, id));
+    expect(lots.map((l) => [l.quantity, l.unit, l.price]).sort()).toEqual([[1, "adet", 129.95], [1, "paket", 129.95], [2, "paket", 259.9], [2, "paket", null]].sort());
   });
 
   it("geçersiz ya da başka hanenin kalemi: hiçbir satır yazılmaz", async () => {
