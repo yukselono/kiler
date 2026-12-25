@@ -1,0 +1,36 @@
+# Haftalık otomatik güvenlik taraması düzeltmeyi claude/guvenlik-<tarih> dalında hazırlayıp main'e alır,
+# ama dalı kendisi silemez (oturumunun izni yok). Bu iş, bütün commit'leri main'de olan o dalları siler.
+# Başka dallara dokunmaz; main'e girmemiş düzeltmelerin dalları kalır.
+name: Güvenlik dalı temizliği
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  temizle:
+    if: "github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'security:')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: main'e girmiş claude/guvenlik-* dallarını sil
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          refs=$(gh api "repos/$REPO/git/matching-refs/heads/claude/guvenlik-" --jq '.[].ref')
+          for ref in $refs; do
+            dal=${ref#refs/heads/}
+            ileride=$(gh api "repos/$REPO/compare/main...$dal" --jq .ahead_by)
+            if [ "$ileride" = 0 ]; then
+              gh api -X DELETE "repos/$REPO/git/$ref"
+              echo "silindi: $dal"
+            else
+              echo "bırakıldı: $dal (main'de olmayan $ileride commit var)"
+            fi
+          done
