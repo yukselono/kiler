@@ -38,7 +38,7 @@ test.describe("Alınan kalem", () => {
     await expect(history.getByTestId("done-item").filter({ hasText: "düdük" })).toContainText("Stokta");
 
     await page.goto("/envanter");
-    await expect(page.getByRole("main").getByText("Düdük", { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId("lot-row").filter({ hasText: "Düdük" }).first()).toBeVisible();
   });
 
   test("katalogda karşılığı olmayan satırda kalem sorulur; Temizle geçmişi silmez", async ({ page }) => {

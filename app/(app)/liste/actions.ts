@@ -5,11 +5,14 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
+import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import { type ListItem, listItem } from "@/lib/db/schema";
 import { optionalIsoDate } from "@/lib/schemas";
 import { rememberStore } from "@/lib/services/catalog-prefs";
 import { addToList, MAX_BOUGHT_ROWS, renameStore, restoreBoughtItem, storeNameSchema } from "@/lib/services/list";
+import { applyListFits, type ListFitUndo } from "@/lib/services/list-fit";
+import { loadHouseholdModel } from "@/lib/services/model";
 import { createOrderFromList } from "@/lib/services/orders";
 
 const itemPatch = z.object({
@@ -25,6 +28,8 @@ const itemPatch = z.object({
     .nullish(),
   note: z.string().trim().max(500).nullish(),
 });
+
+const settledUndoSchema = z.array(z.object({ id: z.uuid(), quantity: z.number().min(0).max(1_000_000), note: z.string().max(500).nullable() })).max(500);
 
 async function owned(householdId: string, id: string) {
   const [row] = await db
@@ -68,10 +73,7 @@ export async function updateListItemAction(id: string, patch: z.input<typeof ite
 export async function undoSettledAction(items: { id: string; quantity: number; note: string | null }[]): Promise<ActionResult<undefined>> {
   return runAction(async () => {
     const ctx = await assertMember("editor");
-    const rows = z
-      .array(z.object({ id: z.uuid(), quantity: z.number().min(0).max(1_000_000), note: z.string().max(500).nullable() }))
-      .max(100)
-      .parse(items);
+    const rows = settledUndoSchema.parse(items);
     await db.transaction(async (tx) => {
       for (const r of rows) {
         await tx
@@ -79,6 +81,34 @@ export async function undoSettledAction(items: { id: string; quantity: number; n
           .set({ checked: false, checkedAt: null, checkedBy: null, quantity: r.quantity, note: r.note })
           .where(and(eq(listItem.id, r.id), eq(listItem.householdId, ctx.householdId)));
       }
+    });
+    refresh();
+    return undefined;
+  });
+}
+
+/** Plandan eklenmiş satırları güncel eksiğe indirir, gerekmeyenleri çıkarır. */
+export async function applyListFitsAction(): Promise<ActionResult<ListFitUndo>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const undo = await applyListFits(db, await loadHouseholdModel(db, ctx.householdId), todayInTz(ctx.household.timezone));
+    refresh();
+    return undo;
+  });
+}
+
+export async function undoListFitsAction(undo: ListFitUndo): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const changed = settledUndoSchema.parse(undo?.changed);
+    await db.transaction(async (tx) => {
+      // Satırlar `addToList` ile doğrulanır: plan ve kalem bu haneye ait olmalı
+      if (undo.removed?.length) await addToList(tx, ctx.householdId, ctx.user.id, undo.removed);
+      for (const { id, ...before } of changed)
+        await tx
+          .update(listItem)
+          .set(before)
+          .where(and(eq(listItem.id, id), eq(listItem.householdId, ctx.householdId), eq(listItem.checked, false)));
     });
     refresh();
     return undefined;

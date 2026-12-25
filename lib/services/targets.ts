@@ -5,7 +5,7 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { lot, type Plan, product, target, type TargetRow } from "@/lib/db/schema";
-import { computeScore, computeStock, computeTargets } from "@/lib/engine";
+import { buildContext, computeScore, computeStock, computeTargets, coverFoodGaps } from "@/lib/engine";
 import type { EngineResult, LotInput, ScoreResult, StockLine, Target } from "@/lib/engine/types";
 import { withFoodPack } from "@/lib/inventory/food-pack";
 import { receiptTextOf } from "@/lib/paste/match";
@@ -139,15 +139,11 @@ export function computePlanStock(model: HouseholdModel, p: Plan, today: string, 
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  const lines = computeStock({
-    targets: targets.map((x) => x.t),
-    lots,
-    today,
-    days: p.days,
-    evacuation: p.evacuation,
-    params: model.params,
-    catalog: model.catalog.map(toCatalogItemInput),
-    stoveValveType: model.household.stoveValveType,
+  const base = { lots, today, days: p.days, evacuation: p.evacuation, params: model.params, catalog: model.catalog.map(toCatalogItemInput) };
+  const lines = coverFoodGaps(computeStock({ ...base, targets: targets.map((x) => x.t), stoveValveType: model.household.stoveValveType }), {
+    ...base,
+    cooking: buildContext(buildEngineInput(model, p, today)).cookingAvailable,
+    fixed: new Set(targets.filter((x) => x.t.isOverride).map((x) => x.t.slug)),
   });
   const meta = new Map(targets.map((x) => [x.entry.item.slug, x]));
   const enriched = lines.map((line) => {

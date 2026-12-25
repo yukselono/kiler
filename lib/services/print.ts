@@ -4,7 +4,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { catalogItem, location, lot, product } from "@/lib/db/schema";
-import { computeStock, computeTargets } from "@/lib/engine";
+import { computeStock, computeTargets, coverFoodGaps } from "@/lib/engine";
 import type { PlanInput } from "@/lib/engine/types";
 import { formatLotDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/i18n/tr";
@@ -76,7 +76,7 @@ export async function loadGoBagPrint(
   today: string,
 ): Promise<{ planName: string; days: number; computed: boolean; items: PrintBagItem[] }> {
   const evac = model.plans.find((p) => p.active && p.evacuation) ?? model.plans.find((p) => p.evacuation) ?? null;
-  let lines: { slug: string; target: { quantity: number; unit: string; priority: string; pack?: { size: number; unit: string; count: number } | null; note?: string }; current: number; gap: number }[];
+  let lines: { slug: string; target: { quantity: number; unit: string; priority: string; pack?: { size: number; unit: string; count: number } | null; note?: string }; current: number; covered?: number; gap: number }[];
   let planName: string;
   let days: number;
   if (evac) {
@@ -87,15 +87,15 @@ export async function loadGoBagPrint(
   } else {
     const input = buildEngineInput(model, FALLBACK_BAG, today);
     const result = computeTargets(input);
-    lines = computeStock({
-      targets: result.targets,
+    const base = {
       lots: await loadStockLots(db, model),
       today,
       days: FALLBACK_BAG.days,
       evacuation: true,
       params: model.params,
       catalog: model.catalog.map(toCatalogItemInput),
-    });
+    };
+    lines = coverFoodGaps(computeStock({ ...base, targets: result.targets }), { ...base, cooking: false });
     planName = FALLBACK_BAG.name ?? "Acil çanta";
     days = FALLBACK_BAG.days;
   }
@@ -108,7 +108,7 @@ export async function loadGoBagPrint(
         name: entry?.item.name ?? l.slug,
         category: entry?.item.category ?? "Diğer",
         target: amountText(l.target.quantity, l.target.unit, l.target.pack),
-        inBag: `${formatNumber(l.current, l.target.unit === "kcal" ? 0 : 2)} ${l.target.unit}`,
+        inBag: `${formatNumber(l.current + (l.covered ?? 0), l.target.unit === "kcal" ? 0 : 2)} ${l.target.unit}`,
         complete: l.gap <= 0,
         priority: l.target.priority,
         note: l.target.note ?? null,

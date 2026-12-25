@@ -31,6 +31,8 @@ export interface TargetRowData {
   isOverride: boolean;
   pack: PackInfo | null;
   current: number;
+  /** Diğer gıdaların fazlasından bu kaleme sayılan kalori */
+  covered: number;
   gap: number;
   ratio: number;
   expiringSoon: number;
@@ -138,6 +140,7 @@ export function TargetRow({
             <span className="tabular-nums">
               {formatNumber(t.current, 2)} / {q(t.quantity, t.unit)}
             </span>
+            {t.covered > 0 ? (done ? " · gerisi diğer gıdalardan" : ` · diğer gıdalardan ${formatNumber(t.covered, 0)}`) : ""}
             {t.onList ? " · listede" : ""}
           </span>
         </span>
@@ -167,6 +170,12 @@ export function TargetRow({
           </span>
         </div>
         {t.picks ? <Picks planId={t.planId} catalogItemId={t.catalogItemId} name={t.name} gap={t.gap} data={t.picks} writable={writable} /> : null}
+        {t.covered > 0 ? (
+          <p data-testid="target-covered">
+            Bu kalemin {q(t.covered, t.unit)}&apos;lik eksiğini diğer gıdalarınızın fazlası karşılıyor.{" "}
+            {done ? "Toplam gıdanız plan süresine yetiyor, bunu ayrıca almanız gerekmiyor." : "Kalan eksik, toplam gıdanızın plan süresine yetmeyen kısmı."}
+          </p>
+        ) : null}
         {t.expiringSoon > 0 ? (
           <p className="text-sm text-warning-foreground dark:text-warning">
             {q(t.expiringSoon, t.unit)} plan bitmeden doluyor; sayılmadı (yakında dolacak).

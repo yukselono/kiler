@@ -260,6 +260,8 @@ export interface StockLine {
   /** Uyumsuz kartuşlar için Türkçe açıklama ("3 adet kartuş ocağın valf tipine uymuyor…") */
   stockNote?: string;
   gap: number;
+  /** Bu kalemin eksiğinden diğer gıdaların fazlasıyla karşılanan miktar (lib/engine/food-pool.ts); `gap` ve `ratio` bunu içerir */
+  covered?: number;
   /** min(1, current/target) */
   ratio: number;
   lots: LotContribution[];

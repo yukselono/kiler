@@ -24,14 +24,15 @@ const TYPICAL: readonly [RegExp, number, number][] = [
   [/\bhaslanmis\b/, 105, 400],
   [/\b(makarna|spagetti|eriste|sehriye|kuskus)/, 355, 500],
   [/\bnoodle/, 450, 75],
+  [/\b(etimek|eti mek|kizarmis ekmek|galeta|grissini)/, 390, 200],
   [/\bekmek/, 260, 350],
-  [/\b(etimek|galeta|grissini)/, 390, 200],
   [/\b(kraker|biskuvi|kurabiye|kek)/, 460, 150],
   [/\b(gofret|cikolata)/, 530, 80],
   [/\bcips/, 530, 100],
   [/\b(yulaf|musli|misir gevregi)/, 370, 500],
   [/\b(fistik|findik) ezmesi\b/, 600, 350],
   [/\bhelva/, 540, 350],
+  [/\btahin.*\bpekmez|\bpekmez.*\btahin/, 440, 700],
   [/\btahin/, 630, 300],
   [/\bpekmez/, 290, 380],
   [/\brecel/, 250, 380],
@@ -127,7 +128,7 @@ export function withFoodPack<T extends FoodPackInput>(lot: T, item: FoodItem, na
   const ownKcal = p?.kcalPerPack && p.kcalPerPack > 0 ? p.kcalPerPack : null;
   const written = texts.reduce<ReturnType<typeof packFromText>>((found, t) => found ?? packFromText(t), null);
   const writtenG = ownG ?? (written ? toGrams(written.size, written.unit) : null);
-  const inPack = normalizeUnit(lot.unit) !== "adet" ? null : counted ? p!.packSize! : piecesFromText(names.receipt);
+  const inPack = normalizeUnit(lot.unit) !== "adet" ? null : counted ? p!.packSize! : written?.combined ? null : piecesFromText(names.receipt);
   const pieces = inPack && inPack > 1 ? inPack : 1;
   const typical = typicalOf(texts);
   const per100 = fact?.kcalPer100 ?? typical?.per100 ?? null;

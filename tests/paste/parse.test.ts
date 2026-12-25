@@ -45,6 +45,9 @@ describe("parsePaste", () => {
     expect(packFromText("YAYLA BALDO PİRİNÇ 1KG")).toEqual({ size: 1, unit: "kg" });
     expect(packFromText("SU 6X1,5L")).toEqual({ size: 9, unit: "L" });
     expect(packFromText("ETİMEK")).toBeNull();
+    // İki ürünlü paket: boyutlar toplanır; birimleri farklıysa ilki
+    expect(packFromText("ÖRNEK TAHİN 300 G+ PEKMEZ 380 G 2Lİ PAKET")).toEqual({ size: 680, unit: "g", combined: true });
+    expect(packFromText("ÖRNEK SOS 300 G + SU 1 L")).toEqual({ size: 300, unit: "g" });
   });
 
   it("olmayan tarih yazılmaz, işaretlenir", () => {

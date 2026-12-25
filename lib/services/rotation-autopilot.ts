@@ -15,6 +15,9 @@ import { gapToListInput } from "@/lib/list-input";
 import { addToList, type ListAddInput } from "./list";
 import { buildEngineInput, type HouseholdModel, loadHouseholdModel, primaryPlan, toCatalogItemInput } from "./model";
 
+/** Döner kilerin eklediği satırın notu böyle başlar: eksik değil, yenileme */
+export const ROTATION_NOTE = "Döner kiler ";
+
 export interface AutopilotResult {
   month: string;
   /** Listeye eklenen / güncellenen satır sayısı */
@@ -35,7 +38,7 @@ export function rotationListItems(model: HouseholdModel, rotation: RotationPlan,
     if (!c || !(i.quantity > 0)) continue;
     const pack = packFor(i.quantity, i.unit, toCatalogItemInput(c), preferred[i.slug]);
     const row = gapToListInput({ catalogItemId: c.item.id, planId, gap: i.quantity, unit: i.unit, pack });
-    out.push({ ...row, note: [`Döner kiler ${month}`, row.note].filter(Boolean).join(" · ") });
+    out.push({ ...row, note: [`${ROTATION_NOTE}${month}`, row.note].filter(Boolean).join(" · ") });
   }
   return out;
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/app/page-header";
+import { ListFitCard } from "@/components/list/list-fit";
 import { type ListRow, ShoppingList } from "@/components/list/shopping-list";
 import { canWrite, requireMember } from "@/lib/dal";
 import { diffDays, todayInTz } from "@/lib/dates";
@@ -7,6 +8,8 @@ import { db } from "@/lib/db/client";
 import { stockOptions } from "@/lib/services/catalog-options";
 import { listLocations } from "@/lib/services/inventory";
 import { listPageRows } from "@/lib/services/list";
+import { listFits } from "@/lib/services/list-fit";
+import { loadHouseholdModel } from "@/lib/services/model";
 import { applyRotationAutopilot } from "@/lib/services/rotation-autopilot";
 
 export const metadata: Metadata = { title: "Alışveriş listesi" };
@@ -30,6 +33,8 @@ export default async function ListPage() {
     writable ? stockOptions(db, ctx.householdId) : Promise.resolve([]),
     writable ? listLocations(db, ctx.householdId) : Promise.resolve([]),
   ]);
+  // Yalnızca plandan eklenmiş satır varsa: hane modeli boşuna okunmaz
+  const fits = writable && open.some(({ li }) => li.planId && li.catalogItemId) ? await listFits(db, await loadHouseholdModel(db, ctx.householdId), today) : [];
   const items: ListRow[] = [...open, ...bought].map(({ li, priority, stocked }) => {
     const checkedOn = li.checked && li.checkedAt ? todayInTz(ctx.household.timezone, li.checkedAt) : null;
     return {
@@ -56,6 +61,7 @@ export default async function ListPage() {
           Döner kiler otomatik pilotu bu ayın yenileme miktarlarını ekledi ({autopilot.added + autopilot.updated} kalem).
         </p>
       ) : null}
+      <ListFitCard fits={fits} />
       <ShoppingList items={items} writable={writable} today={today} catalog={catalog} locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
     </div>
   );

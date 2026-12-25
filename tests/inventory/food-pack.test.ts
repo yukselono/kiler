@@ -95,6 +95,12 @@ describe("gıda kaydının kalorisi", () => {
     for (const t of ["SU 5 LT", "SÜT 1 L", "YULAFLI BAR 40G", "MAKARNA 500G", null]) expect(piecesFromText(t)).toBeNull();
   });
 
+  it("iki ürünlü pakette iki boyut birlikte sayılır, “2'li” paketi bölmez", () => {
+    const item = { slug: "kahvaltilik-sut", unit: "kcal", category: "Gıda", ruleKey: "food.breakfast" };
+    const out = withFoodPack({ quantity: 2, unit: "adet", product: null }, item, { receipt: "ÖRNEK TAHİN 300 G+ PEKMEZ 380 G 2Lİ PAKET" });
+    expect(out).toEqual({ quantity: 2, unit: "adet", product: { packSize: 680, packUnit: "g", kcalPerPack: 2992 } });
+  });
+
   it("fişte gıda paketi paket, pil adet olarak gelir", () => {
     const food = { count: 2, packSize: 100, packUnit: "adet" as const, category: "Gıda" as const, catalogItemId: "x" };
     expect(receiptLineQuantity(food)).toEqual({ quantity: 2, unit: "paket" });

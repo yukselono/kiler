@@ -110,7 +110,7 @@ export async function buildAlertState(
       name: model.bySlug.get(line.slug)?.item.name ?? line.slug,
       priority: line.target.priority,
       quantity: line.target.quantity,
-      current: line.current,
+      current: line.current + (line.covered ?? 0),
       unit: line.target.unit,
       ratio: line.ratio,
       stockNote: line.stockNote ?? null,
@@ -333,10 +333,25 @@ function stableJson(value: unknown): string {
   );
 }
 
-/** Pano açılışında: bugün henüz değerlendirilmediyse değerlendir (e-posta göndermez). */
+/** Son değerlendirmeden sonra stok değişti mi? Her değerlendirme süren uyarıların `last_seen_at`ini yazar. */
+async function stockChangedSinceEvaluation(db: Db, householdId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: lot.id })
+    .from(lot)
+    .where(
+      and(
+        eq(lot.householdId, householdId),
+        sql`${lot.updatedAt} > coalesce((select max(${alert.lastSeenAt}) from ${alert} where ${alert.householdId} = ${householdId}), '-infinity')`,
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
+/** Pano ve Uyarılar açılışında: bugün henüz değerlendirilmediyse ya da stok değiştiyse değerlendir (e-posta göndermez). */
 export async function ensureEvaluatedToday(db: Db, householdId: string, lastEvaluatedOn: string | null, today: string) {
-  if (lastEvaluatedOn === today) return false;
   try {
+    if (lastEvaluatedOn === today && !(await stockChangedSinceEvaluation(db, householdId))) return false;
     await evaluateHousehold(db, householdId, { today });
     return true;
   } catch (err) {

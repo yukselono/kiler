@@ -2,7 +2,7 @@
  * "Son hareketler" (SPEC §5.17): hanenin stok hareketleri, en yeniden eskiye, sayfa sayfa. Kaynak `audit_log`
  * (lot ekleme, tüketme, taşıma, güncelleme ve tablo içe aktarma); kişi ve türe göre süzülebilir.
  */
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { ACTIVITY_ACTIONS, type ActivityEntry, type ActivityKind, describeActivity } from "@/lib/activity/describe";
 import type { Db } from "@/lib/db/client";
 import { auditLog, catalogItem, location, lot, membership, product, user } from "@/lib/db/schema";
@@ -40,7 +40,7 @@ function kindFilter(kind: ActivityKind) {
     case "tuketim":
       return and(changes, sql`not ${moveOnly}`, used);
     case "guncelleme":
-      return and(changes, sql`not ${moveOnly}`, sql`not ${used}`);
+      return or(eq(auditLog.action, "merge"), and(changes, sql`not ${moveOnly}`, sql`not ${used}`));
   }
 }
 

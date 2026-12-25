@@ -118,7 +118,7 @@ export async function getBudgetPlan(db: Db, model: HouseholdModel, p: Plan, toda
         priority: l.target.priority,
         unit: l.target.unit,
         target: l.target.quantity,
-        current: l.current,
+        current: l.current + (l.covered ?? 0),
         // Satın alınamayan kalemler skora girer ama planlanmaz.
         gap: buyable ? l.gap : 0,
         buyUnitSize: buy.size,

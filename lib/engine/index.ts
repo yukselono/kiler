@@ -40,6 +40,7 @@ export {
   type ComputeStockInput,
 } from "./gap";
 export { computeScore } from "./score";
+export { coverFoodGaps, type CoverFoodInput } from "./food-pool";
 export { packFor, repack } from "./pack";
 export { buildRotation, rotationMonthCount } from "./rotation";
 export { isTodoRule, RULES, type Rule, type TargetDraft } from "./rules";

@@ -140,6 +140,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         isOverride: l.isOverride,
         pack: l.target.pack ?? null,
         current: l.current,
+        covered: l.covered ?? 0,
         gap: l.gap,
         ratio: l.ratio,
         expiringSoon: l.expiringSoon,

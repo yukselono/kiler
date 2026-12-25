@@ -5,14 +5,18 @@ import { categoryIcon, KilerIcon } from "@/components/app/kiler-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { headLink } from "@/components/dashboard/pano-card";
 import { BulkBar, BulkSelectProvider, GroupSelectAll, HideWhileSelecting, InventoryMenu, SelectToggle } from "@/components/inventory/bulk-select";
+import { DuplicatesCard } from "@/components/inventory/duplicates";
 import { InventoryFilters } from "@/components/inventory/filters";
 import { SwipeHint } from "@/components/app/swipe-hint";
 import { LotList, LotTableHead } from "@/components/inventory/lot-row";
 import { Button } from "@/components/ui/button";
 import { canWrite, requireMember } from "@/lib/dal";
-import { todayInTz } from "@/lib/dates";
+import { formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
+import { formatQuantity } from "@/lib/i18n/tr";
+import { duplicateGroups, totalQuantity } from "@/lib/inventory/duplicates";
 import type { DateStatus } from "@/lib/inventory/status";
+import { receiptTextOf } from "@/lib/paste/match";
 import { consumeFirst, type InventoryRow, listLocations, listLots } from "@/lib/services/inventory";
 
 export const metadata: Metadata = { title: "Envanter" };
@@ -56,6 +60,16 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
   const expired = unfiltered && !filters.includeInactive ? byDate.filter((r) => r.dateStatus === "expired") : [];
   const writable = canWrite(ctx.role);
 
+  const duplicates =
+    writable && unfiltered
+      ? duplicateGroups(rows).map((g) => ({
+          id: g[0].lot.id,
+          title: g[0].title,
+          amount: `${g.length} kayıt → ${formatQuantity(totalQuantity(g), g[0].lot.unit)}`,
+          receipt: g[0].product ? null : receiptTextOf(g[0].lot.note),
+          where: [g[0].location?.name ?? "Konum yok", g[0].lot.expiresOn ? formatLotDate(g[0].lot.expiresOn, g[0].lot.datePrecision) : "Tarih yok"].join(" · "),
+        }))
+      : [];
   const soonCount = rows.filter((r) => r.dateStatus === "soon").length;
 
   return (
@@ -108,6 +122,8 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
         />
         <InventoryFilters locations={locations.map((l) => ({ id: l.id, name: l.name }))} />
         {writable && rows.length ? <SwipeHint right="tüketildi" left="atıldı" /> : null}
+
+        <DuplicatesCard groups={duplicates} />
 
         {expired.length ? (
           <section aria-labelledby="gecen">

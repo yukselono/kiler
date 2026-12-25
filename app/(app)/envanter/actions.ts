@@ -9,6 +9,7 @@ import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import type { SettledListItem } from "@/lib/list-settle";
 import { evaluateHousehold } from "@/lib/services/alerts";
+import { mergeDuplicateLots, type MergeResult, type MergeUndo, undoMerge } from "@/lib/services/merge-lots";
 import { setLotUseRate } from "@/lib/services/use-rates";
 import { linkBoughtItem, listItemTitle, settleListForLot } from "@/lib/services/list";
 import { productForPick } from "@/lib/services/picks";
@@ -111,6 +112,25 @@ export async function restoreLotsAction(prev: BulkLotPrev[]): Promise<ActionResu
     const n = await restoreLots(db, ctx.householdId, ctx.user.id, prev);
     refresh();
     return n;
+  });
+}
+
+/** Aynı ürünün ayrı kayıtlarını tek kayda indirir; önceki hal "Geri al" için döner. */
+export async function mergeDuplicatesAction(): Promise<ActionResult<MergeResult>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const result = await mergeDuplicateLots(db, ctx.householdId, ctx.user.id);
+    refresh();
+    return result;
+  });
+}
+
+export async function undoMergeAction(prev: MergeUndo): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    await undoMerge(db, ctx.householdId, ctx.user.id, prev);
+    refresh();
+    return undefined;
   });
 }
 

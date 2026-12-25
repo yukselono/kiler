@@ -21,7 +21,7 @@ export const ACTIVITY_ACTIONS: Record<ActivityKind, string[]> = {
   ekleme: ["create", "import"],
   tuketim: ["consume"],
   tasima: ["move"],
-  guncelleme: ["update", "sync"],
+  guncelleme: ["update", "sync", "merge"],
 };
 
 export interface ActivityLog {
@@ -138,6 +138,21 @@ export function describeActivity(log: ActivityLog, ctx: DescribeContext): Activi
   const status = asChange(c.status);
   const quantity = asChange(c.quantity);
   const location = asChange(c.locationId);
+
+  if (log.action === "merge") {
+    const opts = { ...ctx, unit: log.unit };
+    const restored = status && INACTIVE.has(String(status.from));
+    const verb = status && !restored ? "aynı ürünün kaydına eklendi" : restored ? "yeniden ayrı kayıt oldu" : "kayıtları birleştirildi";
+    const shrunk = !status && (num(quantity?.to) ?? 0) < (num(quantity?.from) ?? 0);
+    return {
+      ...base,
+      kind: "guncelleme",
+      title,
+      verb: shrunk ? "birleştirmesi geri alındı" : verb,
+      detail: !status && quantity ? `${formatLotField("quantity", quantity.from, opts)} → ${formatLotField("quantity", quantity.to, opts)}` : "",
+      groupKey: null,
+    };
+  }
 
   if (log.action === "move" || (location && Object.keys(c).length === 1)) {
     return {

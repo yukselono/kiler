@@ -171,10 +171,17 @@ export function parsePaste(input: string, today: string): ParsedPaste {
   return { lines, skipped, truncated: truncated || input.length > PASTE_MAX_CHARS };
 }
 
-/** Paket boyutu yazan metin: "BALDO PİRİNÇ 1KG" → 1 kg, "SU 6X1,5L" → 9 L */
-export function packFromText(text: string | null): { size: number; unit: string } | null {
+/**
+ * Paket boyutu yazan metin: "BALDO PİRİNÇ 1KG" → 1 kg, "SU 6X1,5L" → 9 L. İki ürünlü pakette boyutlar toplanır
+ * ("TAHİN 470 G + PEKMEZ 600 G 2'Lİ" → 1070 g, `combined`).
+ */
+export function packFromText(text: string | null): { size: number; unit: string; combined?: true } | null {
   if (!text) return null;
   const m = text.match(new RegExp(`(?<![\\p{L}\\d.,])(?:(\\d+)\\s*[x×]\\s*)?${NUM}\\s*(${alternatives(MEASURE_WORDS)})${NOT_WORD_AFTER}`, "iu"));
   const size = m ? num(m[2]) : null;
-  return m && size !== null ? { size: size * (m[1] ? Number(m[1]) : 1), unit: normalizeUnit(m[3]) } : null;
+  if (!m || size === null) return null;
+  const pack = { size: size * (m[1] ? Number(m[1]) : 1), unit: normalizeUnit(m[3]) };
+  const more = text.slice(m.index! + m[0].length).match(new RegExp(`^\\s*\\+[\\p{L}\\s.]*?(?<![\\p{L}\\d.,])${NUM}\\s*(${alternatives(MEASURE_WORDS)})${NOT_WORD_AFTER}`, "iu"));
+  const second = more ? num(more[1]) : null;
+  return more && second !== null && normalizeUnit(more[2]) === pack.unit ? { ...pack, size: pack.size + second, combined: true } : pack;
 }

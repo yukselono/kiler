@@ -3,7 +3,8 @@
  *
  * - Su: L. İçme + yemek suyu (bugünün mevsimine göre sıcak hava çarpanı dahil); su kesintisinde depolanan
  *   hijyen suyu payı da eklenir (motordaki `water.drinking` + `water.hygiene` hedefleriyle aynı varsayım).
- * - Gıda: kcal. Lot kalorisi gap.ts ile aynı mantıkla bulunur (`convertLotToTargetUnit`, paket kalorisi).
+ * - Gıda: kcal. Lot kalorisi gap.ts ile aynı mantıkla bulunur (`convertLotToTargetUnit`, paket kalorisi); hangi gıdanın
+ *   ne kadar sayılacağı plandaki eksiklerle ortaktır (food-pool.ts).
  * - Pişirme yakıtı: kartuş/gaz (g), motorun günlük gaz varsayımına göre (taban + kişi başı).
  * - Güç: powerbank (etiket Wh × verim ÷ telefon şarjı) ve piller (cihazların günlük pil tüketimi).
  *
@@ -16,7 +17,7 @@ import { seasonAt } from "@/lib/season/calendar";
 import { buildContext, OUTAGE_ORDER } from "./context";
 import { fmt } from "./format";
 import { evaluateLot } from "./gap";
-import { FOOD_SHARE_KEYS, FOOD_SHARE_RULE_KEY } from "./needs";
+import { isCondiment, isPooledFood, needsCooking, usableFood } from "./food-pool";
 import type { Params } from "./params";
 import { fixFloat } from "./round";
 import type { CatalogItemInput, EngineInput, HouseholdInput, LotInput, Outage } from "./types";
@@ -188,14 +189,12 @@ export function primaryCookingWorks(cooking: HouseholdInput["cooking"], outages:
 /* Katalog sınıflandırması                                             */
 /* ------------------------------------------------------------------ */
 
-const FOOD_RULE_KEYS: ReadonlySet<string> = new Set(FOOD_SHARE_KEYS.map((k) => FOOD_SHARE_RULE_KEY[k]));
-
 /** Katalog kalemi hangi kaynağa sayılır? Kuralı olmayan haneye özel kalemler kategoriden (Su, Gıda) çıkarılır. */
 export function autonomyItemKind(item: Pick<CatalogItemInput, "ruleKey" | "category">): AutonomyItemKind | null {
   const rule = item.ruleKey ?? null;
   if (rule) {
     if (rule === "water.drinking" || rule === "water.hygiene") return "water";
-    if (FOOD_RULE_KEYS.has(rule)) return "food";
+    if (isPooledFood(item)) return "food";
     if (rule === "cooking.gas" || rule === "water.boil_gas") return "gas";
     if (rule === "energy.powerbank") return "powerbank";
     if (rule === "energy.battery_aa") return "battery_aa";
@@ -332,7 +331,23 @@ export function computeAutonomy(input: ComputeAutonomyInput): AutonomyResult {
   };
 
   // Gıda
+  const cookingWorks = primaryCookingWorks(needs.household.cooking, outages);
+  const cooking = !evacuation && (cookingWorks || input.scenario.campStove);
   const food = tally(lotsOf("food"), "kcal", catalogBySlug, tallyOpts);
+  const lotItem = new Map(input.lots.map((l) => [l.id, catalogBySlug.get(l.slug)]));
+  const usable = usableFood(
+    food.counted.map((l) => ({ item: lotItem.get(l.lotId), kcal: l.amount })),
+    cooking,
+  );
+  food.amount = usable.kcal;
+  food.counted = food.counted.flatMap((l) => {
+    const item = lotItem.get(l.lotId);
+    if (!cooking && needsCooking(item)) return [];
+    return [isCondiment(item) ? { ...l, amount: Math.round(l.amount * usable.condimentRatio) } : l];
+  });
+  const foodNote =
+    (usable.uncookable > 0 ? ` Pişirme imkânı yok: pişirilmesi gereken ${fmt(usable.uncookable, 0)} kcal sayılmadı.` : "") +
+    (usable.condimentExcess >= 1 ? ` Yağ ve şekerin ${fmt(usable.condimentExcess, 0)} kcal'i sayılmadı; öğün yerine geçmez.` : "");
   const foodDays = daysOf(food.amount, needs.kcalPerDay);
   const foodRes: AutonomyResource = {
     key: "food",
@@ -350,7 +365,7 @@ export function computeAutonomy(input: ComputeAutonomyInput): AutonomyResult {
       .map((l) => ({ ...l, days: daysOf(l.amount, needs.kcalPerDay) })),
     reason:
       needs.kcalPerDay > 0
-        ? `${fmt(food.amount, 0)} kcal ÷ ${fmt(needs.kcalPerDay, 0)} kcal/gün (stres/soğuk payı dahil, 0–24 ay bebekler hariç) = ${dayText(foodDays)}.${skippedText(food, "kalorisi bilinmeyen")}`
+        ? `${fmt(food.amount, 0)} kcal ÷ ${fmt(needs.kcalPerDay, 0)} kcal/gün (stres/soğuk payı dahil, 0–24 ay bebekler hariç) = ${dayText(foodDays)}.${foodNote}${skippedText(food, "kalorisi bilinmeyen")}`
         : "Kalori tablosuna giren kişi yok.",
   };
 
@@ -360,7 +375,6 @@ export function computeAutonomy(input: ComputeAutonomyInput): AutonomyResult {
     fallbackPack: { size: needs.defaultCartridgeG, unit: "g" },
   });
   const gasDays = daysOf(gas.amount, needs.gasGPerDay);
-  const cookingWorks = primaryCookingWorks(needs.household.cooking, outages);
   const cartridges = needs.defaultCartridgeG > 0 ? gas.amount / needs.defaultCartridgeG : 0;
   const gasBase = `${fmt(gas.amount, 0)} g (≈ ${fmt(cartridges, 1)} kartuş) ÷ ${fmt(needs.gasGPerDay, 0)} g/gün = ${dayText(gasDays)}.`;
   let cookingApplies = false;
