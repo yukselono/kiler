@@ -462,6 +462,7 @@ const SECTION_RULES: { title: string; rules: string[] }[] = [
   { title: "Tarihi yaklaşanlar", rules: ["EXPIRY_SOON"] },
   { title: "Tüketmeye başlayın", rules: ["USE_SOON"] },
   { title: "Kritik eksikler", rules: ["MISSING_CRITICAL"] },
+  { title: "Acil çanta", rules: ["BAG_PACK"] },
   { title: "Zamanı gelen kontroller", rules: ["CHECK_DUE"] },
   { title: "Mevsim ve hava durumu", rules: ["SEASON_WINTER", "SEASON_SUMMER", "LOCATION_RISK", "FROST_FORECAST", "HEAT_FORECAST", "STORM_FORECAST"] },
   { title: "Diğer", rules: ["CHILD_REACH", "AGE_MILESTONE", "ORDER_DUE", "NO_DATE", "BELOW_TARGET"] },

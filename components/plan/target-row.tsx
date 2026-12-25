@@ -33,6 +33,8 @@ export interface TargetRowData {
   current: number;
   /** Diğer gıdaların fazlasından bu kaleme sayılan kalori */
   covered: number;
+  /** Acil çanta: çantada eksik ama evde var */
+  atHome: boolean;
   gap: number;
   ratio: number;
   expiringSoon: number;
@@ -141,6 +143,7 @@ export function TargetRow({
               {formatNumber(t.current, 2)} / {q(t.quantity, t.unit)}
             </span>
             {t.covered > 0 ? (done ? " · gerisi diğer gıdalardan" : ` · diğer gıdalardan ${formatNumber(t.covered, 0)}`) : ""}
+            {t.atHome ? " · evde var" : ""}
             {t.onList ? " · listede" : ""}
           </span>
         </span>
@@ -170,6 +173,7 @@ export function TargetRow({
           </span>
         </div>
         {t.picks ? <Picks planId={t.planId} catalogItemId={t.catalogItemId} name={t.name} gap={t.gap} data={t.picks} writable={writable} /> : null}
+        {t.atHome ? <p>Evdeki stoğunuz yetiyor, almanız gerekmiyor. Envanterde ürünü açıp “Çantaya ayır”a basın.</p> : null}
         {t.covered > 0 ? (
           <p data-testid="target-covered">
             Bu kalemin {q(t.covered, t.unit)}&apos;lik eksiğini diğer gıdalarınızın fazlası karşılıyor.{" "}

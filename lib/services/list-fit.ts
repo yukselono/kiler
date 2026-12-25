@@ -64,7 +64,8 @@ export async function listFits(db: Db, model: HouseholdModel, today: string): Pr
     computePlanStock(model, p, today, targets, lots).lines.flatMap((l) => {
       const rows = open.filter((r) => r.planId === p.id && r.catalogItemId === l.catalogItemId);
       if (!rows.length) return [];
-      return fitRows(rows, l.gap, (gap) => gapToListInput({ catalogItemId: l.catalogItemId, planId: p.id, gap, unit: l.target.unit, pack: l.target.pack }));
+      // Çantada eksik ama evde olan ürün alınmaz, çantaya konur
+      return fitRows(rows, l.atHome ? 0 : l.gap, (gap) => gapToListInput({ catalogItemId: l.catalogItemId, planId: p.id, gap, unit: l.target.unit, pack: l.target.pack }));
     }),
   );
 }

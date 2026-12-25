@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { alertLink, alertMessage } from "@/components/dashboard/alert-link";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
-import { listAlertGroups } from "@/lib/services/alert-list";
+import { acknowledgeAlerts, listAlertGroups, restoreAlerts } from "@/lib/services/alert-list";
 import { createTestDb, makeHousehold, makeUser } from "../settings/db";
 
 const NOW = new Date("2026-12-09T09:00:00Z");
@@ -45,6 +45,23 @@ describe("uyarılar sayfası", () => {
       ["Ertelendi", "2026-12-16"],
     ]);
     expect(r).toMatchObject({ activeCount: 3, snoozedCount: 1 });
+  });
+
+  it("topluca görüldü: ertelenen ve başka hanenin uyarısı kalır; geri alınınca önceki durumlar döner", async () => {
+    const all = await db.select().from(schema.alert);
+    const states = async () => Object.fromEntries((await db.select().from(schema.alert)).map((a) => [a.title, a.state]));
+    const before = await states();
+    const prev = await acknowledgeAlerts(db, householdId, all.map((a) => a.id), NOW);
+    expect(prev).toHaveLength(3);
+    expect(await states()).toEqual({ ...before, "Süresi geçti": "acknowledged", Yeni: "acknowledged", "Erteleme bitti": "acknowledged" });
+    expect(await listAlertGroups(db, householdId, { now: NOW })).toMatchObject({ activeCount: 0, snoozedCount: 1 });
+    // Ekranda görünmeyen (kimliği gönderilmeyen) uyarı kapanmaz
+    await restoreAlerts(db, householdId, prev);
+    expect(await states()).toEqual(before);
+    expect(await acknowledgeAlerts(db, householdId, [all.find((a) => a.title === "Yeni")!.id], NOW)).toHaveLength(1);
+    expect((await states())["Süresi geçti"]).toBe("open");
+    await restoreAlerts(db, householdId, prev);
+    expect(await states()).toEqual(before);
   });
 
   it("bağlantı ve mesaj", () => {

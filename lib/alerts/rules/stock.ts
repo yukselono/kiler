@@ -1,10 +1,12 @@
 /**
- * MISSING_CRITICAL ve BELOW_TARGET (SPEC §7.1).
+ * MISSING_CRITICAL, BELOW_TARGET ve BAG_PACK (SPEC §7.1).
  *
  * - Kritik kalem hedefin altında (oran < 1) → MISSING_CRITICAL, yüksek, anlık, eşik '100'.
  *   (Dağıtıcı bunları günde en fazla bir anlık e-postada toplar; sonrasında özette görünür — bkz. schedule.ts.)
  * - Önemli / İyi olur kalem oran < belowTargetRatio → BELOW_TARGET, düşük, özet, eşik '80' (oran × 100).
- * Nesne: hedef, kimlik `${planId}:${slug}`.
+ * - Çantada eksik ama evde bulunan kalem satın alınacak bir eksik değildir: ayrı uyarı açılmaz, hepsi plan başına tek
+ *   BAG_PACK uyarısında ("çantaya koyun", orta, özet) toplanır. Böylece stok ekleyince eksik uyarısı kapanır.
+ * Nesne: hedef, kimlik `${planId}:${slug}` (BAG_PACK: `${planId}:bag`).
  * - Yeni hanede kritik eksikler ilk NEW_HOUSEHOLD_QUIET_DAYS gün bildirilmez (kullanıcı henüz stok giriyor): uyarı
  *   oluşur ve uygulamada görünür, ama e-posta ve anlık bildirim kuruluştan sonraki 3. gün 08:00'den önce gitmez.
  */
@@ -41,6 +43,9 @@ const n = (v: number) => formatNumber(v, 2);
 /** Sayılmayan stok açıklaması (valf tipi uyumsuz kartuşlar) mesajın sonuna eklenir. */
 const note = (line: AlertStockLine) => (line.stockNote ? ` ${line.stockNote}` : "");
 
+/** Çanta uyarısında adı yazılan en çok kalem */
+const PACK_NAMES = 8;
+
 /** Yeni hanede kritik eksik bildiriminin beklediği gün sayısı. */
 export const NEW_HOUSEHOLD_QUIET_DAYS = 3;
 /** Bekleme bitince bildirimin gidebileceği yerel saat (varsayılan sessiz saat bitimi). */
@@ -58,10 +63,18 @@ export function stockRules(ctx: RuleContext): AlertCandidate[] {
     (a, b) => cmp(a.planId, b.planId) || cmp(a.slug, b.slug),
   );
   const out: AlertCandidate[] = [];
+  const pack = new Map<string, { planName: string; names: string[] }>();
   for (const line of lines) {
     if (!(line.quantity > 0)) continue;
     const ratio = stockRatio(line);
     const subjectId = `${line.planId}:${line.slug}`;
+    const missing = line.priority === "kritik" ? ratio < 1 : (line.priority === "onemli" || line.priority === "iyi") && ratio < below;
+    if (missing && line.atHome) {
+      const p = pack.get(line.planId) ?? { planName: line.planName, names: [] };
+      p.names.push(line.name);
+      pack.set(line.planId, p);
+      continue;
+    }
 
     if (line.priority === "kritik" && ratio < 1) {
       const p = stockPayload(line, ratio, 100);
@@ -72,7 +85,7 @@ export function stockRules(ctx: RuleContext): AlertCandidate[] {
         threshold: "100",
         severity: "high",
         channel: "instant",
-        title: `Kritik eksik: ${line.name}`,
+        title: `${line.evacuation ? "Çantada kritik eksik" : "Kritik eksik"}: ${line.name}`,
         message: `Hedef ${n(p.target)} ${p.unit}, mevcut ${n(p.current)} ${p.unit}, eksik ${n(p.gap)} ${p.unit} (${line.planName}).${note(line)}`,
         payload: p,
         ...(notBefore ? { notBefore } : {}),
@@ -86,11 +99,26 @@ export function stockRules(ctx: RuleContext): AlertCandidate[] {
         threshold: String(belowPercent),
         severity: "low",
         channel: "digest",
-        title: `Hedefin altında: ${line.name}`,
+        title: `${line.evacuation ? "Çantada hedefin altında" : "Hedefin altında"}: ${line.name}`,
         message: `Karşılanma %${p.percent}: ${n(p.current)} / ${n(p.target)} ${p.unit} (${line.planName}).${note(line)}`,
         payload: p,
       });
     }
+  }
+  for (const [planId, { planName, names }] of pack) {
+    names.sort((a, b) => a.localeCompare(b, "tr"));
+    const more = names.length - PACK_NAMES;
+    out.push({
+      rule: "BAG_PACK",
+      subjectType: "target",
+      subjectId: `${planId}:bag`,
+      threshold: "pack",
+      severity: "medium",
+      channel: "digest",
+      title: names.length === 1 ? `Acil çantaya koyun: ${names[0]}` : `Acil çantaya koyun: ${names.length} kalem evde var`,
+      message: `${names.length === 1 ? "Evde var, çantada yok" : names.slice(0, PACK_NAMES).join(", ") + (more > 0 ? ` ve ${more} kalem daha` : "")} (${planName}).`,
+      payload: { planId, planName, names },
+    });
   }
   return out;
 }

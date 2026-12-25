@@ -67,6 +67,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
           title: g[0].title,
           amount: `${g.length} kayıt → ${formatQuantity(totalQuantity(g), g[0].lot.unit)}`,
           receipt: g[0].product ? null : receiptTextOf(g[0].lot.note),
+          undated: g[0].lot.expiresOn ? g.filter((r) => !r.lot.expiresOn).length : 0,
           where: [g[0].location?.name ?? "Konum yok", g[0].lot.expiresOn ? formatLotDate(g[0].lot.expiresOn, g[0].lot.datePrecision) : "Tarih yok"].join(" · "),
         }))
       : [];

@@ -7,6 +7,7 @@ import { type ActionResult, runAction, UserError } from "@/lib/actions/result";
 import { assertMember } from "@/lib/dal";
 import { db } from "@/lib/db/client";
 import { alert } from "@/lib/db/schema";
+import { acknowledgeAlerts, type AlertUndo, restoreAlerts } from "@/lib/services/alert-list";
 import { evaluateHousehold } from "@/lib/services/alerts";
 import { dismissSetup } from "@/lib/services/setup";
 
@@ -63,6 +64,25 @@ export async function restoreAlertAction(alertId: string, previous: AlertPreviou
         .set({ state: p.state, snoozeUntil: p.state === "snoozed" && p.snoozeUntil ? new Date(p.snoozeUntil) : null })
         .where(eq(alert.id, alertId));
     }
+    refresh();
+    return undefined;
+  });
+}
+
+/** Uyarılar sayfasındaki açık uyarıların hepsi için "Gördüm". */
+export async function acknowledgeAllAlertsAction(ids: string[]): Promise<ActionResult<AlertUndo>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const prev = await acknowledgeAlerts(db, ctx.householdId, ids);
+    refresh();
+    return prev;
+  });
+}
+
+export async function restoreAlertsAction(prev: AlertUndo): Promise<ActionResult<undefined>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    await restoreAlerts(db, ctx.householdId, prev);
     refresh();
     return undefined;
   });

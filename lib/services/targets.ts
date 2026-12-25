@@ -110,7 +110,8 @@ export function effectiveTarget(row: TargetRow, slug: string): Target & { comput
 
 export interface PlanStock {
   plan: Plan;
-  lines: (StockLine & { isOverride: boolean; computedQuantity: number; catalogItemId: string })[];
+  /** `atHome` (yalnızca acil çanta): çantada eksik ama evdeki stok karşılıyor; satın alınmaz, çantaya konur */
+  lines: (StockLine & { isOverride: boolean; computedQuantity: number; catalogItemId: string; atHome: boolean })[];
   score: ScoreResult;
 }
 
@@ -140,11 +141,15 @@ export function computePlanStock(model: HouseholdModel, p: Plan, today: string, 
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const base = { lots, today, days: p.days, evacuation: p.evacuation, params: model.params, catalog: model.catalog.map(toCatalogItemInput) };
-  const lines = coverFoodGaps(computeStock({ ...base, targets: targets.map((x) => x.t), stoveValveType: model.household.stoveValveType }), {
-    ...base,
-    cooking: buildContext(buildEngineInput(model, p, today)).cookingAvailable,
-    fixed: new Set(targets.filter((x) => x.t.isOverride).map((x) => x.t.slug)),
-  });
+  const cooking = buildContext(buildEngineInput(model, p, today)).cookingAvailable;
+  const fixed = new Set(targets.filter((x) => x.t.isOverride).map((x) => x.t.slug));
+  const stockLines = (evacuation: boolean) => {
+    const input = { ...base, evacuation };
+    return coverFoodGaps(computeStock({ ...input, targets: targets.map((x) => x.t), stoveValveType: model.household.stoveValveType }), { ...input, cooking, fixed });
+  };
+  const lines = stockLines(p.evacuation);
+  // Aynı hedefler evdeki bütün stokla: çantada olmayan ama evde bulunanlar
+  const homeGap = p.evacuation && lines.some((l) => l.gap > 0) ? new Map(stockLines(false).map((l) => [l.slug, l.gap])) : null;
   const meta = new Map(targets.map((x) => [x.entry.item.slug, x]));
   const enriched = lines.map((line) => {
     const m = meta.get(line.slug);
@@ -153,6 +158,7 @@ export function computePlanStock(model: HouseholdModel, p: Plan, today: string, 
       isOverride: m?.t.isOverride ?? false,
       computedQuantity: m?.t.computedQuantity ?? line.target.quantity,
       catalogItemId: m?.entry.item.id ?? "",
+      atHome: line.gap > 0 && homeGap?.get(line.slug) === 0,
     };
   });
   return { plan: p, lines: enriched, score: computeScore(lines, model.params) };

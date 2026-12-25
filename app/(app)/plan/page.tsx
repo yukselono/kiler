@@ -141,6 +141,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         pack: l.target.pack ?? null,
         current: l.current,
         covered: l.covered ?? 0,
+        atHome: l.atHome,
         gap: l.gap,
         ratio: l.ratio,
         expiringSoon: l.expiringSoon,
@@ -185,7 +186,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
 
   const toList = (from: typeof rows): ListAddInput[] =>
     from
-      .filter((r) => r.gap > 0 && r.listable)
+      .filter((r) => r.gap > 0 && r.listable && !r.atHome)
       .map((r) => gapToListInput({ catalogItemId: r.catalogItemId, planId: current.id, gap: r.gap, unit: r.unit, pack: r.pack }));
   const gaps = toList(rows);
   // Su ve gıda önce: kategori sırası, sonra ad

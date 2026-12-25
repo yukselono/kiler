@@ -2,6 +2,7 @@ import { ArrowLeft, BellRing } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
+import { AcknowledgeAll } from "@/components/dashboard/acknowledge-all";
 import { AlertItem } from "@/components/dashboard/alert-item";
 import { alertLink, alertMessage, alertWeather } from "@/components/dashboard/alert-link";
 import { SEVERITY_ICON } from "@/components/dashboard/severity-icon";
@@ -39,6 +40,8 @@ export default async function AlertsPage() {
           </Button>
         }
       />
+
+      {writable ? <AcknowledgeAll ids={groups.flatMap((g) => g.alerts.filter((a) => !a.snoozedUntilIso).map((a) => a.id))} /> : null}
 
       {groups.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed p-8 text-center">

@@ -15,6 +15,8 @@ export interface DuplicateSummary {
   receipt: string | null;
   /** "Kiler · Kas 2027" */
   where: string;
+  /** Bu tarihe katılacak tarihsiz kayıt sayısı */
+  undated: number;
 }
 
 export function DuplicatesCard({ groups }: { groups: DuplicateSummary[] }) {
@@ -34,7 +36,7 @@ export function DuplicatesCard({ groups }: { groups: DuplicateSummary[] }) {
         <Layers className="size-6 shrink-0 text-primary" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{groups.length} ürün ayrı kayıtlarda</span>
-          <span className="block text-sm text-muted-foreground">Ürünü, yeri ve son tarihi aynı</span>
+          <span className="block text-sm text-muted-foreground">Ürünü ve yeri aynı</span>
         </span>
         <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
@@ -46,6 +48,7 @@ export function DuplicatesCard({ groups }: { groups: DuplicateSummary[] }) {
                 <span className="block leading-snug font-medium break-words">{g.title}</span>
                 {g.receipt ? <span className="block text-sm break-words text-muted-foreground">Fişte: {g.receipt}</span> : null}
                 <span className="block text-sm text-muted-foreground">{g.where}</span>
+                {g.undated ? <span className="block text-sm text-muted-foreground">{g.undated} tarihsiz kayıt dahil</span> : null}
               </span>
               <span className="shrink-0 text-right tabular-nums">{g.amount}</span>
             </li>

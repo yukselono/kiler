@@ -19,6 +19,7 @@ function richState(): AlertState {
       makeLot("water", { name: "İçme suyu", locationId: LOC.balcony.id, sensitivities: ["sunlight_sensitive"], expiresOn: "2028-01-01" }),
     ],
     stockLines: [
+      { planId: "bag", planName: "Çanta", slug: "fener", name: "Fener", priority: "kritik", quantity: 1, current: 0, unit: "adet", ratio: 0, evacuation: true, atHome: true },
       { planId: "p", planName: "Ev — 14 gün", slug: "icme-suyu", name: "İçme suyu", priority: "kritik", quantity: 105, current: 20, unit: "L", ratio: 20 / 105 },
       { planId: "p", planName: "Ev — 14 gün", slug: "radyo", name: "Radyo", priority: "onemli", quantity: 1, current: 0, unit: "adet", ratio: 0 },
     ],

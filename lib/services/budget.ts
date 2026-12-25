@@ -94,7 +94,7 @@ export async function getBudgetPlan(db: Db, model: HouseholdModel, p: Plan, toda
   const stock = await getPlanStock(db, model, p, today);
   const candidates = stock.lines.filter((l) => {
     const entry = model.byId.get(l.catalogItemId);
-    return entry && isBuyable(entry.item, l.target.priority) && l.gap > 0;
+    return entry && isBuyable(entry.item, l.target.priority) && l.gap > 0 && !l.atHome;
   });
   const lastLines = await lastOrderLines(
     db,
@@ -105,7 +105,8 @@ export async function getBudgetPlan(db: Db, model: HouseholdModel, p: Plan, toda
   const lines: BudgetLine[] = stock.lines.flatMap((l) => {
     const entry = model.byId.get(l.catalogItemId);
     if (!entry) return [];
-    const buyable = isBuyable(entry.item, l.target.priority);
+    // Çantada eksik ama evde olan ürün satın alınmaz, çantaya konur
+    const buyable = isBuyable(entry.item, l.target.priority) && !l.atHome;
     const buy = buyUnitOf(l.target.unit, l.target.pack);
     const fromOrder = buyable && l.gap > 0 ? lastLines.get(l.catalogItemId) : undefined;
     const orderPrice = fromOrder ? orderLineUnitPrice(fromOrder, l.target.unit, buy) : null;

@@ -75,6 +75,19 @@ describe("MISSING_CRITICAL ve BELOW_TARGET", () => {
     expect(cs[1].message).toBe("Karşılanma %79: 79,9 / 100 L (Ev — 14 gün).");
   });
 
+  it("çantada eksik ama evde olanlar tek uyarıda toplanır; evde de olmayan ayrı kalır", () => {
+    const bag = (slug: string, priority: AlertStockLine["priority"], atHome: boolean): AlertStockLine => ({ ...line(slug, priority, 0), planId: "bag", planName: "Acil çanta — 72 saat", evacuation: true, atHome });
+    const cs = evaluate(makeState({ stockLines: [bag("fener", "kritik", true), bag("çorap", "onemli", true), bag("radyo", "kritik", false), bag("ilaç", "doktora", true)] }), TODAY);
+    expect(cs.map((c) => [c.rule, c.subjectId, c.severity, c.channel, c.title])).toEqual([
+      ["MISSING_CRITICAL", "bag:radyo", "high", "instant", "Çantada kritik eksik: radyo"],
+      ["BAG_PACK", "bag:bag", "medium", "digest", "Acil çantaya koyun: 2 kalem evde var"],
+    ]);
+    expect(cs[1].message).toBe("çorap, fener (Acil çanta — 72 saat).");
+    expect(evaluate(makeState({ stockLines: [bag("fener", "kritik", true)] }), TODAY)[0].title).toBe("Acil çantaya koyun: fener");
+    // Çantaya konunca uyarı da biter
+    expect(evaluate(makeState({ stockLines: [{ ...bag("fener", "kritik", false), current: 100, ratio: 1 }] }), TODAY)).toEqual([]);
+  });
+
   it("oran verilmemişse (NaN) current / quantity'den hesaplanır", () => {
     const cs = evaluate(makeState({ stockLines: [{ ...line("x", "kritik", 10), ratio: Number.NaN }] }), TODAY);
     expect(only(cs, "MISSING_CRITICAL")[0].payload.ratio).toBe(0.1);

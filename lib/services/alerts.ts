@@ -114,6 +114,8 @@ export async function buildAlertState(
       unit: line.target.unit,
       ratio: line.ratio,
       stockNote: line.stockNote ?? null,
+      evacuation: s.plan.evacuation,
+      atHome: line.atHome,
     })),
   );
 

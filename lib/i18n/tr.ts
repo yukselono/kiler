@@ -131,6 +131,7 @@ export const alertRuleLabel: Record<string, string> = {
   EXPIRED_SKT: "SKT geçti",
   MISSING_CRITICAL: "Kritik eksik",
   BELOW_TARGET: "Hedefin altında",
+  BAG_PACK: "Acil çantaya koyun",
   NO_DATE: "Tarih girilmemiş",
   CHECK_DUE: "Bakım zamanı",
   SEASON_WINTER: "Kış hazırlığı",

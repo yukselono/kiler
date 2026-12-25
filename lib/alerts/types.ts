@@ -25,6 +25,7 @@ export const ALERT_RULES = [
   "EXPIRED_SKT",
   "MISSING_CRITICAL",
   "BELOW_TARGET",
+  "BAG_PACK",
   "NO_DATE",
   "CHECK_DUE",
   "SEASON_WINTER",
@@ -135,6 +136,10 @@ export interface AlertStockLine {
   ratio: number;
   /** Stokta olup sayılmayan miktar hakkında açıklama (ör. ocağın valf tipine uymayan kartuşlar; SPEC §6.4) */
   stockNote?: string | null;
+  /** Acil çanta planının satırı */
+  evacuation?: boolean;
+  /** Çantada eksik ama evdeki stok karşılıyor — BAG_PACK */
+  atHome?: boolean;
 }
 
 export interface AlertCheck {
@@ -308,6 +313,13 @@ export type StockPayload = {
   thresholdPercent: number;
 };
 
+/** BAG_PACK: evde olup çantaya konmamış ürünler (plan başına tek uyarı) */
+export type BagPackPayload = {
+  planId: string;
+  planName: string;
+  names: string[];
+};
+
 export type CheckPayload = {
   checkId: string;
   kind: CheckKind;
@@ -467,6 +479,7 @@ export interface AlertPayloadMap {
   EXPIRED_SKT: ExpiryPayload;
   MISSING_CRITICAL: StockPayload;
   BELOW_TARGET: StockPayload;
+  BAG_PACK: BagPackPayload;
   NO_DATE: NoDatePayload;
   CHECK_DUE: CheckPayload;
   SEASON_WINTER: SeasonPayload;

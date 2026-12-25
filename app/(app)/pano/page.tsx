@@ -49,6 +49,7 @@ const OWN_PLACE: AlertRule[] = [
   "EXPIRED_TETT",
   "EXPIRED_SKT",
   "NO_DATE",
+  "BAG_PACK",
   "CHECK_DUE",
   "SEASON_WINTER",
   "SEASON_SUMMER",
