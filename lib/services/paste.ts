@@ -9,6 +9,7 @@ import { catalogItem, lot, product } from "@/lib/db/schema";
 import type { DateType } from "@/lib/engine/types";
 import { isFoodItem, normalizeForMatch } from "@/lib/import/mapping";
 import { isCountUnit } from "@/lib/engine/units";
+import { duplicateGroups } from "@/lib/inventory/duplicates";
 import type { SettledListItem } from "@/lib/list-settle";
 import { type PasteLot, receiptTextOf } from "@/lib/paste/match";
 import { packFromText, PASTE_MAX_ROWS } from "@/lib/paste/parse";
@@ -20,7 +21,15 @@ import { createLot, INACTIVE_STATUSES, type LotPatch, updateLot } from "./lots";
 import { ensureItems } from "./receipt";
 
 export async function pasteLots(db: Db, householdId: string, today: string): Promise<PasteLot[]> {
-  return (await listLots(db, householdId, today)).map((r) => {
+  const rows = await listLots(db, householdId, today);
+  const groups = new Map<string, string>();
+  for (const g of duplicateGroups(rows)) {
+    for (const r of g) {
+      const same = g.filter((x) => x.lot.expiresOn === r.lot.expiresOn);
+      if (same.length > 1) groups.set(r.lot.id, same[0].lot.id);
+    }
+  }
+  return rows.map((r) => {
     const receiptText = receiptTextOf(r.lot.note);
     return {
       id: r.lot.id,
@@ -36,6 +45,7 @@ export async function pasteLots(db: Db, householdId: string, today: string): Pro
       location: r.location?.name ?? null,
       pack: r.product?.packSize && r.product.packUnit ? { size: r.product.packSize, unit: r.product.packUnit } : packFromText(receiptText),
       countPack: isCountUnit(r.product?.packUnit ?? r.item.packUnit),
+      group: groups.get(r.lot.id) ?? null,
     };
   });
 }
@@ -65,7 +75,8 @@ export const pasteApplySchema = z.object({
         .refine((r) => [r.lotId, r.catalogItemId, r.newCategory].filter(Boolean).length === 1, { error: "Kayıt ya da kalem seçin." }),
     )
     .min(1, "En az bir satır seçin.")
-    .max(PASTE_MAX_ROWS, `Tek seferde en fazla ${PASTE_MAX_ROWS} satır.`)
+    // Ayrı kayıtlardaki ürünün her kaydı ayrı satırdır
+    .max(PASTE_MAX_ROWS * 3, "Çok fazla kayıt var. Notu ikiye bölüp ayrı ayrı işleyin.")
     .refine((rows) => {
       const ids = rows.flatMap((r) => (r.lotId ? [r.lotId] : []));
       return new Set(ids).size === ids.length;

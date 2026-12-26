@@ -82,7 +82,7 @@ export async function matchPaste(opts: {
   const client = opts.client ?? new Anthropic();
   const model = opts.model ?? LABEL_MODEL;
   const note = opts.lines
-    .map((l, i) => `${i}. ${[oneLine(l.name), l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}`.trim() : null, l.date?.iso].filter(Boolean).join(" | ")}`)
+    .map((l, i) => `${i}. ${[oneLine(l.name), l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}`.trim() + (l.inner ? ` × ${l.inner}` : "") : null, l.date?.iso].filter(Boolean).join(" | ")}`)
     .join("\n");
   const response = await client.beta.messages.parse(
     {

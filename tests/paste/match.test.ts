@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { LABEL_MODEL, LabelReadError } from "@/lib/ai/label";
 import { matchPaste } from "@/lib/ai/paste";
-import { matchByName, type PasteLot, quantityForLot, quantityForNew, receiptTextOf } from "@/lib/paste/match";
+import { matchByName, type PasteLot, quantityForLot, quantityForLots, quantityForNew, receiptTextOf } from "@/lib/paste/match";
 import { parsePaste } from "@/lib/paste/parse";
 
 const TODAY = "2026-12-23";
@@ -75,10 +75,46 @@ describe("miktar", () => {
     expect(quantityForLot(q(2, "paket"), lot({ unit: "adet" }))).toMatchObject({ quantity: 2, unit: "paket" });
     expect(quantityForLot(q(null), lot({ quantity: 4 }))).toMatchObject({ quantity: 4, unit: "adet" });
   });
+  it("çoklu paket: kayıt içindekileri sayıyorsa çarpılır, paketi sayıyorsa çarpılmaz", () => {
+    const tuna = { quantity: 3, unit: "adet", pack: { size: 400, unit: "g", whole: true as const }, inner: 5 };
+    const can = { size: 80, unit: "g" };
+    expect(quantityForLot(tuna, lot({ quantity: 15, unit: "kutu", pack: can }))).toEqual({ quantity: 15, unit: "kutu", kept: false, packs: { count: 3, inner: 5 } });
+    // Boy bilindiğinde kayıttaki sayı değil boy belirler: 1 paket kaldıysa 5 kutu kalmıştır
+    expect(quantityForLot({ ...tuna, quantity: 1 }, lot({ quantity: 40, unit: "kutu", pack: can }))).toMatchObject({ quantity: 5 });
+    expect(quantityForLot(tuna, lot({ quantity: 12, unit: "paket", pack: { size: 0.4, unit: "kg" } }))).toEqual({ quantity: 3, unit: "paket", kept: false });
+    expect(quantityForLot(tuna, lot({ quantity: 1200, unit: "g", pack: can }))).toEqual({ quantity: 1200, unit: "g", kept: false });
+
+    const wafer = { quantity: 2, unit: "adet", pack: null, inner: 4 };
+    expect(quantityForLot(wafer, lot({ quantity: 8, unit: "paket" }))).toMatchObject({ quantity: 8, unit: "paket" });
+    expect(quantityForLot(wafer, lot({ quantity: 2, unit: "adet" }))).toEqual({ quantity: 2, unit: "adet", kept: false });
+    expect(quantityForLot({ ...wafer, unit: "paket" }, lot({ quantity: 8, unit: "adet" }))).toMatchObject({ quantity: 8, unit: "adet" });
+    expect(quantityForLot(wafer, lot({ quantity: 720, unit: "g", pack: { size: 90, unit: "g" } }))).toMatchObject({ quantity: 720, unit: "g" });
+    expect(quantityForLot(wafer, lot({ quantity: 720, unit: "g", pack: { size: 360, unit: "g" } }))).toMatchObject({ quantity: 720, unit: "g" });
+    expect(quantityForLot({ ...wafer, quantity: null, unit: null }, lot({ quantity: 8 }))).toMatchObject({ quantity: 8 });
+    expect([quantityForNew(tuna), quantityForNew(wafer)]).toMatchObject([{ quantity: 1200, unit: "g" }, { quantity: 2, unit: "paket" }]);
+  });
+  it("ürün ayrı kayıtlardaysa toplam şişmez: miktarlar kalır, toplam tutuyorsa tarih hepsine yazılır", () => {
+    const can = (id: string, over: Partial<PasteLot> = {}) => lot({ id, quantity: 5, unit: "kutu", pack: { size: 80, unit: "g" }, group: "a", ...over });
+    const lots = [can("a"), can("b"), can("c"), can("d", { group: null })];
+    const tuna = { quantity: 3, unit: "adet", pack: { size: 400, unit: "g", whole: true as const }, inner: 5 };
+    const none = new Set<string>();
+    expect(quantityForLots(tuna, lots[0], lots, none)).toEqual({ quantity: 5, unit: "kutu", kept: false, split: { others: ["b", "c"], total: 15, matches: true } });
+    expect(quantityForLots({ ...tuna, quantity: null }, lots[0], lots, none).split?.matches).toBe(true);
+    expect(quantityForLots({ ...tuna, quantity: 2 }, lots[0], lots, none)).toMatchObject({ quantity: 5, split: { total: 15, matches: false } });
+    // Aynı üründen iki satır: öteki satırın kaydı sayılmaz; açıkta kayıt kalıyorsa hiçbirine karar verilmez
+    expect(quantityForLots(tuna, lots[0], lots, new Set(["b", "c"]))).toMatchObject({ quantity: 15, packs: { count: 3, inner: 5 } });
+    expect(quantityForLots(tuna, lots[0], lots, new Set(["b"])).split).toEqual({ others: ["c"], total: 10, matches: false });
+    expect(quantityForLots(tuna, lots[3], lots, none).split).toBeUndefined();
+  });
   it("yeni kayıt", () => {
     expect(quantityForNew(q(2, "adet", { size: 5, unit: "L" }))).toMatchObject({ quantity: 10, unit: "L" });
     expect(quantityForNew(q(null))).toMatchObject({ quantity: 1, unit: "adet" });
   });
+});
+
+it("yedek eşleştirmede paket yazısı ürünü ayırt etmez", () => {
+  const { lines } = parsePaste("Örnek gofret 2 adet 4’lü avantaj paketi skt 16.11.2027", TODAY);
+  expect(matchByName(lines, [lot({ id: "g", title: "Örnek Gofret", quantity: 8 })], CATALOG)[0].lotId).toBe("g");
 });
 
 it("kayıt notundan yalnızca belge satırı alınır", () => {

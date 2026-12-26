@@ -5,7 +5,7 @@
 import { convertUnit, isCountUnit, isMeasureUnit, normalizeUnit } from "@/lib/engine/units";
 import { createMatcher, normalizeForMatch } from "@/lib/import/mapping";
 import type { ReceiptCategory } from "@/lib/receipt/lines";
-import type { PasteLine } from "./parse";
+import { BUNDLE_RE, type PasteLine } from "./parse";
 
 /** Envanterdeki kaydın ekranda ve eşleştirmede kullanılan özeti */
 export interface PasteLot {
@@ -26,6 +26,8 @@ export interface PasteLot {
   pack: { size: number; unit: string } | null;
   /** Katalog paketi sayımla mı (ör. 4'lü pil) */
   countPack: boolean;
+  /** Aynı ürünün aynı tarihli (ya da hepsi tarihsiz) ayrı kayıtlarında ortak; tek kayıtta boş */
+  group?: string | null;
 }
 
 export interface PasteCatalogItem {
@@ -52,9 +54,9 @@ export const lotLabel = (l: PasteLot) => (l.receiptText && normalizeForMatch(l.t
 const LOT_THRESHOLD = 0.8;
 
 /** Boy ve ambalaj sözcükleri ürünü ayırt etmez */
-const FILLER = new Set(["buyuk", "kucuk", "orta", "boy", "paket", "kutu", "adet", "hazir"]);
+const FILLER = new Set(["buyuk", "kucuk", "orta", "boy", "paket", "paketi", "avantaj", "ambalajli", "kutu", "adet", "hazir"]);
 const words = (s: string) =>
-  normalizeForMatch(s)
+  normalizeForMatch(s.replace(BUNDLE_RE, " "))
     .split(" ")
     .filter((w) => w.length > 1 && !FILLER.has(w));
 
@@ -107,17 +109,42 @@ export interface ProposedQuantity {
   unit: string;
   /** Nottaki paket sayısı kaydın ölçüsüne (g, L…) çevrilemedi: kayıttaki miktar kalır */
   kept: boolean;
+  /** Miktar "paket × içindeki adet" olarak hesaplandı; ekranda gösterilir */
+  packs?: { count: number; inner: number };
+}
+
+type Quantities = Pick<PasteLine, "quantity" | "unit" | "pack"> & Partial<Pick<PasteLine, "inner">>;
+type LotQuantities = Pick<PasteLot, "quantity" | "unit" | "pack" | "countPack">;
+
+/** Kayıttaki miktara oranca en yakın aday */
+const closest = (now: number, options: number[]) => options.reduce((a, b) => (Math.abs(Math.log(b / now)) < Math.abs(Math.log(a / now)) ? b : a));
+
+/**
+ * "6'lı 4 adet": kayıt paketi mi (4) içindekileri mi (24) sayıyor? Nottaki boy kaydın paket boyuyla karşılaştırılır;
+ * boy bilinmiyorsa kayıttaki miktara en yakın olan seçilir. Yanlış seçim stoğu birkaç kat değiştirir.
+ */
+function countsPieces(q: number, inner: number, line: Quantities, lot: LotQuantities): boolean {
+  const lotSize = line.pack?.whole && lot.pack ? convertUnit(lot.pack.size, lot.pack.unit, line.pack.unit) : null;
+  if (lotSize !== null && lotSize > 0) return closest(lotSize, [line.pack!.size, line.pack!.size / inner]) !== line.pack!.size;
+  return lot.quantity > 0 && closest(lot.quantity, [q, q * inner]) !== q;
 }
 
 /** Satırın kayda yazacağı miktar. Kayıt ölçüyle tutuluyorsa (1000 g) paket sayısı paket boyutuyla çevrilir. */
-export function quantityForLot(line: Pick<PasteLine, "quantity" | "unit" | "pack">, lot: Pick<PasteLot, "quantity" | "unit" | "pack" | "countPack">): ProposedQuantity {
+export function quantityForLot(line: Quantities, lot: LotQuantities): ProposedQuantity {
   const same = { quantity: lot.quantity, unit: lot.unit, kept: false };
   const q = line.quantity;
   if (q === null) return same;
   if (isMeasureUnit(lot.unit)) {
     const pack = !line.unit || isCountUnit(line.unit) ? (line.pack ?? lot.pack) : { size: 1, unit: line.unit };
     const converted = pack ? convertUnit(q * pack.size, pack.unit, lot.unit) : null;
-    return converted === null ? { ...same, kept: true } : { quantity: round(converted), unit: lot.unit, kept: false };
+    if (converted === null) return { ...same, kept: true };
+    // "200 ml 6'lı" ya da kaydın kendi paket boyu: boy tek birinin mi bütün paketin mi belli değil
+    const unsure = line.inner && !line.pack?.whole && (!line.unit || isCountUnit(line.unit)) && lot.quantity > 0;
+    const total = unsure ? closest(lot.quantity, [converted, converted * line.inner!]) : converted;
+    return { quantity: round(total), unit: lot.unit, kept: false };
+  }
+  if (line.inner && (!line.unit || isCountUnit(line.unit)) && countsPieces(q, line.inner, line, lot)) {
+    return { quantity: q * line.inner, unit: lot.unit, kept: false, packs: { count: q, inner: line.inner } };
   }
   // "6 adet" çoğu zaman "6 paket" demektir: kalemin kendisi adetle sayılmıyorsa (pil) kayıttaki birim kalır
   const lotUnit = normalizeUnit(lot.unit);
@@ -125,9 +152,34 @@ export function quantityForLot(line: Pick<PasteLine, "quantity" | "unit" | "pack
   return { quantity: q, unit, kept: false };
 }
 
+/** Notta tek satır olan ürünün stoktaki ayrı kayıtları */
+export interface SplitLots {
+  /** Eşleşen kayıt dışındakiler */
+  others: string[];
+  total: number;
+  /** Nottaki miktar kayıtların toplamını tutuyor (ya da notta miktar yok): tarih hepsine yazılır */
+  matches: boolean;
+}
+
+/**
+ * Ürün stokta birkaç ayrı kayıttaysa nottaki "24 kutu" tek kayda yazılmaz (toplam şişerdi): miktarlara dokunulmaz, toplam
+ * tutuyorsa tarih hepsine yazılır. `taken`: başka satırların güncellediği kayıtlar (aynı üründen iki satır).
+ */
+export function quantityForLots(line: Quantities, lot: PasteLot, lots: Iterable<PasteLot>, taken: ReadonlySet<string>): ProposedQuantity & { split?: SplitLots } {
+  const group = lot.group ? [...lots].filter((l) => l.group === lot.group && l.id !== lot.id) : [];
+  const others = group.filter((l) => !taken.has(l.id));
+  if (!others.length) return quantityForLot(line, lot);
+  const total = round(others.reduce((n, l) => n + l.quantity, lot.quantity));
+  const q = quantityForLot(line, { ...lot, quantity: total });
+  const matches = others.length === group.length && (line.quantity === null || (!q.kept && q.quantity === total));
+  return { quantity: lot.quantity, unit: lot.unit, kept: false, split: { others: others.map((l) => l.id), total, matches } };
+}
+
 /** Yeni kaydın miktarı: paket boyutu yazıyorsa adet × boyut */
-export function quantityForNew(line: Pick<PasteLine, "quantity" | "unit" | "pack">): ProposedQuantity {
+export function quantityForNew(line: Quantities): ProposedQuantity {
   const q = line.quantity ?? 1;
   if (line.pack) return { quantity: round(q * line.pack.size), unit: line.pack.unit, kept: false };
-  return { quantity: q, unit: line.unit ?? "adet", kept: false };
+  // "3'lü 2 adet" iki pakettir
+  const unit = line.inner && line.quantity !== null && line.unit === "adet" ? "paket" : (line.unit ?? "adet");
+  return { quantity: q, unit, kept: false };
 }

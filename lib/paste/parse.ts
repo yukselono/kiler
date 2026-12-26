@@ -3,7 +3,7 @@
  * okunan bir son tarih hiç tarih olmamasından kötüdür, bu yüzden tarih ve miktar modele bırakılmaz (model yalnızca
  * satırı envanterdeki kayıtla eşleştirir, lib/ai/paste.ts).
  *
- *   "Etimek 4 adet skt 15.09.2027" · "8 adet aaa pil skt 03.2033" · "Su 5 L 2 adet Ekim 2027"
+ *   "Etimek 4 adet skt 15.09.2027" · "8 adet aaa pil skt 03.2033" · "Su 5 L 2 adet Ekim 2027" · "Ton 6x75 g 4 adet"
  */
 import { normalizeTr, parseDateInput } from "@/lib/dates";
 import { normalizeUnit } from "@/lib/engine/units";
@@ -19,8 +19,10 @@ export interface PasteLine {
   name: string;
   quantity: number | null;
   unit: string | null;
-  /** Sayımla birlikte yazılan paket boyutu ("Su 5 L 2 adet" → 5 L) */
-  pack: { size: number; unit: string } | null;
+  /** Sayımla birlikte yazılan paket boyutu ("Su 5 L 2 adet" → 5 L). `whole`: içindekilerin toplamı ("6x75 g" → 450 g) */
+  pack: { size: number; unit: string; whole?: true } | null;
+  /** Bir paketin içinde kaç tane var: "6x75 g 4 adet" → 6, "3'lü 2 adet" → 3 */
+  inner: number | null;
   date: { iso: string; precision: "day" | "month" | "year" } | null;
   dateType: PasteDateType | null;
   /** Tarihe benzeyen ama geçersiz yazı ("31.02.2027") */
@@ -55,11 +57,15 @@ const COUNT_WORDS: Record<string, string> = {
   adet: "adet", ad: "adet", tane: "adet", paket: "paket", pkt: "paket", pk: "paket", kutu: "kutu", şişe: "şişe", sise: "şişe",
   koli: "koli", rulo: "rulo", kavanoz: "kavanoz", poşet: "poşet", poset: "poşet", set: "set", çift: "çift", cift: "çift", tüp: "tüp", tup: "tüp",
 };
-const MEASURE_WORDS = ["kg", "kilo", "kilogram", "gr", "gram", "g", "litre", "lt", "l", "ml", "mililitre"];
+const MEASURE_WORDS = ["kg", "kilo", "kilogram", "gr", "gram", "grm", "g", "litre", "ltr", "lt", "l", "ml", "mililitre"];
 const alternatives = (words: string[]) => [...words].sort((a, b) => b.length - a.length).join("|");
 const NUM = "(\\d+(?:[.,]\\d+)?)";
 const COUNT_RE = new RegExp(`${NOT_WORD_BEFORE}${NUM}\\s*(${alternatives(Object.keys(COUNT_WORDS))})${NOT_WORD_AFTER}\\.?`, "iu");
 const MEASURE_RE = new RegExp(`${NOT_WORD_BEFORE}${NUM}\\s*(${alternatives(MEASURE_WORDS)})${NOT_WORD_AFTER}`, "iu");
+/** "6x75 g", "4 x 1 L": paketteki adet ve birinin boyu */
+const MULTI_RE = new RegExp(`${NOT_WORD_BEFORE}(\\d{1,3})\\s*[x×]\\s*${NUM}\\s*(${alternatives(MEASURE_WORDS)})${NOT_WORD_AFTER}`, "iu");
+/** "3'lü", "6’lı paket", "4lü" */
+export const BUNDLE_RE = new RegExp(`${NOT_WORD_BEFORE}(\\d{1,3})\\s*['’‘\`´]?\\s*l[ıiİuü]${NOT_WORD_AFTER}(?:\\s+paket${NOT_WORD_AFTER})?`, "iu");
 /** "2 x Makarna", "Makarna x2" */
 const TIMES_RE = new RegExp(`${NOT_WORD_BEFORE}(?:(\\d+)\\s*[x×]\\s*(?=[\\p{L}\\d])|[x×]\\s*(\\d+)${NOT_WORD_AFTER})`, "iu");
 const BARE_RE = /^(\d{1,4})\s+(?=\p{L})|(?<=\p{L}\)?[\s:]+)(\d{1,4})$/u;
@@ -118,6 +124,18 @@ export function parsePasteLine(raw: string, today: string): PasteLine | null {
   const cut = (m: RegExpMatchArray) => {
     rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`;
   };
+  const multi = rest.match(MULTI_RE);
+  const pieceSize = multi ? num(multi[2]) : null;
+  let inner: number | null = null;
+  if (multi && pieceSize !== null && Number(multi[1]) > 0) {
+    inner = Number(multi[1]);
+    pack = { size: Math.round(inner * pieceSize * 1000) / 1000, unit: normalizeUnit(multi[3]), whole: true };
+    cut(multi);
+  }
+  const bundle = rest.match(BUNDLE_RE);
+  // "6x75 g 6'lı paket": aynı bilgi iki kez yazılmış
+  if (bundle && inner === Number(bundle[1])) cut(bundle);
+  else if (bundle && inner === null && Number(bundle[1]) > 1) inner = Number(bundle[1]);
   const times = rest.match(TIMES_RE);
   const count = times ? null : rest.match(COUNT_RE);
   if (times) {
@@ -129,7 +147,14 @@ export function parsePasteLine(raw: string, today: string): PasteLine | null {
     unit = COUNT_WORDS[count[2].toLocaleLowerCase("tr")] ?? "adet";
     cut(count);
   }
-  const measure = rest.match(MEASURE_RE);
+  if (pack && inner !== null && quantity === null) {
+    // Ayrıca adet yazmıyor: "Ton 6x75 g" altı kutudur
+    quantity = inner;
+    unit = "adet";
+    pack = { size: Math.round((pack.size / inner) * 1000) / 1000, unit: pack.unit };
+    inner = null;
+  }
+  const measure = pack ? null : rest.match(MEASURE_RE);
   if (measure) {
     const size = num(measure[1]);
     const measureUnit = normalizeUnit(measure[2]);
@@ -154,7 +179,7 @@ export function parsePasteLine(raw: string, today: string): PasteLine | null {
     .slice(0, 120)
     .replace(/(?<![\p{L}\p{N}])a{2,3}(?=\s+pil)/giu, (s) => s.toUpperCase());
   if (!/\p{L}{2}/u.test(name) || (quantity === null && !date && !badDate)) return null;
-  return { text, name: name[0].toLocaleUpperCase("tr") + name.slice(1), quantity, unit: quantity === null ? null : unit, pack, date, dateType, badDate };
+  return { text, name: name[0].toLocaleUpperCase("tr") + name.slice(1), quantity, unit: quantity === null ? null : unit, pack, inner, date, dateType, badDate };
 }
 
 export function parsePaste(input: string, today: string): ParsedPaste {

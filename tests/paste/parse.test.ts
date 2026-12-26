@@ -50,6 +50,22 @@ describe("parsePaste", () => {
     expect(packFromText("ÖRNEK SOS 300 G + SU 1 L")).toEqual({ size: 300, unit: "g" });
   });
 
+  it("çoklu paket: paket sayısı ile içindeki adet karışmaz", () => {
+    const line = (s: string) => {
+      const l = parsePasteLine(s, TODAY)!;
+      return [l.name, l.quantity, l.unit, l.pack, l.inner];
+    };
+    expect(line("Örnek ton 5x80grm 5’li paket 3 adet skt 24.02.2029")).toEqual(["Örnek ton", 3, "adet", { size: 400, unit: "g", whole: true }, 5]);
+    expect(line("2 paket ayran 6 x 0,2 L")).toEqual(["Ayran", 2, "paket", { size: 1.2, unit: "L", whole: true }, 6]);
+    expect(line("2 x mısır 3x100 g")).toEqual(["Mısır", 2, "adet", { size: 300, unit: "g", whole: true }, 3]);
+    // Paket sayısı yazmıyorsa içindekiler sayılır
+    expect(line("Örnek ton 5x80 g skt 02.2029")).toEqual(["Örnek ton", 5, "adet", { size: 80, unit: "g" }, null]);
+    expect(line("Gofret 2 adet 4'lü avantaj paketi")).toEqual(["Gofret 4'lü avantaj paketi", 2, "adet", null, 4]);
+    expect(line("Gofret 4lü paket 2 adet")).toEqual(["Gofret 4lü paket", 2, "adet", null, 4]);
+    expect(line("Ihlamur 20’li poşet çay skt 05.2029")).toEqual(["Ihlamur 20’li poşet çay", null, null, null, 20]);
+    expect(line("Süt 2 litre 3 adet")).toEqual(["Süt", 3, "adet", { size: 2, unit: "L" }, null]);
+  });
+
   it("olmayan tarih yazılmaz, işaretlenir", () => {
     expect(parsePasteLine("Süt 1 kutu skt 31.02.2027", TODAY)).toMatchObject({ name: "Süt", date: null, badDate: "31.02.2027" });
     expect(parsePasteLine("Süt 1 kutu skt 01.01.2207", TODAY)).toMatchObject({ date: null, badDate: "01.01.2207" });

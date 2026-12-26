@@ -44,6 +44,16 @@ describe("nottan güncelleme", () => {
     expect(JSON.stringify(lots)).not.toContain("Gizli");
   });
 
+  it("aynı ürünün aynı tarihli ayrı kayıtları işaretlenir; tarihi ya da yeri farklı olan ayrı kalır", async () => {
+    const { u, id, kiler, dry } = await setup();
+    const add = (over: object = {}) => createLot(db, id, u.id, { catalogItemId: dry, locationId: kiler.id, quantity: 6, unit: "kutu", note: "Fiş (Migros): ORNEK TON 6X80G", ...over });
+    const [a, b, dated, elsewhere] = [await add(), await add(), await add({ expiresOn: "2029-02-24", dateType: "TETT" }), await add({ locationId: null })];
+    const group = new Map((await pasteLots(db, id, TODAY)).map((l) => [l.id, l.group]));
+    expect(group.get(a.id)).toBeTruthy();
+    expect(group.get(b.id)).toBe(group.get(a.id));
+    expect([group.get(dated.id), group.get(elsewhere.id)]).toEqual([null, null]);
+  });
+
   it("kaydın yalnızca miktarı ve tarihi değişir, geçmişe yazılır; tarih yoksa eskisi kalır", async () => {
     const { u, id, kiler, rice } = await setup();
     const res = await applyPaste(db, id, u.id, { rows: [{ lotId: rice.id, name: "Baldo pirinç", quantity: 2000, unit: "g", expiresOn: "2028-10-31", datePrecision: "day", dateType: "SKT" }] });

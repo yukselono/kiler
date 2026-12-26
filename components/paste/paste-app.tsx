@@ -8,13 +8,13 @@ import { ArrowRight, CheckCircle2, ClipboardPaste, Loader2 } from "lucide-react"
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { applyPasteAction, type PasteReading, readPasteAction } from "@/app/(app)/envanter/metin/actions";
-import { Field, inputClass, NativeSelect, StickyActions, TextArea, TextInput } from "@/components/app/form";
+import { Field, inputClass, NativeSelect, StickyActions, SwitchRow, TextArea, TextInput } from "@/components/app/form";
 import { showSettledToast } from "@/components/app/settled-toast";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { formatLotDate } from "@/lib/dates";
 import { formatQuantity } from "@/lib/i18n/tr";
-import { lotLabel, type PasteLot, quantityForLot, quantityForNew } from "@/lib/paste/match";
+import { lotLabel, type PasteLot, type ProposedQuantity, quantityForLots, quantityForNew, type SplitLots } from "@/lib/paste/match";
 import { PASTE_MAX_CHARS } from "@/lib/paste/parse";
 import { RECEIPT_CATEGORIES, type ReceiptCategory } from "@/lib/receipt/lines";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,8 @@ interface Row {
   quantity: string;
   unit: string;
   kept: boolean;
+  packs?: ProposedQuantity["packs"];
+  split?: SplitLots;
   date: string;
   precision: "day" | "month" | "year" | null;
 }
@@ -48,22 +50,26 @@ const parseQty = (s: string) => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
+const decimal = (n: number) => String(n).replace(".", ",");
+
 const lotOf = (target: string, lots: Map<string, PasteLot>) => (target.startsWith("lot:") ? lots.get(target.slice(4)) : undefined);
 
-function proposal(source: Source, target: string, lots: Map<string, PasteLot>) {
+/** `otherTargets`: öteki satırların hedefleri */
+function proposal(source: Source, target: string, lots: Map<string, PasteLot>, otherTargets: string[]) {
   const lot = lotOf(target, lots);
-  const q = lot ? quantityForLot(source, lot) : quantityForNew(source);
-  return { quantity: String(q.quantity).replace(".", ","), unit: q.unit, kept: q.kept };
+  const q = lot ? quantityForLots(source, lot, lots.values(), new Set(otherTargets.map((t) => t.slice(4)))) : { ...quantityForNew(source), split: undefined };
+  return { quantity: decimal(q.quantity), unit: q.unit, kept: q.kept, packs: q.packs, split: q.split };
 }
+
+const keepsQuantity = (r: Row, lot: PasteLot) => parseQty(r.quantity) === lot.quantity && r.unit === lot.unit;
 
 type State = "same" | "update" | "new";
 
 function rowState(r: Row, lots: Map<string, PasteLot>): State {
   const lot = lotOf(r.target, lots);
   if (!lot) return "new";
-  const quantitySame = parseQty(r.quantity) === lot.quantity && r.unit === lot.unit;
   const dateSame = !r.date || (r.date === lot.expiresOn && (r.precision ?? "day") === (lot.datePrecision ?? "day"));
-  return quantitySame && dateSame ? "same" : "update";
+  return keepsQuantity(r, lot) && dateSame ? "same" : "update";
 }
 
 const badge: Record<State, { text: string; className: string }> = {
@@ -78,6 +84,7 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [locationId, setLocationId] = useState(locations.length === 1 ? locations[0].id : "");
+  const [datesOnly, setDatesOnly] = useState(false);
   const [saved, setSaved] = useState<{ updated: number; created: number } | null>(null);
   const { pending, run } = useAction();
 
@@ -127,15 +134,16 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
       onSuccess: (r) => {
         const byId = new Map(r.lots.map((l) => [l.id, l]));
         setReading(r);
+        const targets = r.rows.map((s) => (s.lotId ? `lot:${s.lotId}` : s.catalogItemId ? `kalem:${s.catalogItemId}` : `yeni:${s.category}`));
         setRows(
           r.rows.map((source, i) => {
-            const target = source.lotId ? `lot:${source.lotId}` : source.catalogItemId ? `kalem:${source.catalogItemId}` : `yeni:${source.category}`;
-            const p = proposal(source, target, byId);
+            const target = targets[i];
+            const p = proposal(source, target, byId, targets.filter((_, j) => j !== i));
             return {
               key: String(i),
               source,
               include: true,
-              open: !!source.badDate || p.kept,
+              open: !!source.badDate || p.kept || p.split?.matches === false,
               target,
               ...p,
               date: source.date?.iso ?? "",
@@ -149,7 +157,16 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
   };
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const chosen = rows.filter((r) => r.include);
+  // "Yalnızca tarihleri işle": eşleşen kayıtlarda miktar stoktaki gibi kalır; satırın kendi değeri saklanır, seçenek kapanınca döner
+  const shown = rows.map((r) => {
+    const lot = datesOnly ? lotOf(r.target, lots) : undefined;
+    return lot ? { ...r, quantity: decimal(lot.quantity), unit: lot.unit, kept: false, packs: undefined } : r;
+  });
+  const chosen = shown.filter((r) => r.include);
+  const quantityChanges = rows.filter((r) => {
+    const lot = lotOf(r.target, lots);
+    return r.include && lot && !keepsQuantity(r, lot);
+  }).length;
   const count = (s: State) => chosen.filter((r) => rowState(r, lots) === s).length;
 
   const save = () => {
@@ -171,20 +188,21 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
       () =>
         applyPasteAction({
           locationId: locationId || null,
-          rows: chosen.map((r) => {
+          rows: chosen.flatMap((r) => {
             const lot = lotOf(r.target, lots);
             const id = r.target.slice(r.target.indexOf(":") + 1);
             const quantity = parseQty(r.quantity)!;
-            return {
+            const date = { name: r.source.name, expiresOn: r.date || null, datePrecision: r.date ? (r.precision ?? "day") : null, dateType: r.source.dateType };
+            // Ayrı kayıtlardaki ürün: tarih hepsine, miktarlar yerinde
+            const rest = r.split?.matches && r.date ? r.split.others.filter((o) => !seen.has(`lot:${o}`)) : [];
+            const main = {
+              ...date,
               ...(lot ? { lotId: lot.id } : r.target.startsWith("kalem:") ? { catalogItemId: id } : { newCategory: id as ReceiptCategory }),
-              name: r.source.name,
               // Nottan gelmeyen ya da çevrilemeyen miktar yazılmaz
-              quantity: lot && quantity === lot.quantity && r.unit === lot.unit ? null : quantity,
+              quantity: lot && keepsQuantity(r, lot) ? null : quantity,
               unit: r.unit,
-              expiresOn: r.date || null,
-              datePrecision: r.date ? (r.precision ?? "day") : null,
-              dateType: r.source.dateType,
             };
+            return [main, ...rest.map((lotId) => ({ ...date, lotId, quantity: null, unit: r.unit }))];
           }),
         }),
       {
@@ -228,6 +246,7 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
               setText("");
               setReading(null);
               setRows([]);
+              setDatesOnly(false);
               setSaved(null);
             }}
           >
@@ -250,6 +269,16 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
           <p className="font-medium" data-testid="paste-summary">
             {rows.length} satır okundu{summary.length ? `: ${summary.map(([n, t]) => `${n} ${t}`).join(", ")}` : ""}.
           </p>
+          {datesOnly || quantityChanges ? (
+            <div data-settings className="border-t pt-3">
+              <SwitchRow
+                label="Yalnızca tarihleri işle"
+                description={datesOnly ? "Stoktaki miktarlar aynı kalır." : `${quantityChanges} kaydın miktarı da nottakiyle değişecek.`}
+                checked={datesOnly}
+                onCheckedChange={setDatesOnly}
+              />
+            </div>
+          ) : null}
           {reading.ai ? null : (
             <p className="rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
               Satırlar yalnızca ad benzerliğiyle eşleşti. “Yeni” görünen ürün zaten kayıtlıysa “Düzelt”ten kaydı seçin.
@@ -283,11 +312,13 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
         </div>
 
         <ul className="divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border" aria-label="Not satırları">
-          {rows.map((r) => {
+          {shown.map((r) => {
             const lot = lotOf(r.target, lots);
             const state = rowState(r, lots);
             const quantity = parseQty(r.quantity);
-            const after = quantity === null ? "Miktar yok" : formatQuantity(quantity, r.unit);
+            // Ürün ayrı kayıtlardaysa toplamı gösterilir
+            const total = r.split?.matches && lot && keepsQuantity(r, lot) ? r.split.total : null;
+            const after = quantity === null ? "Miktar yok" : formatQuantity(total ?? quantity, r.unit);
             const target = lot
               ? lotLabel(lot)
               : r.target.startsWith("kalem:")
@@ -317,7 +348,7 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
                       {lot && state === "update" ? (
                         <span className="block text-muted-foreground">
                           <span className="sr-only">Önce: </span>
-                          {formatQuantity(lot.quantity, lot.unit)}, {formatLotDate(lot.expiresOn, lot.datePrecision)}
+                          {formatQuantity(total ?? lot.quantity, lot.unit)}, {formatLotDate(lot.expiresOn, lot.datePrecision)}
                           <ArrowRight className="mx-1 inline size-3.5 align-[-2px]" aria-hidden />
                           <span className="sr-only">Sonra: </span>
                         </span>
@@ -325,6 +356,12 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
                       <span className="block font-medium">
                         {after}, {r.date ? formatLotDate(r.date, r.precision) : lot ? formatLotDate(lot.expiresOn, lot.datePrecision) : "Tarih yok"}
                       </span>
+                      {total !== null ? <span className="block text-muted-foreground">{r.split!.others.length + 1} ayrı kayıtta</span> : null}
+                      {r.packs && quantity === r.packs.count * r.packs.inner ? (
+                        <span className="block text-muted-foreground">
+                          {r.packs.count} paket × {r.packs.inner}
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                   <Button
@@ -344,18 +381,20 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
                         id={`paste-target-${r.key}`}
                         className={inputClass}
                         value={r.target}
-                        onChange={(e) => update(r.key, { target: e.target.value, include: true, ...proposal(r.source, e.target.value, lots) })}
+                        onChange={(e) => update(r.key, { target: e.target.value, include: true, ...proposal(r.source, e.target.value, lots, rows.flatMap((x) => (x.key === r.key ? [] : [x.target]))) })}
                       >
                         {options}
                       </select>
                     </Field>
-                    <Field
-                      label={`Miktar (${r.unit})`}
-                      htmlFor={`paste-qty-${r.key}`}
-                      hint={r.kept && r.source.quantity !== null ? `Notta ${formatQuantity(r.source.quantity, r.source.unit ?? "adet")} yazıyor, paket boyutu bilinmiyor: kayıttaki miktar kaldı.` : undefined}
-                    >
-                      <TextInput id={`paste-qty-${r.key}`} inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} />
-                    </Field>
+                    {datesOnly && lot ? null : (
+                      <Field
+                        label={`Miktar (${r.unit})`}
+                        htmlFor={`paste-qty-${r.key}`}
+                        hint={r.kept && r.source.quantity !== null ? `Notta ${formatQuantity(r.source.quantity, r.source.unit ?? "adet")} yazıyor, paket boyutu bilinmiyor: kayıttaki miktar kaldı.` : undefined}
+                      >
+                        <TextInput id={`paste-qty-${r.key}`} inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} />
+                      </Field>
+                    )}
                     <Field
                       label="Son tarih"
                       htmlFor={`paste-date-${r.key}`}
@@ -366,6 +405,12 @@ export function PasteApp({ today, ai, catalog, locations }: { today: string; ai:
                     </Field>
                     <p className="text-sm break-words text-muted-foreground sm:col-span-2">Nottaki satır: {r.source.text}</p>
                   </div>
+                ) : null}
+                {r.split && !r.split.matches && lot ? (
+                  <p className="mt-3 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm sm:ml-8" data-testid="paste-split">
+                    Bu ürün stokta {r.split.others.length + 1} ayrı kayıtta, toplam {formatQuantity(r.split.total, lot.unit)}; notla tutmuyor. Yalnızca bu kayda tarih yazılır, miktarlar değişmez. Envanter’de kayıtları
+                    birleştirip notu yeniden okutabilirsiniz.
+                  </p>
                 ) : null}
                 {r.include && r.date && r.date < today ? <p className="mt-1 pl-8 text-sm font-medium text-destructive">Bu tarih geçmiş.</p> : null}
               </li>
