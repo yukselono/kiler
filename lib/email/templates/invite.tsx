@@ -22,7 +22,7 @@ export function InviteEmail({
       <Button href={url} style={buttonStyle}>
         Daveti kabul et
       </Button>
-      <Text style={{ ...textStyle, color: colors.muted, fontSize: 13, marginTop: 16 }}>Bağlantı 7 gün geçerlidir.</Text>
+      <Text style={{ ...textStyle, color: colors.muted, fontSize: 14, margin: "16px 0 0" }}>Bağlantı 7 gün geçerlidir.</Text>
     </EmailLayout>
   );
 }

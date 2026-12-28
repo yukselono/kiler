@@ -3,7 +3,7 @@
  * başarısız gönderimin geri alınması, toplu belirteç ekleme, List-Unsubscribe başlıkları, engellenen adresler.
  */
 import type { PGlite } from "@electric-sql/pglite";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { render, toPlainText } from "react-email";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/lib/db/client";
@@ -239,6 +239,30 @@ describe("dispatchHousehold: yeni hane", () => {
 });
 
 describe("haftalık özet: tüketim planı (SPEC §5.21)", () => {
+  it("yapılacak iş miktarla değil \"Yapılacak\" diye yazılır; \"Gördüm\" denmiş ürün yeniden hatırlatılmaz", async () => {
+    const ctx = await makeAlertingHousehold(db);
+    await db.update(schema.lot).set({ catalogItemId: await catalogId(db, "baklagil-konservesi"), dateType: "TETT", expiresOn: "2027-03-31", quantity: 6, unit: "kutu" }).where(eq(schema.lot.id, ctx.lotId));
+    await evaluateHousehold(db, ctx.householdId, { now: NOW });
+    await db.update(schema.alert).set({ state: "acknowledged" }).where(and(eq(schema.alert.householdId, ctx.householdId), eq(schema.alert.rule, "USE_SOON")));
+    await db.insert(schema.alert).values({
+      householdId: ctx.householdId,
+      rule: "BELOW_TARGET",
+      subjectType: "target",
+      subjectId: `${ctx.planId}:is`,
+      threshold: "80",
+      severity: "low",
+      channel: "digest",
+      title: "Hedefin altında: Buluşma yerini yaz",
+      payload: { planId: ctx.planId, planName: "Ev (14 gün)", name: "Buluşma yerini yaz", current: 0, target: 1, gap: 1, unit: "görev", message: "Karşılanma %0: 0 / 1 görev (Ev (14 gün))." },
+    });
+    await db.update(schema.alert).set({ state: "resolved" }).where(and(eq(schema.alert.householdId, ctx.householdId), eq(schema.alert.rule, "BELOW_TARGET"), ne(schema.alert.subjectId, `${ctx.planId}:is`)));
+    await dispatchHousehold(db, ctx.householdId, NOW);
+    const text = toPlainText(await render(mail.sent.find((m) => m.kind === "digest")!.react));
+    expect(text).toMatch(/Buluşma yerini yaz\s+Yapılacak/);
+    expect(text).not.toContain("görev");
+    expect(text).not.toContain("6 kutu");
+  });
+
   it("tüketmeye başlanacak ürün haftada bir özete girer, anlık e-posta üretmez; konu satırında sayısı yazar", async () => {
     const ctx = await makeAlertingHousehold(db);
     await db.delete(schema.lot).where(eq(schema.lot.id, ctx.lotId));
@@ -259,8 +283,15 @@ describe("haftalık özet: tüketim planı (SPEC §5.21)", () => {
     expect(digests()).toHaveLength(1);
     expect(digests()[0].subject).toContain("1 ürünün zamanı geldi");
     const text = toPlainText(await render(digests()[0].react));
-    expect(text).toContain("Tüketmeye başlayın");
-    expect(text).toContain("6 kutu · TETT Mar 2027");
+    expect(text).toContain("Şimdi bunları tüketin");
+    expect(text).toMatch(/6 kutu\s+Son tarih Mar 2027/);
+    // Tüketilecekler en üstte: hazırlık ve eksiklerden önce
+    const order = ["Tarihi geçenler", "Şimdi bunları tüketin", "Hazırlık", "Hedefin altında"].map((t) => text.indexOf(t)).filter((i) => i >= 0);
+    expect(order.length).toBeGreaterThanOrEqual(2);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(text.indexOf("Şimdi bunları tüketin")).toBe(order[0]);
+    // Ham tarih ("2027-03-31") ve uzun çizgi yok
+    expect(text.replace(/https?:\S+/g, "")).not.toMatch(/\d{4}-\d{2}-\d{2}|—/);
     expect(instantMails().every((m) => !m.subject.includes("tüketmeye"))).toBe(true);
 
     // Ertesi gün yinelenmez, bir sonraki özet gününde yeniden hatırlatılır

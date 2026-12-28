@@ -6,6 +6,8 @@
 import type { Priority } from "@/lib/engine/types";
 
 export const TASK_CATEGORY = "Yapılacak";
+/** Yapılacak işlerin birimi: "0 / 1 görev" yerine "Yapılacak" yazılır */
+export const TASK_UNIT = "görev";
 
 /** Genel katalogda mağazadan alınmayan, hazırlanan kalemler. */
 const PREPARED_SLUGS: ReadonlySet<string> = new Set(["nakit-para", "belge-kopyalari", "telefon-listesi"]);

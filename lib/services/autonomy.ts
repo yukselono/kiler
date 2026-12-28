@@ -4,10 +4,11 @@
  *
  * Haftalık özete eklemek için (koordinatör notu):
  *   const rows = await getAutonomy(db, model, today);
- *   const lines = autonomyDigestLines(rows);  // ["Ev planı (14 gün): Stok yaklaşık 4,9 gün yeter; ilk biten: su. …"]
+ *   const autonomy = autonomyDigest(rows);  // [{ plan: "Ev planı", planDays: 14, days: 4.9, limiting: "su", … }]
  */
 import type { Db } from "@/lib/db/client";
 import type { Plan } from "@/lib/db/schema";
+import type { DigestAutonomy } from "@/lib/email/templates/alerts";
 import { autonomyNeeds, computeAutonomy, type AutonomyResult } from "@/lib/engine/autonomy";
 import type { LotInput } from "@/lib/engine/types";
 import { activePlans, buildEngineInput, type HouseholdModel, toCatalogItemInput, toPlanInput } from "./model";
@@ -44,7 +45,13 @@ export async function getAutonomy(db: Db, model: HouseholdModel, today: string):
     .sort((a, b) => Number(a.plan.evacuation) - Number(b.plan.evacuation));
 }
 
-/** Haftalık özet için düz metin satırları (saf). */
-export function autonomyDigestLines(rows: readonly PlanAutonomy[]): string[] {
-  return rows.map((r) => `${r.plan.name} (${r.plan.days} gün): ${r.result.reason}`);
+/** Haftalık özetin "Kaç gün dayanırız?" göstergesi (saf). */
+export function autonomyDigest(rows: readonly PlanAutonomy[]): DigestAutonomy[] {
+  return rows.map(({ plan, result: r }) => ({
+    plan: plan.name,
+    planDays: plan.days,
+    days: r.days,
+    limiting: r.resources.find((x) => x.key === r.limiting)?.label.toLocaleLowerCase("tr") ?? null,
+    reason: r.reason,
+  }));
 }

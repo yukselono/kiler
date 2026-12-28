@@ -342,7 +342,7 @@ Son güne yakın gelen uyarı, birden çok paketi bitirmeye yetmez. Bu yüzden h
 - **Yetişmeyecek miktar:** "daha sık kullanın ya da bir kısmını bağışlayın" denir.
 - **Değiştirilen ürün (ilaç, pil, filtre):** miktardan bağımsız, 60 gün kala "yenisini alın".
 - **Pano:** her satır bir lot; çubuk bugünden son tarihe uzanır, koyu bölümü tüketme zamanıdır (en çok 36 ay). Eksen karekökle açılır (işaretler: 1, 3, 6 ay, 1, 2 yıl), yakın tarihler daha geniş yer kaplar. Altında "Tüketin ve yenileyin" ("Listeye ekle" yenisini listeye yazar) ve sıradakiler. "Gördüm" denen ya da ertelenen uyarı, son 30 güne kadar burada da görünmez.
-- **E-posta:** haftalık özetin "Tüketmeye başlayın" bölümü; konu satırında zamanı gelen ürün sayısı yazar.
+- **E-posta:** haftalık özetin en üstündeki "Şimdi bunları tüketin" listesi (§7.4); konu satırında zamanı gelen ürün sayısı yazar.
 
 ---
 
@@ -592,7 +592,16 @@ Uygulamada aç: https://…/lots?ids=…
 Bildirim ayarları · Abonelikten çık
 ```
 
-Haftalık özet bölümleri: hazırlık skoru (geçen haftaya göre değişim), tarihi yaklaşanlar, tüketmeye başlanacaklar, kritik eksikler, zamanı gelen kontroller, mevsim kartı, "önce bunu tüket" listesi.
+Haftalık özet, "önce neyi kullanmalı?" sorusuyla başlar. Sıra (`lib/email/digest.ts`, `lib/email/templates/alerts.tsx`):
+
+1. Deprem (varsa).
+2. **Tarihi geçenler**, ne yapılacağıyla.
+3. **Şimdi bunları tüketin:** tüketme zamanı gelen (`USE_SOON`, `EXPIRY_SOON`) ya da 30 gün içinde dolan ürünler; son tarihe göre, en çok 8. "Gördüm" denmiş ürün son 30 güne kadar yeniden hatırlatılmaz.
+4. **Sıradakiler:** başlama gününe göre, listeyi 5 satıra tamamlar. Zamanı gelen yoksa başlık "Önce bunları tüketin" olur; e-posta her hafta sırayı söyler.
+5. Hazırlık (geçen haftaya göre değişim) ve dayanma süresi (ilk biten kaynak).
+6. Yenisi alınacaklar (ilaç, pil), kritik eksikler, acil çanta, kontroller, mevsim, hedefin altında kalanlar, diğer.
+
+Tüketim listesi panodaki tarih çizelgesiyle aynı hesaptır (§5.21) ve her ürün bir kez geçer. Satırın solunda kalan süre büyük yazılır; renk (geçti, şimdi, sırada) yazıyı destekler, tek başına bilgi taşımaz. Eksikler ad ve "mevcut / hedef" satırıdır; yapılacak işte miktar yerine "Yapılacak" yazar. Şablonlar tablo ve satır içi stille çizilir, düğmeler 44 px'tir, düz metin hali de aynı sırayla okunur.
 
 - **E-postadaki düğmeler:** İmzalı, tek kullanımlık, 7 gün geçerli bağlantılar. Tehlikeli olmayan işlemler (tüketildi, ertele, listeye ekle) girişsiz yapılabilir; silme ya da paylaşım gibi işlemler giriş ister.
 - Her e-postada abonelikten çıkma bağlantısı; kişisel bildirim ayarları.

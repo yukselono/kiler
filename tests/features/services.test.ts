@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
-import { autonomyDigestLines, getAutonomy } from "@/lib/services/autonomy";
+import { autonomyDigest, getAutonomy } from "@/lib/services/autonomy";
 import { getFamilyCard, getQuakeContext, loadFamilyCardForExport, saveFamilyCard, setFamilyCardCheck } from "@/lib/services/family-card";
 import { loadHouseholdModel } from "@/lib/services/model";
 import { buildOutageKit } from "@/lib/services/outage";
@@ -134,8 +134,9 @@ describe("özerklik servisi ve kesinti kiti", () => {
     const water = rows[0].result.resources.find((r) => r.key === "water");
     expect(water?.stock).toBe(13); // evde kalınırsa çantadaki su da kullanılır (motorun kuralı)
     expect(rows[1].result.resources.find((r) => r.key === "water")?.stock).toBe(3); // çanta: yalnızca çantadakiler
-    const lines = autonomyDigestLines(rows);
-    expect(lines[0]).toMatch(/^Ev \(14 gün\) \(90 gün\): Stok yaklaşık/);
+    const digest = autonomyDigest(rows);
+    expect(digest[0]).toMatchObject({ plan: "Ev (14 gün)", planDays: 90, days: rows[0].result.days });
+    expect(digest[0].reason).toMatch(/^Stok yaklaşık/);
   });
 
   it("kit: ihtiyaçlar, kişi başı pay, yalnızca ilgili kalemler", async () => {

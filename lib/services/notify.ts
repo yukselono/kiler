@@ -20,9 +20,10 @@
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { type InstantDecision, instantDecision, isDigestDue } from "@/lib/alerts";
+import { type InstantDecision, instantDecision, isDigestDue, type StockPayload } from "@/lib/alerts";
 import { badgeCount } from "@/lib/alerts/badge";
-import { addDays, isoDate, todayInTz } from "@/lib/dates";
+import { TASK_UNIT } from "@/lib/catalog/buyable";
+import { addDays, formatDateTr, isoDate, todayInTz } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import {
   type AlertRow,
@@ -38,15 +39,18 @@ import {
   user,
 } from "@/lib/db/schema";
 import { sendEmail } from "@/lib/email/send";
-import { autonomyDigestLines, getAutonomy } from "@/lib/services/autonomy";
-import { type DigestSection, DigestEmail, type EmailAlertItem, InstantAlertEmail } from "@/lib/email/templates/alerts";
+import { digestSubject, digestUse, remainingTile, tidyTitle } from "@/lib/email/digest";
+import { DigestEmail, type DigestAutonomy, type DigestSection, type EmailAlertItem, type EmailLine, InstantAlertEmail } from "@/lib/email/templates/alerts";
+import { buildUsePlan } from "@/lib/inventory/use-plan";
+import { autonomyDigest, getAutonomy } from "@/lib/services/autonomy";
 import { emailActionKey, env } from "@/lib/env";
 import { formatNumber } from "@/lib/i18n/tr";
 import { resolveNotify } from "@/lib/notify";
 import { type PushConfig, pushConfig } from "@/lib/push/send";
-import { consumeFirst, listLots } from "./inventory";
+import { listLots } from "./inventory";
 import { loadHouseholdModel, primaryPlan } from "./model";
 import { alertPushMessage, deliverPush, subscriptionsForHousehold } from "./push";
+import { loadUseRates, planSettingsOf } from "./use-rates";
 
 const DAY_MS = 86_400_000;
 /** Tek kullanımlık düğmeler (tüketildi, ertele, listeye ekle) */
@@ -146,6 +150,19 @@ async function releaseDispatch(db: Db, householdId: string, slot: string) {
 
 function alertMessage(a: AlertRow): string | null {
   return typeof a.payload?.message === "string" ? a.payload.message : null;
+}
+
+/** Eksik kalem satırı: "Kâğıt mendil … 0 / 6 kutu". Yapılacak işte miktar anlamsızdır. */
+function stockLine(a: AlertRow, showPlan: boolean): EmailLine {
+  const p = (a.payload ?? {}) as Partial<StockPayload>;
+  if (!p.name || p.target === undefined) return { label: a.title, value: "" };
+  // Mesajın plan adından sonrası, stokta olup sayılmayan miktarın açıklamasıdır (ör. valf tipi)
+  const extra = alertMessage(a)?.split(`(${p.planName}).`)[1]?.trim();
+  return {
+    label: p.name,
+    value: p.unit === TASK_UNIT ? "Yapılacak" : `${formatNumber(p.current ?? 0, 2)} / ${formatNumber(p.target, 2)} ${p.unit ?? ""}`.trim(),
+    note: [showPlan ? p.planName : null, extra].filter(Boolean).join(" · ") || null,
+  };
 }
 
 function alertActions(a: AlertRow, userId: string, now: Date, tokens: ActionTokenRow[]) {
@@ -323,21 +340,24 @@ export async function dispatchHousehold(db: Db, householdId: string, now = new D
           const critical = toSend.filter((a) => a.rule === "MISSING_CRITICAL");
           const others = toSend.filter((a) => a.rule !== "MISSING_CRITICAL").slice(0, 15);
           const tokens: ActionTokenRow[] = [];
-          const items: EmailAlertItem[] = others.map((a) => ({
-            title: a.title,
-            message: alertMessage(a),
-            severity: a.severity,
-            actions: alertActions(a, u.id, now, tokens),
-          }));
+          const items: EmailAlertItem[] = others.map((a) => {
+            const daysLeft = a.payload?.daysLeft;
+            return {
+              title: tidyTitle(a.title),
+              message: alertMessage(a),
+              severity: a.severity,
+              actions: alertActions(a, u.id, now, tokens),
+              tile: typeof daysLeft === "number" ? remainingTile(daysLeft, daysLeft < 0 ? "expired" : "now") : undefined,
+            };
+          });
           if (critical.length) {
-            const lines = critical.slice(0, 12).map((a) => {
-              const p = a.payload as { name?: string; gap?: number; unit?: string; planName?: string };
-              return `• ${p.name ?? a.title} — eksik ${formatNumber(p.gap ?? 0, 2)} ${p.unit ?? ""}${p.planName ? ` (${p.planName})` : ""}`;
-            });
-            if (critical.length > 12) lines.push(`ve ${critical.length - 12} kalem daha`);
+            const plans = new Set(critical.map((a) => a.payload?.planId));
+            const lines = critical.slice(0, 12).map((a) => stockLine(a, plans.size > 1));
+            if (critical.length > 12) lines.push({ label: `ve ${critical.length - 12} kalem daha`, value: "" });
             items.unshift({
               title: critical.length === 1 ? critical[0].title : `Kritik eksikler (${critical.length})`,
-              message: lines.join("\n"),
+              message: critical.length === 1 ? alertMessage(critical[0]) : null,
+              lines: critical.length === 1 ? undefined : lines,
               severity: "high",
               actions: [{ label: "Eksikleri gör ve listeye ekle", href: `${env.appUrl}/plan?goster=kritik` }],
             });
@@ -456,17 +476,17 @@ async function revertDeliveries(db: Db, alerts: AlertRow[], userId: string, chan
   });
 }
 
-const SECTION_RULES: { title: string; rules: string[] }[] = [
-  { title: "Deprem", rules: ["QUAKE_NEARBY"] },
-  { title: "Tarihi geçenler", rules: ["EXPIRED_STT", "EXPIRED_SKT", "EXPIRED_TETT"] },
-  { title: "Tarihi yaklaşanlar", rules: ["EXPIRY_SOON"] },
-  { title: "Tüketmeye başlayın", rules: ["USE_SOON"] },
-  { title: "Kritik eksikler", rules: ["MISSING_CRITICAL"] },
-  { title: "Acil çanta", rules: ["BAG_PACK"] },
-  { title: "Zamanı gelen kontroller", rules: ["CHECK_DUE"] },
-  { title: "Mevsim ve hava durumu", rules: ["SEASON_WINTER", "SEASON_SUMMER", "LOCATION_RISK", "FROST_FORECAST", "HEAT_FORECAST", "STORM_FORECAST"] },
-  { title: "Diğer", rules: ["CHILD_REACH", "AGE_MILESTONE", "ORDER_DUE", "NO_DATE", "BELOW_TARGET"] },
+/** Tüketim listesi dışındaki bölümler. `stock`: ad ve miktar satırı; diğerleri başlık ve açıklama. */
+const SECTION_RULES: { title: string; rules: string[]; max: number; stock?: boolean; urgent?: boolean }[] = [
+  { title: "Deprem", rules: ["QUAKE_NEARBY"], max: 8, urgent: true },
+  { title: "Kritik eksikler", rules: ["MISSING_CRITICAL"], max: 8, stock: true },
+  { title: "Acil çanta", rules: ["BAG_PACK"], max: 8 },
+  { title: "Zamanı gelen kontroller", rules: ["CHECK_DUE"], max: 8 },
+  { title: "Mevsim ve hava durumu", rules: ["SEASON_WINTER", "SEASON_SUMMER", "LOCATION_RISK", "FROST_FORECAST", "HEAT_FORECAST", "STORM_FORECAST"], max: 8 },
+  { title: "Hedefin altında", rules: ["BELOW_TARGET"], max: 5, stock: true },
+  { title: "Diğer", rules: ["CHILD_REACH", "AGE_MILESTONE", "ORDER_DUE", "NO_DATE"], max: 5 },
 ];
+const USE_RULES = ["USE_SOON", "EXPIRY_SOON", "EXPIRED_STT", "EXPIRED_SKT", "EXPIRED_TETT"];
 
 /** Haftalık özet içeriği; gösterilecek bir şey yoksa null. Veritabanına yazmaz. */
 async function buildDigest(
@@ -480,7 +500,7 @@ async function buildDigest(
 ) {
   const today = todayInTz(hh.timezone, now);
   const globalItems = globalCatalog ? await globalCatalog() : undefined;
-  const [model, lots] = await Promise.all([loadHouseholdModel(db, hh.id, { globalItems }), listLots(db, hh.id, today)]);
+  const [model, lots, rates] = await Promise.all([loadHouseholdModel(db, hh.id, { globalItems }), listLots(db, hh.id, today), loadUseRates(db, hh.id)]);
   const plan = primaryPlan(model);
   let score: number | null = null;
   let criticalScore: number | null = null;
@@ -498,39 +518,62 @@ async function buildDigest(
       if (weekAgo) delta = snaps[0].score - weekAgo.score;
     }
   }
+  const usePlan = buildUsePlan(
+    lots.map((r) => ({
+      id: r.lot.id,
+      slug: r.item.slug,
+      name: r.title,
+      category: r.item.category,
+      quantity: r.lot.quantity,
+      unit: r.lot.unit,
+      kcalPerPack: r.product?.kcalPerPack ?? r.item.kcalPerPack,
+      dateType: r.lot.dateType,
+      expiry: r.effectiveExpiry,
+    })),
+    today,
+    planSettingsOf(model, today, rates),
+  );
+  const use = digestUse(lots, usePlan, alerts);
+  const listed = new Set([...use.expired.rows, ...use.now.rows, ...use.replace.rows].map((r) => r.lotId));
+  const included = alerts.filter((a) => USE_RULES.includes(a.rule) && a.subjectId && listed.has(a.subjectId));
+
+  const urgent: DigestSection[] = [];
   const sections: DigestSection[] = [];
-  const included: AlertRow[] = [];
   for (const s of SECTION_RULES) {
     const rows = alerts.filter((a) => s.rules.includes(a.rule));
-    const shown = rows.slice(0, s.title === "Diğer" ? 5 : 8);
+    if (!rows.length) continue;
+    const shown = rows.slice(0, s.max);
     included.push(...shown);
-    const items: EmailAlertItem[] = shown.map((a) => ({ title: a.title, message: alertMessage(a), severity: a.severity, actions: [] }));
-    sections.push({ title: s.title, items, more: rows.length - shown.length || undefined });
+    const plans = new Set(rows.map((a) => a.payload?.planId));
+    (s.urgent ? urgent : sections).push({
+      title: s.title,
+      more: rows.length - shown.length || undefined,
+      ...(s.stock
+        ? { lines: shown.map((a) => stockLine(a, plans.size > 1)) }
+        : { items: shown.map((a) => ({ title: tidyTitle(a.title), message: alertMessage(a), severity: a.severity, actions: [] })) }),
+    });
   }
   // Özet asıl içeriği; dayanıklılık hesabı başarısız olursa özet yine gönderilir.
   const autonomy = await getAutonomy(db, model, today)
-    .then(autonomyDigestLines)
-    .catch(() => [] as string[]);
-  const first = consumeFirst(lots, 5).map(
-    (r) => `${r.title} — ${formatNumber(r.lot.quantity, 2)} ${r.lot.unit}${r.location ? ` — ${r.location.name}` : ""}${r.effectiveExpiry ? ` — ${r.effectiveExpiry}` : ""}`,
-  );
-  if (score === null && !included.length && !first.length) return null;
+    .then(autonomyDigest)
+    .catch(() => [] as DigestAutonomy[]);
+  if (score === null && !included.length && !use.now.rows.length && !use.next.length) return null;
   const unsubscribe = newActionToken({ householdId: hh.id, userId: u.id, alertId: null, action: "unsubscribe" }, now);
-  const toUse = alerts.filter((a) => a.rule === "USE_SOON" || a.rule === "EXPIRY_SOON").length;
   return {
-    subject: `[Kiler] Haftalık özet${toUse ? ` — ${toUse} ürünün zamanı geldi` : ""}${score != null ? ` — hazırlık %${Math.round(score * 100)}` : ""}`,
+    subject: digestSubject(use, score),
     included,
     unsubscribe,
     react: DigestEmail({
       householdName: hh.name,
+      dateText: formatDateTr(today),
       score,
       criticalScore,
       delta,
-      planName: plan?.name ?? null,
+      use,
+      urgent,
       sections,
-      consumeFirst: first,
       autonomy,
-      appUrl: `${env.appUrl}/pano`,
+      baseUrl: env.appUrl,
       settingsUrl,
       unsubscribeUrl: unsubscribe.url,
     }),
