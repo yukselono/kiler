@@ -7,20 +7,16 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { SetupState } from "@/lib/services/setup";
+import { cardTitle, startCard } from "./pano-card";
 import { DismissSetupButton } from "./setup-dismiss";
 
 export function SetupChecklist({ state }: { state: SetupState }) {
   const total = state.steps.length;
   return (
-    // İç boşluk ve köşe PanoCard ile aynı; açık temada çizgi yer kaplamaz, yazılar alttaki kartlarla aynı hizada başlar
-    <section
-      aria-labelledby="setup-title"
-      className="space-y-3 rounded-[1.375rem] bg-primary/10 p-4 ring-1 ring-primary/40 ring-inset md:py-5 lg:p-6 dark:border dark:border-primary/40 dark:ring-0"
-      data-testid="setup"
-    >
+    <section aria-labelledby="setup-title" className={startCard} data-testid="setup">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 id="setup-title" className="font-semibold">
+          <h2 id="setup-title" className={cardTitle}>
             İlk adımlar
           </h2>
           <p className="text-sm text-muted-foreground">

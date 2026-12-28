@@ -13,7 +13,7 @@ import { DateTimeline } from "@/components/dashboard/date-timeline";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
 import { FoodFactsLoader } from "@/components/dashboard/food-facts-loader";
 import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
-import { CardHead, headLink, PanoCard } from "@/components/dashboard/pano-card";
+import { CardHead, cardTitle, headLink, PanoCard, startCard } from "@/components/dashboard/pano-card";
 import { QuickAdd } from "@/components/dashboard/quick-add";
 import { SetupChecklist } from "@/components/dashboard/setup-checklist";
 import { SupplyHero } from "@/components/dashboard/supply-hero";
@@ -167,8 +167,8 @@ export default async function DashboardPage() {
       {setup?.visible ? (
         <SetupChecklist state={setup} />
       ) : d.lotCount === 0 ? (
-        <section className="space-y-3 rounded-lg border border-primary/40 bg-primary/10 p-4" data-testid="stock-intro">
-          <h2 className="font-semibold">Stoğunuzu girin</h2>
+        <section className={startCard} data-testid="stock-intro">
+          <h2 className={cardTitle}>Stoğunuzu girin</h2>
           <p className="text-sm">
             Skor, elinizdeki ürünlerle hedefler karşılaştırılarak hesaplanır. Evde dolaşırken tur modunu kullanın ya da mevcut tablonuzu içe aktarın.
           </p>
