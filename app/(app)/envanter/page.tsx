@@ -80,7 +80,8 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
           description={`${rows.length} lot`}
           action={
             <div className="flex gap-2">
-              <div className="hidden gap-2 lg:flex">
+              {/* Kenar menüsüyle ancak 1280 px'te sığar; daha darda "⋯" menüsünde */}
+              <div className="hidden gap-2 xl:flex">
                 {writable ? (
                   <Button asChild variant="ghost" className="h-11">
                     <Link href="/envanter/metin">

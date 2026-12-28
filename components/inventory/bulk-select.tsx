@@ -71,10 +71,10 @@ export function HideWhileSelecting({ children }: { children: ReactNode }) {
   return useContext(BulkContext)?.selecting ? null : children;
 }
 
-/** Telefonda başlığın "⋯" menüsü: seyrek kullanılan işler. Geniş ekranda aynı bağlantılar açıkta durur. */
+/** Telefonda ve dar pencerede başlığın "⋯" menüsü: seyrek kullanılan işler. Geniş ekranda aynı bağlantılar açıkta durur. */
 export function InventoryMenu({ writable }: { writable: boolean }) {
   return (
-    <MoreMenu label="Diğer işlemler" testId="inventory-menu" className="lg:hidden">
+    <MoreMenu label="Diğer işlemler" testId="inventory-menu" className="xl:hidden">
       {writable ? (
         <MoreMenuItem asChild>
           <Link href="/envanter/metin" data-testid="paste-link">
