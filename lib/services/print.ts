@@ -9,6 +9,7 @@ import type { PlanInput } from "@/lib/engine/types";
 import { formatLotDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/i18n/tr";
 import { effectiveExpiry } from "@/lib/inventory/status";
+import { productTitle } from "@/lib/inventory/title";
 import type { PrintBagItem, PrintInventoryLocation } from "@/lib/print/documents";
 import { buildEngineInput, type HouseholdModel, loadHouseholdModel, toCatalogItemInput } from "./model";
 import { getPlanStock, loadStockLots } from "./targets";
@@ -37,7 +38,7 @@ export async function loadInventoryPrint(db: Db, householdId: string): Promise<P
   for (const r of rows) {
     const exp = effectiveExpiry(r.lot);
     const fromOpening = exp != null && exp !== r.lot.expiresOn;
-    const title = r.productName ? [r.brand, r.productName].filter(Boolean).join(" ") : r.itemName;
+    const title = r.productName ? productTitle({ brand: r.brand, name: r.productName }) : r.itemName;
     const notes = [STATUS_NOTE[r.lot.status], fromOpening ? "açıldıktan sonraki süre" : null, r.lot.note].filter(Boolean).join(" · ") || null;
     const row = {
       title,

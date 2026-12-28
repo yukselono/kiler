@@ -38,6 +38,7 @@ import {
   type TargetRow,
 } from "@/lib/db/schema";
 import { checkKindLabel } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 import { safeErrorMessage } from "@/lib/observability";
 import { activePlans, type HouseholdModel, loadHouseholdModel } from "./model";
 import { findProvince } from "@/data/provinces.tr";
@@ -80,7 +81,7 @@ export async function buildAlertState(
   const lots: AlertLot[] = lotRows.map(({ lot: l, item, product: p }) => ({
     id: l.id,
     slug: item.slug,
-    name: p ? [p.brand, p.name].filter(Boolean).join(" ") || item.name : item.name,
+    name: p ? productTitle(p) || item.name : item.name,
     category: item.category,
     quantity: l.quantity,
     unit: l.unit,

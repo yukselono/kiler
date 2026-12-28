@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { auditLog, catalogItem, check, location, lot, product, user } from "@/lib/db/schema";
 import { dateStatus, type DateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
+import { productTitle } from "@/lib/inventory/title";
 
 export interface InventoryFilters {
   category?: string | null;
@@ -39,7 +40,7 @@ export async function listLots(db: Db, householdId: string, today: string, f: In
       const status = dateStatus(r.lot, today);
       return {
         ...r,
-        title: r.product ? [r.product.brand, r.product.name].filter(Boolean).join(" ") : r.item.name,
+        title: r.product ? productTitle(r.product) : r.item.name,
         dateStatus: status,
         daysLeft: daysLeft(r.lot, today),
         effectiveExpiry: effectiveExpiry(r.lot),

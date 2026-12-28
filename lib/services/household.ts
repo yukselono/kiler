@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { findProvince } from "@/data/provinces.tr";
-import { annualDate, parseIso } from "@/lib/dates";
+import { annualDate, normalizeTr, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { check, device, household, location, membership, person, pet, plan } from "@/lib/db/schema";
 import { withoutHealthData } from "@/lib/person-fields";
@@ -15,6 +15,9 @@ import { personSchema, petSchema, placeSchema, planSchema, locationSchema, type 
 import { hasHealthConsent } from "./consent";
 import { drillCheckValues } from "./drill";
 import { recomputeTargets } from "./targets";
+
+/** Bir hanenin en çok konumu */
+export const MAX_LOCATIONS = 100;
 
 export function newQrToken() {
   return randomBytes(16).toString("base64url");
@@ -300,6 +303,15 @@ export async function upsertLocation(db: Db, householdId: string, raw: LocationF
     .returning({ id: location.id });
   if (needsFreezeTest) await ensureFreezeTest(db, householdId, row.id, today);
   return row.id;
+}
+
+/** Taşırken yazılan konum: aynı adlı konum varsa o, yoksa yeni konum. Hane sınırdaysa null. */
+export async function openLocation(db: Db, householdId: string, raw: Pick<LocationForm, "name" | "heated">, today: string): Promise<string | null> {
+  const l = locationSchema.parse(raw);
+  const all = await db.select({ id: location.id, name: location.name }).from(location).where(eq(location.householdId, householdId));
+  const same = all.find((x) => normalizeTr(x.name).trim() === normalizeTr(l.name).trim());
+  if (same) return same.id;
+  return all.length >= MAX_LOCATIONS ? null : upsertLocation(db, householdId, l, today);
 }
 
 export async function deleteLocation(db: Db, householdId: string, locationId: string) {

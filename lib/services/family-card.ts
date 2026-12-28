@@ -15,6 +15,7 @@ import {
   type QuakeContext,
   type QuakeCheckId,
 } from "@/lib/family-card/types";
+import { productTitle } from "@/lib/inventory/title";
 import { storageRisks } from "@/lib/season/sensitivities";
 
 /* ------------------------------------------------------------------ */
@@ -168,7 +169,7 @@ export async function getQuakeContext(db: Db, householdId: string): Promise<Quak
     if (!loc) continue;
     const risks = storageRisks({ sensitivities: r.sensitivities ?? [], maxStorageC: r.maxStorageC }, loc, null);
     if (!risks.some((x) => x.kind === "heavy")) continue;
-    const title = r.productName ? [r.brand, r.productName].filter(Boolean).join(" ") : r.itemName;
+    const title = r.productName ? productTitle({ brand: r.brand, name: r.productName }) : r.itemName;
     const key = `${title}\u0000${loc.id}`;
     if (seen.has(key)) continue;
     seen.add(key);

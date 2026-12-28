@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { completeCheckAction, consumeLotAction, updateLotAction } from "@/app/(app)/envanter/actions";
-import { NativeSelect, TextInput } from "@/components/app/form";
+import { TextInput } from "@/components/app/form";
 import { parseDecimal } from "@/components/app/household-editors";
 import { type UndoOptions, useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { ActionResult } from "@/lib/actions/result";
+import { MoveDrawer } from "./move-drawer";
 
 export function LotActions({
   lotId,
@@ -33,7 +34,6 @@ export function LotActions({
   const { pending, run: runAction } = useAction();
   const [drawer, setDrawer] = useState<null | "partial" | "move">(null);
   const [amount, setAmount] = useState("1");
-  const [target, setTarget] = useState(locationId ?? "");
   const inactive = ["consumed", "discarded", "donated"].includes(status);
 
   function run(fn: () => Promise<ActionResult<unknown>>, ok: string, opts: { back?: boolean; undo?: UndoOptions } = {}) {
@@ -111,7 +111,25 @@ export function LotActions({
         </Button>
       </div>
 
-      <Drawer open={drawer !== null} onOpenChange={(o) => !o && setDrawer(null)}>
+      <MoveDrawer
+        open={drawer === "move"}
+        onOpenChange={(o) => !o && setDrawer(null)}
+        title="Nereye taşındı?"
+        locations={locations}
+        current={locationId}
+        pending={pending}
+        onMove={(t) =>
+          run(
+            async () => {
+              const to = await t.resolve();
+              return to.ok ? updateLotAction(lotId, { locationId: to.data }, version) : to;
+            },
+            t.created ? `Taşındı: ${t.created}` : "Taşındı.",
+          )
+        }
+      />
+
+      <Drawer open={drawer === "partial"} onOpenChange={(o) => !o && setDrawer(null)}>
         <DrawerContent>
           {drawer === "partial" ? (
             <>
@@ -135,20 +153,6 @@ export function LotActions({
                   }}
                 >
                   Kaydet
-                </Button>
-              </DrawerFooter>
-            </>
-          ) : drawer === "move" ? (
-            <>
-              <DrawerHeader>
-                <DrawerTitle>Nereye taşındı?</DrawerTitle>
-              </DrawerHeader>
-              <div className="px-4">
-                <NativeSelect aria-label="Yeni konum" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Konum yok" options={locations.map((l) => ({ value: l.id, label: l.name }))} />
-              </div>
-              <DrawerFooter>
-                <Button className="h-12" disabled={pending} onClick={() => run(() => updateLotAction(lotId, { locationId: target || null }, version), "Taşındı.")}>
-                  Taşı
                 </Button>
               </DrawerFooter>
             </>

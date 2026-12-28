@@ -6,6 +6,7 @@ import { DateBadge } from "@/components/app/date-badge";
 import { CheckDoneButton, LotActions } from "@/components/inventory/lot-actions";
 import { LotPager } from "@/components/inventory/lot-pager";
 import { ProductFill } from "@/components/inventory/product-fill";
+import { UnitSizeEditor } from "@/components/inventory/unit-size";
 import { UsePaceEditor } from "@/components/inventory/use-pace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,17 @@ import { canWrite, requireMember } from "@/lib/dal";
 import { formatDateTr, formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import type { CatalogItem } from "@/lib/db/schema";
+import { mergeParams } from "@/lib/engine/params";
 import { checkKindLabel, dateTypeLabel, formatMoney, formatNumber, formatQuantity, lotFieldLabel, lotStatusLabel, priorityLabel, sensitivityLabel } from "@/lib/i18n/tr";
+import { amountText } from "@/lib/inventory/amount-text";
+import { amountParts, lotAmounts } from "@/lib/inventory/amounts";
 import { fillRow, isIncomplete } from "@/lib/inventory/fill";
-import { isFoodRecord } from "@/lib/inventory/food-pack";
+import { isFoodRecord, sizeUnits } from "@/lib/inventory/food-pack";
 import { groupRows } from "@/lib/inventory/order";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
+import { productTitle } from "@/lib/inventory/title";
 import { paceDigits } from "@/lib/inventory/use-rate";
+import { loadFoodFacts } from "@/lib/services/food-facts";
 import { getLotDetail, listLocations, listLots } from "@/lib/services/inventory";
 import { getLotUse } from "@/lib/services/use-rates";
 
@@ -42,18 +48,25 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
   const detail = await getLotDetail(db, ctx.householdId, id);
   if (!detail) notFound();
   const today = todayInTz(ctx.household.timezone);
-  const [locations, use, lots] = await Promise.all([
+  const [locations, use, lots, facts] = await Promise.all([
     listLocations(db, ctx.householdId),
     getLotUse(db, ctx.householdId, id, today),
     listLots(db, ctx.householdId, today),
+    loadFoodFacts(db, ctx.householdId),
   ]);
   const items = groupRows(lots).flatMap(([, rows]) => rows.map((r) => ({ id: r.lot.id, title: r.title, sub: subtitle(r.item) })));
   const locName = new Map(locations.map((l) => [l.id, l.name]));
   const { lot: l, item, product: p, location: loc } = detail;
-  const title = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.name;
+  const title = p ? productTitle(p) : item.name;
   const exp = effectiveExpiry(l);
   const food = isFoodRecord(item, l.unit);
   const incomplete = isIncomplete(detail);
+  const amounts = lotAmounts(detail, { facts, params: mergeParams(ctx.household.params), today });
+  const pack = [p?.packSize ? `${formatNumber(p.packSize, 2)} ${p.packUnit ?? ""}`.trim() : null, p?.kcalPerPack ? `${formatNumber(p.kcalPerPack, 0)} kcal` : null].filter(Boolean).join(" · ");
+  // Tek pakette toplam, aşağıdaki paket bilgisinin aynısıysa yinelenmez
+  const totals = amountParts(amounts);
+  const showTotals = totals.length > 0 && !(l.quantity === 1 && totals.join(" · ").replaceAll("\u00a0", " ") === pack);
+  const units = sizeUnits({ quantity: l.quantity, unit: l.unit, product: p }, item);
   const fill = fillRow(detail);
 
   const fmt = (key: string, value: unknown): string => {
@@ -83,7 +96,30 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
       <dl className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 text-sm">
         <div>
           <dt className="text-muted-foreground">Miktar</dt>
-          <dd className="text-lg font-semibold tabular-nums">{formatQuantity(l.quantity, l.unit)}</dd>
+          <dd className="tabular-nums">
+            <span className="block text-lg font-semibold">{formatQuantity(l.quantity, l.unit)}</span>
+            {showTotals ? (
+              <span className="block font-medium" data-testid="lot-total">
+                {totals.join(" · ")}
+              </span>
+            ) : null}
+            {amounts.each && (amounts.each.approx || (l.quantity !== 1 && !p?.packSize)) ? (
+              <span className="block text-muted-foreground">
+                {amounts.each.approx ? `Boyutu yazmıyor, bir ${l.unit} ${amountText({ ...amounts.each, approx: false })} sayıldı` : `Bir ${l.unit} ${amountText(amounts.each)}`}
+              </span>
+            ) : null}
+            {units.length && canWrite(ctx.role) ? (
+              <UnitSizeEditor
+                lotId={l.id}
+                title={title}
+                quantity={l.quantity}
+                unit={l.unit}
+                size={p?.packSize && p.packUnit ? { value: p.packSize, unit: units.find((u) => u === p.packUnit) ?? units[0] } : null}
+                known={!!amounts.each && !amounts.each.approx && !!p?.packSize}
+                units={units}
+              />
+            ) : null}
+          </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Konum</dt>
@@ -104,11 +140,11 @@ export default async function LotPage({ params }: PageProps<"/envanter/[id]">) {
             </dd>
           </div>
         ) : null}
-        {p?.packSize || p?.kcalPerPack ? (
+        {pack ? (
           <div>
             <dt className="text-muted-foreground">Paket</dt>
             <dd className="font-medium tabular-nums">
-              {[p.packSize ? `${formatNumber(p.packSize, 2)} ${p.packUnit ?? ""}`.trim() : null, p.kcalPerPack ? `${formatNumber(p.kcalPerPack, 0)} kcal` : null].filter(Boolean).join(" · ")}
+              {pack}
             </dd>
           </div>
         ) : null}

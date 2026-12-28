@@ -5,6 +5,7 @@
 import { normalizeTr } from "@/lib/dates";
 import { convertUnit, isCountUnit } from "@/lib/engine/units";
 import { formatNumber } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 import type { ReceiptLine } from "./lines";
 
 /** Ürün sayfaları web aramasında çıkan marketler. Listede olmayan (BİM, yerel market) bütün internette aranır. */
@@ -128,4 +129,4 @@ export function candidateSize(c: Pick<LookupCandidate, "units" | "size" | "sizeU
   return c.units > 1 ? `${c.units} × ${one}` : one;
 }
 
-export const candidateTitle = (c: Pick<LookupCandidate, "name" | "brand">) => [c.brand, c.name].filter(Boolean).join(" ");
+export const candidateTitle = (c: Pick<LookupCandidate, "name" | "brand">) => productTitle(c);

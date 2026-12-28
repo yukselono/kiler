@@ -4,6 +4,7 @@ import { isBuyable } from "@/lib/catalog/buyable";
 import { addDays, annualDate, parseIso } from "@/lib/dates";
 import type { Db } from "@/lib/db/client";
 import { alert, catalogItem, check, location, lot, orderLine, orders, product, scoreSnapshot } from "@/lib/db/schema";
+import { productTitle } from "@/lib/inventory/title";
 import { receiptTextOf } from "@/lib/paste/match";
 import { checkKindLabel } from "@/lib/i18n/tr";
 import { dateStatus, daysLeft, effectiveExpiry } from "@/lib/inventory/status";
@@ -92,7 +93,7 @@ export async function getDashboard(db: Db, householdId: string, today: string) {
 
   const lotView = lotRows.map(({ lot: l, item, product: p, location: loc }) => ({
     id: l.id,
-    title: p ? [p.brand, p.name].filter(Boolean).join(" ") || item.name : item.name,
+    title: p ? productTitle(p) || item.name : item.name,
     itemName: item.name,
     /** Ürünü belli olmayan kayıtta fişteki ad: aynı kalemin kayıtları ayırt edilsin */
     receiptText: p ? null : receiptTextOf(l.note),

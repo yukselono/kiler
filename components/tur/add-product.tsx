@@ -25,6 +25,7 @@ import { PACK_UNITS } from "@/lib/barcode/units";
 import type { BarcodeProduct } from "@/lib/barcode/types";
 import { formatLotDate } from "@/lib/dates";
 import { dateTypeLabel, formatNumber } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 import { lookupBarcodeClient } from "@/lib/offline/barcode";
 import { getOfflineDb, type OfflineCatalogItem, type OfflineLocation } from "@/lib/offline/db";
 import { suggestCatalogItems } from "@/lib/offline/suggest";
@@ -292,7 +293,7 @@ export function AddProduct({
     });
     setSaving(false);
     if (!lotId) return;
-    const title = existing ? [existing.brand, existing.name].filter(Boolean).join(" ") : name.trim() || item.name;
+    const title = existing ? productTitle(existing) : name.trim() || item.name;
     toast.success(`${title} eklendi: ${location.name}`);
     onClose();
   }
@@ -469,7 +470,7 @@ export function AddProduct({
               <div className="rounded-2xl border bg-card p-4" data-testid="known-product">
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Kayıtlı ürün</p>
                 <p className="mt-1 text-lg font-semibold" data-testid="product-name">
-                  {[existing.brand, existing.name].filter(Boolean).join(" ")}
+                  {productTitle(existing)}
                 </p>
                 {existing.packSize && existing.packUnit ? (
                   <p className="text-sm text-muted-foreground">

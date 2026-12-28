@@ -56,7 +56,7 @@ test("toplu işlem: seçilen lotlar taşınır ve geri alınır, tüketilir; son
 
   await page.getByTestId("bulk-move").click();
   await page.getByLabel("Yeni konum").selectOption({ label: "Kapalı balkon dolabı" });
-  await page.getByTestId("bulk-move-confirm").click();
+  await page.getByTestId("move-confirm").click();
   await expect(toast(page, "2 lot taşındı.")).toBeVisible();
   // Seçim kipi kapandı: satırlar yeniden bağlantı
   await expect(page.getByTestId("bulk-bar")).toBeHidden();

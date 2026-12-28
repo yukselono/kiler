@@ -5,6 +5,7 @@
  * Senkron motoru (lib/offline/sync.ts) olayı yaymadan hemen önce yazar; arayüz: components/tur/sync-log.tsx.
  * Son `SYNC_LOG_LIMIT` kayıt tutulur. Çıkışta / hesap değişince silinir (lib/offline/db.ts).
  */
+import { productTitle } from "@/lib/inventory/title";
 import { conflictDetail, conflictFieldsText } from "@/lib/sync/labels";
 import type { SyncMutation } from "@/lib/sync/protocol";
 import type { KilerOfflineDb, SyncLogEntry } from "./db";
@@ -41,7 +42,7 @@ export function describeChange(m: SyncMutation | undefined, fields?: readonly st
  */
 export async function describeTarget(db: KilerOfflineDb, lotId: string | null, mutation?: SyncMutation): Promise<string> {
   if (mutation?.entity === "product") {
-    return [mutation.patch.brand, mutation.patch.name].filter(Boolean).join(" ") || "Ürün";
+    return productTitle(mutation.patch) || "Ürün";
   }
   const lot = lotId ? await db.lots.get(lotId) : undefined;
   const created = mutation?.entity === "lot" && mutation.op === "create" ? mutation.patch : undefined;

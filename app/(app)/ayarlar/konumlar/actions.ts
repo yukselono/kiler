@@ -8,13 +8,12 @@ import { db } from "@/lib/db/client";
 import { location } from "@/lib/db/schema";
 import { formatNumber } from "@/lib/i18n/tr";
 import { type LocationForm, locationSchema } from "@/lib/schemas";
-import { deleteLocation, newQrToken, upsertLocation } from "@/lib/services/household";
+import { deleteLocation, MAX_LOCATIONS, newQrToken, upsertLocation } from "@/lib/services/household";
 import { getLocation, ownsEntity, rotateLocationQrToken, winterMinFromFreezeTest } from "@/lib/services/settings";
 import { assertHousehold, householdToday, parseInput, type SaveResult } from "../_lib/server";
 
 const idSchema = z.uuid("Konum bulunamadı.");
 const NOT_FOUND = "Konum bulunamadı; başka bir üye silmiş olabilir. Sayfayı yenileyin.";
-const MAX_LOCATIONS = 100;
 
 /** Konum ekler ya da günceller (düzenleyici). Isıtılmayan ve donması bilinmeyen yeni konum için donma testi açılır. */
 export async function saveLocationAction(householdId: string, form: LocationForm): Promise<ActionResult<SaveResult>> {

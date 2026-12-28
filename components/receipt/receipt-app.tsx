@@ -41,6 +41,7 @@ import {
   questionKey,
   type RowProduct,
 } from "@/lib/receipt/lookup";
+import { productTitle } from "@/lib/inventory/title";
 import { cn } from "@/lib/utils";
 
 interface Option {
@@ -85,7 +86,7 @@ function pickCandidate(r: Row, pick: number): Row {
   return { ...r, pick, product: a.product, quantity: qtyText(a.quantity), unit: a.unit, label: candidateTitle(c) };
 }
 
-const receiptLabel = (l: ReceiptLine) => [l.brand, l.name].filter(Boolean).join(" ") || l.text;
+const receiptLabel = (l: ReceiptLine) => productTitle(l) || l.text;
 
 const NEW = "yeni:";
 const NEW_OPTIONS = RECEIPT_CATEGORIES.map((c) => ({ value: `${NEW}${c}`, label: `Yeni kalem · ${c}` }));

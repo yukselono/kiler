@@ -13,6 +13,7 @@ import { buildIcs } from "@/lib/calendar/ics";
 import { ageInMonths, DEFAULT_TZ, todayInTz } from "@/lib/dates";
 import { mergeParams } from "@/lib/engine/params";
 import { formatNumber } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 
 /** URL'deki belirteç biçimi (base64url, 32 bayt → 43 karakter) */
 export const FEED_TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
@@ -123,7 +124,7 @@ export async function loadFeedInput(db: Db, userId: string, appUrl: string, now:
     lots: lotRows.map((r) => ({
       id: r.lot.id,
       householdId: r.lot.householdId,
-      title: r.productName ? [r.brand, r.productName].filter(Boolean).join(" ") : r.itemName,
+      title: r.productName ? productTitle({ brand: r.brand, name: r.productName }) : r.itemName,
       quantity: r.lot.quantity,
       unit: r.lot.unit,
       status: r.lot.status,

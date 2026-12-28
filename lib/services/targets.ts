@@ -8,8 +8,7 @@ import type { Db } from "@/lib/db/client";
 import { lot, type Plan, product, target, type TargetRow } from "@/lib/db/schema";
 import { buildContext, computeScore, computeStock, computeTargets, coverFoodGaps } from "@/lib/engine";
 import type { EngineResult, LotInput, ScoreResult, StockLine, Target } from "@/lib/engine/types";
-import { withFoodPack } from "@/lib/inventory/food-pack";
-import { receiptTextOf } from "@/lib/paste/match";
+import { stockLotInput } from "@/lib/inventory/stock-input";
 import { loadFoodFacts } from "./food-facts";
 import { buildEngineInput, type HouseholdModel, loadHouseholdModel, toCatalogItemInput } from "./model";
 
@@ -182,24 +181,7 @@ export async function loadStockLots(db: Db, model: HouseholdModel): Promise<LotI
   return rows
     .map(({ lot: l, product: pr }) => {
       const entry = model.byId.get(l.catalogItemId);
-      if (!entry) return null;
-      const input: LotInput = {
-        id: l.id,
-        slug: entry.item.slug,
-        quantity: l.quantity,
-        unit: l.unit,
-        status: l.status,
-        dateType: l.dateType,
-        expiresOn: l.expiresOn,
-        openedOn: l.openedOn,
-        useWithinDaysAfterOpen: l.useWithinDaysAfterOpen,
-        product: pr ? { packSize: pr.packSize, packUnit: pr.packUnit, kcalPerPack: pr.kcalPerPack } : null,
-        locationId: l.locationId,
-        needsCheck: l.needsCheck,
-        valveType: pr?.valveType ?? null,
-      };
-      const names = { product: pr ? [pr.brand, pr.name].filter(Boolean).join(" ") : null, receipt: receiptTextOf(l.note) };
-      return withFoodPack(input, entry.item, names, facts);
+      return entry ? stockLotInput(l, pr, entry.item, facts) : null;
     })
     .filter((x): x is LotInput => x !== null);
 }

@@ -4,6 +4,7 @@
 import { needsDate } from "@/lib/inventory/status";
 import { convertUnit, isCountUnit, normalizeUnit } from "@/lib/engine/units";
 import { formatNumber } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 import type { OfflineCatalogItem, OfflineLot, OfflineProduct } from "./db";
 
 export type DatedType = "STT" | "TETT" | "SKT";
@@ -25,7 +26,7 @@ export function packText(p: Pick<OfflineProduct, "packSize" | "packUnit"> | null
 }
 
 export function lotTitle(item: OfflineCatalogItem | null, product: OfflineProduct | null): string {
-  if (product) return [product.brand, product.name].filter(Boolean).join(" ") || product.name;
+  if (product) return productTitle(product);
   return item?.name ?? "Bilinmeyen kalem";
 }
 

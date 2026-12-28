@@ -8,11 +8,10 @@ import { ClipboardPaste, Ban, CheckCircle2, Circle, History, ListChecks, MapPin,
 import Link from "next/link";
 import { type ComponentProps, createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { bulkLotAction, restoreLotsAction } from "@/app/(app)/envanter/actions";
-import { NativeSelect } from "@/components/app/form";
 import { MoreMenu, MoreMenuItem } from "@/components/app/more-menu";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { MoveDrawer, type MoveTarget } from "./move-drawer";
 import { SwipeLot } from "./swipe-lot";
 import type { BulkLotPrev } from "@/lib/services/lots";
 import { cn } from "@/lib/utils";
@@ -172,9 +171,6 @@ export function GroupSelectAll({ ids, label }: { ids: string[]; label: string })
   );
 }
 
-/** Taşıma çekmecesinde "konumsuz bırak" seçeneği */
-const NO_LOCATION = "__none__";
-
 const opText = {
   move: "taşındı",
   consumed: "tüketildi olarak işaretlendi",
@@ -187,22 +183,22 @@ export function BulkBar({ locations }: { locations: { id: string; name: string }
   const ctx = useContext(BulkContext);
   const { pending, run } = useAction();
   const [moving, setMoving] = useState(false);
-  const [target, setTarget] = useState("");
   if (!ctx?.selecting) return null;
   const ids = [...ctx.selected];
   const n = ids.length;
 
-  function apply(op: keyof typeof opText) {
-    // Hedef bilinçli seçilir: "Konum yok" ayrı bir seçenek (yanlışlıkla konumsuz bırakılmasın)
-    const locationId = op === "move" && target !== NO_LOCATION ? target : null;
-    void run(() => bulkLotAction({ lotIds: ids, op, locationId }), {
+  function apply(op: keyof typeof opText, target?: MoveTarget) {
+    const act = async () => {
+      const to = target ? await target.resolve() : null;
+      return to && !to.ok ? to : bulkLotAction({ lotIds: ids, op, locationId: to?.data ?? null });
+    };
+    void run(act, {
       success: (prev: BulkLotPrev[]) =>
         prev.length ? `${prev.length} lot ${opText[op]}.` : op === "move" ? "Seçilen lotlar zaten o konumda." : "Seçilen lotlar zaten stokta değil.",
       undo: (prev: BulkLotPrev[]) =>
         prev.length ? { action: () => restoreLotsAction(prev), success: "Geri alındı; lotlar önceki haline döndü." } : undefined,
       onSuccess: () => {
         setMoving(false);
-        setTarget("");
         ctx?.setSelecting(false);
       },
     });
@@ -234,27 +230,7 @@ export function BulkBar({ locations }: { locations: { id: string; name: string }
           </Button>
         </div>
       </div>
-      <Drawer open={moving} onOpenChange={setMoving}>
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>{n} lot nereye taşındı?</DrawerTitle>
-          </DrawerHeader>
-          <div className="px-4">
-            <NativeSelect
-              aria-label="Yeni konum"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder="Konum seçin"
-              options={[...locations.map((l) => ({ value: l.id, label: l.name })), { value: NO_LOCATION, label: "Konum yok (konumsuz bırak)" }]}
-            />
-          </div>
-          <DrawerFooter>
-            <Button className="h-12" disabled={pending || !target} onClick={() => apply("move")} data-testid="bulk-move-confirm">
-              Taşı
-            </Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+      <MoveDrawer open={moving} onOpenChange={setMoving} title={`${n} lot nereye taşındı?`} locations={locations} pending={pending} onMove={(t) => apply("move", t)} />
     </>
   );
 }

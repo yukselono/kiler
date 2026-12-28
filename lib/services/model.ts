@@ -21,6 +21,7 @@ import {
   product,
 } from "@/lib/db/schema";
 import { mergeParams, overriddenParamPaths, type Params } from "@/lib/engine/params";
+import { productTitle } from "@/lib/inventory/title";
 import { withoutHealthData } from "@/lib/person-fields";
 import { type Place, resolveRisks } from "@/lib/risk/plan";
 import type {
@@ -230,7 +231,7 @@ export function preferredPacks(catalog: CatalogEntry[]): Record<string, Preferre
       out[c.item.slug] = {
         size: p.packSize,
         unit: p.packUnit,
-        name: [p.brand, p.name].filter(Boolean).join(" "),
+        name: productTitle(p),
         kcalPerPack: p.kcalPerPack,
       };
     }

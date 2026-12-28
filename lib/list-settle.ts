@@ -101,7 +101,7 @@ export function remainingAfter(list: { quantity: number; unit: string }, lot: Lo
     convertLotToTargetUnit(
       { id: "", slug: lot.item.slug, quantity: lot.quantity, unit: lot.unit, status: "active", dateType: "none", product: lot.product },
       list.unit,
-      { ...lot.item, defaultPriority: "iyi" },
+      lot.item,
     ) ?? (isCountUnit(lot.unit) && isCountUnit(list.unit) ? lot.quantity : null);
   if (got === null) return 0;
   const left = list.quantity - got;

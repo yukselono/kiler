@@ -1,12 +1,13 @@
 import { LotRowItem, LotRowShell } from "@/components/inventory/bulk-select";
 import { formatLotDate } from "@/lib/dates";
 import { dateTypeLabel, formatQuantity, lotStatusLabel } from "@/lib/i18n/tr";
+import { amountParts, type LotAmounts } from "@/lib/inventory/amounts";
 import { type DateStatus, remainingText } from "@/lib/inventory/status";
 import type { InventoryRow } from "@/lib/services/inventory";
 import { cn } from "@/lib/utils";
 
-/** Geniş ekranda satır ve sütun başlığı aynı ızgarayı kullanır: ürün · miktar · konum · kalan · tarih */
-const columns = "lg:grid lg:grid-cols-[minmax(0,1fr)_6.5rem_12rem_7rem_9.5rem] lg:items-center lg:gap-6";
+/** Geniş ekranda satır ve sütun başlığı aynı ızgarayı kullanır: ürün · miktar · konum · kalan · tarih (kenar menüsüyle 1024 px'e sığmaz) */
+const columns = "xl:grid xl:grid-cols-[minmax(0,1fr)_10.5rem_12rem_7rem_9.5rem] xl:items-center xl:gap-6";
 
 const remainingStyle: Record<DateStatus, string> = {
   expired: "bg-destructive/10 text-destructive",
@@ -30,9 +31,11 @@ export function LotTableHead() {
 }
 
 /** Lot satırı: solda ad ve yer, sağda kalan süre. Satırlar `LotList` içinde ince çizgiyle ayrılır. */
-export function LotRow({ row, writable }: { row: InventoryRow; writable: boolean }) {
+export function LotRow({ row, amounts, writable }: { row: InventoryRow; amounts?: LotAmounts; writable: boolean }) {
   const l = row.lot;
   const quantity = formatQuantity(l.quantity, l.unit);
+  // "6 adet" tek başına yetmez: litresi, kilosu ya da kalorisi altında durur
+  const totals = amounts ? amountParts(amounts) : [];
   const place = row.location?.name ?? "Konum yok";
   // Tarih takibi olmayan kalemlerde (bidon, el feneri…) sağ sütun boş kalır
   const tracked = row.dateStatus !== "none" || l.dateType !== "none";
@@ -42,23 +45,27 @@ export function LotRow({ row, writable }: { row: InventoryRow; writable: boolean
     <LotRowItem lotId={l.id} title={row.title} status={l.status === "opened" || l.status === "in_bag" ? l.status : "active"} amount={quantity} disabled={!writable}>
       <LotRowShell
         id={l.id}
-        label={`${row.title}, ${quantity}`}
-        className="flex min-h-16 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted focus-visible:-outline-offset-2 lg:min-h-14 lg:px-6"
+        label={[row.title, quantity, ...totals].join(", ")}
+        className="flex min-h-16 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted focus-visible:-outline-offset-2 xl:min-h-14 xl:px-6"
       >
         <span className={cn("flex min-w-0 flex-1 items-center justify-between gap-3", columns)}>
           <span className="min-w-0">
             <span className="block leading-snug font-medium break-words">{row.title}</span>
-            {row.product ? <span className="hidden text-sm text-muted-foreground lg:block">{row.item.name}</span> : null}
-            <span className="block text-sm text-muted-foreground group-data-selecting/lot:truncate lg:hidden">
+            {row.product ? <span className="hidden text-sm text-muted-foreground xl:block">{row.item.name}</span> : null}
+            <span className="block text-sm text-muted-foreground group-data-selecting/lot:truncate xl:hidden">
               {quantity} · {place}
             </span>
+            {totals.length ? <span className="block text-sm tabular-nums group-data-selecting/lot:truncate xl:hidden">{totals.join(" · ")}</span> : null}
             {flags ? <span className="block text-sm font-medium">{flags}</span> : null}
           </span>
-          <span className="hidden text-right tabular-nums lg:block">{quantity}</span>
-          <span className="hidden min-w-0 break-words lg:block">{place}</span>
+          <span className="hidden text-right tabular-nums xl:block">
+            {quantity}
+            {totals.length ? <span className="block text-sm text-muted-foreground">{totals.join(" · ")}</span> : null}
+          </span>
+          <span className="hidden min-w-0 break-words xl:block">{place}</span>
           {tracked ? (
-            <span className="shrink-0 text-right whitespace-nowrap lg:contents" data-status={row.dateStatus}>
-              <span className="block lg:text-right">
+            <span className="shrink-0 text-right whitespace-nowrap xl:contents" data-status={row.dateStatus}>
+              <span className="block xl:text-right">
                 {/* Yaklaşan ve geçen tarih yalnızca renkle değil zeminle de ayrılır; sağ kenar metinle hizalı kalır */}
                 <span
                   className={cn(
@@ -70,7 +77,7 @@ export function LotRow({ row, writable }: { row: InventoryRow; writable: boolean
                   {row.daysLeft === null ? "Tarih yok" : remainingText(row.daysLeft)}
                 </span>
               </span>
-              <span className="block text-sm group-data-selecting/lot:max-lg:hidden text-muted-foreground lg:text-right">
+              <span className="block text-sm group-data-selecting/lot:max-xl:hidden text-muted-foreground xl:text-right">
                 {row.effectiveExpiry ? `${type}${formatLotDate(row.effectiveExpiry, l.status === "opened" ? "day" : l.datePrecision)}` : ""}
               </span>
             </span>
@@ -81,11 +88,11 @@ export function LotRow({ row, writable }: { row: InventoryRow; writable: boolean
   );
 }
 
-export function LotList({ rows, writable }: { rows: InventoryRow[]; writable: boolean }) {
+export function LotList({ rows, amounts, writable }: { rows: InventoryRow[]; amounts: ReadonlyMap<string, LotAmounts>; writable: boolean }) {
   return (
     <ul className="divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border">
       {rows.map((r) => (
-        <LotRow key={r.lot.id} row={r} writable={writable} />
+        <LotRow key={r.lot.id} row={r} amounts={amounts.get(r.lot.id)} writable={writable} />
       ))}
     </ul>
   );

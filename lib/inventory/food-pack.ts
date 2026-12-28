@@ -6,7 +6,7 @@
  */
 import { normalizeTr } from "@/lib/dates";
 import type { LotInput } from "@/lib/engine/types";
-import { convertUnit, isCountUnit, normalizeUnit } from "@/lib/engine/units";
+import { convertUnit, isCountUnit, isMeasureUnit, normalizeUnit } from "@/lib/engine/units";
 import { packFromText } from "@/lib/paste/parse";
 
 interface Typical {
@@ -108,12 +108,95 @@ export function foodKey(slug: string, lot: Pick<FoodPackInput, "quantity" | "uni
   return ["2", slug, normalizeUnit(lot.unit), many, normalizeTr(names.product ?? ""), normalizeTr(names.receipt ?? ""), size].join("|").replace(/\s+/g, " ");
 }
 
+/** Ölçüyle hesaplanan, kalorisi sayılmayan kalemin birimi (su L, kum kg, powerbank Wh); tek tek sayılanda null. */
+function measureOf(item: FoodItem): string | null {
+  const unit = normalizeUnit(item.unit);
+  if (unit === "kcal") return null;
+  if (isMeasureUnit(unit)) return unit;
+  return item.category === "Su" && !item.ruleKey ? "L" : null;
+}
+
+/** Kaydın ambalajı hakkında bilinenler: ürünün kendi paketi, adda ya da fişte yazan boyut, içindeki parça sayısı */
+function packClues(lot: FoodPackInput, names: FoodNames) {
+  const p = lot.product;
+  const texts = [names.product, names.receipt].filter((s): s is string => !!s);
+  const counted = !!p?.packSize && isCountUnit(p.packUnit);
+  const own = p?.packSize && p.packUnit && !counted ? { size: p.packSize, unit: p.packUnit } : null;
+  const written = texts.reduce<ReturnType<typeof packFromText>>((found, t) => found ?? packFromText(t), null);
+  const ownG = own ? toGrams(own.size, own.unit) : null;
+  const inPack = normalizeUnit(lot.unit) !== "adet" ? null : counted ? p!.packSize! : written?.combined ? null : piecesFromText(names.receipt);
+  return {
+    texts,
+    counted,
+    own,
+    ownG,
+    written,
+    writtenG: ownG ?? (written ? toGrams(written.size, written.unit) : null),
+    pieces: inPack && inPack > 1 ? inPack : 1,
+    typical: typicalOf(texts),
+  };
+}
+
+/** Suyun, kumun, mamanın boyu ürüne girilmemiş ama adında ya da fişte yazıyorsa ("6X1,5 L") katalogdaki tipik paket yerine o sayılır. */
+function withWrittenSize<T extends FoodPackInput>(lot: T, item: FoodItem, names: FoodNames): T {
+  const measure = measureOf(item);
+  if (!measure || !isCountUnit(lot.unit)) return lot;
+  const { own, written } = packClues(lot, names);
+  if (own || !written || convertUnit(1, written.unit, measure) === null) return lot;
+  return { ...lot, product: { ...lot.product, packSize: written.size, packUnit: written.unit } };
+}
+
+export interface UnitSize {
+  size: number;
+  unit: string;
+  /** Ambalajda yazmıyor: tipik paketten ya da yapay zekâdan tahmin */
+  approx: boolean;
+}
+
+const LIQUID = /\b(sut|sutu|ayran|kefir|meyve suyu|soda|sirke(si)?|yagi?|zeytinyagi|serbet)\b/;
+
+/** Kayıttaki BİR birimin boyu ("6 adet" suda 9 L). Ölçüyle girilen, tek tek sayılan ya da boyu bilinmeyen kayıtta null. */
+export function unitSize(lot: FoodPackInput, item: FoodItem & { packSize?: number | null; packUnit?: string | null }, names: FoodNames, facts: FoodFacts = {}): UnitSize | null {
+  if (!isCountUnit(lot.unit)) return null;
+  const { texts, own, written, writtenG, pieces, typical } = packClues(lot, names);
+  if (isFoodRecord(item, lot.unit)) {
+    const label = own ?? written;
+    const liquid = label ? convertUnit(1, label.unit, "ml") !== null : LIQUID.test(normalizeTr(texts.join(" ")));
+    const unit = liquid ? "ml" : "g";
+    const factG = facts[foodKey(item.slug, lot, names, lot.product)]?.unitG;
+    if (factG) return writtenG && writtenG <= factG ? { size: writtenG, unit, approx: false } : { size: factG, unit, approx: true };
+    if (writtenG) return { size: writtenG / pieces, unit, approx: false };
+    return typical ? { size: typical.size / pieces, unit, approx: true } : null;
+  }
+  const measure = measureOf(item);
+  // Tek tek sayılan kalemde yalnızca ağırlık ve enerji: çöp poşetinin litresi içindekini değil hacmini anlatır
+  if (!measure) return own && (convertUnit(1, own.unit, "g") !== null || convertUnit(1, own.unit, "Wh") !== null) ? { ...own, approx: false } : null;
+  const known = own ?? written;
+  if (known) return { size: known.size, unit: known.unit, approx: false };
+  return item.packSize && item.packUnit && convertUnit(1, item.packUnit, measure) !== null ? { size: item.packSize, unit: item.packUnit, approx: true } : null;
+}
+
 /**
- * Kaydı motorun doğru sayacağı biçime getirir: parça yerine paket, bilinen paket boyutu ve kalorisi. Gıda olmayan
- * (su, pil, tuz) ve kaloriyle girilen kayıtta hiçbir şey değişmez; veritabanına yazılmaz.
+ * Ürün sayfasında "bir adet ne kadar?" sorulabilecek birimler: sayıyla girilen su, kum, powerbank ve kalorisi girilmemiş
+ * gıda. Kalorisi girilen gıdada ikisi birlikte değişmeli (ürün düzenleme); tek tek sayılanda boyut sorulmaz: [].
+ */
+export function sizeUnits(lot: FoodPackInput, item: FoodItem): ("L" | "ml" | "kg" | "g" | "Wh" | "mAh")[] {
+  const p = lot.product;
+  if (!isCountUnit(lot.unit) || (p?.packSize && isCountUnit(p.packUnit))) return [];
+  if (isFoodRecord(item, lot.unit)) return p?.kcalPerPack ? [] : ["g", "kg", "ml", "L"];
+  const measure = measureOf(item);
+  if (!measure) return [];
+  if (convertUnit(1, measure, "L") !== null) return ["L", "ml"];
+  return convertUnit(1, measure, "kg") !== null ? ["kg", "g", "L"] : ["mAh", "Wh"];
+}
+
+/**
+ * Kaydı motorun doğru sayacağı biçime getirir: parça yerine paket, bilinen paket boyutu ve kalorisi. Ölçülen ama gıda
+ * olmayan kayıtta (su, kum) yalnızca yazan boyut eklenir; pil gibi tek tek sayılan ve kaloriyle girilen kayıtta hiçbir
+ * şey değişmez. Veritabanına yazılmaz.
  */
 export function withFoodPack<T extends FoodPackInput>(lot: T, item: FoodItem, names: FoodNames, facts: FoodFacts = {}): T {
-  if (!isFoodRecord(item, lot.unit)) return lot;
+  if (!isFoodRecord(item, lot.unit)) return withWrittenSize(lot, item, names);
   const p = lot.product;
   const fact = facts[foodKey(item.slug, lot, names, p)];
   const ownItem = normalizeUnit(item.unit) !== "kcal";
@@ -121,16 +204,8 @@ export function withFoodPack<T extends FoodPackInput>(lot: T, item: FoodItem, na
   if (!fact && ownItem) return lot;
   if (fact && !fact.shelfStable) return { ...lot, product: { packSize: 100, packUnit: convertUnit(1, lot.unit, "ml") !== null ? "ml" : "g", kcalPerPack: 0 } };
 
-  const texts = [names.product, names.receipt].filter((s): s is string => !!s);
-  const counted = !!p?.packSize && isCountUnit(p.packUnit);
-  const own = p?.packSize && p.packUnit && !counted ? { size: p.packSize, unit: p.packUnit } : null;
-  const ownG = own ? toGrams(own.size, own.unit) : null;
+  const { counted, own, ownG, writtenG, pieces, typical } = packClues(lot, names);
   const ownKcal = p?.kcalPerPack && p.kcalPerPack > 0 ? p.kcalPerPack : null;
-  const written = texts.reduce<ReturnType<typeof packFromText>>((found, t) => found ?? packFromText(t), null);
-  const writtenG = ownG ?? (written ? toGrams(written.size, written.unit) : null);
-  const inPack = normalizeUnit(lot.unit) !== "adet" ? null : counted ? p!.packSize! : written?.combined ? null : piecesFromText(names.receipt);
-  const pieces = inPack && inPack > 1 ? inPack : 1;
-  const typical = typicalOf(texts);
   const per100 = fact?.kcalPer100 ?? typical?.per100 ?? null;
 
   if (fact?.unitG && isCountUnit(lot.unit) && !(ownKcal && counted)) {

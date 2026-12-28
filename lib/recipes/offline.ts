@@ -3,6 +3,7 @@
  * Saf; tarayıcıda çalışır.
  */
 import { effectiveExpiry } from "@/lib/inventory/status";
+import { productTitle } from "@/lib/inventory/title";
 import type { OfflineCatalogItem, OfflineLot, OfflineProduct } from "@/lib/offline/db";
 import type { PantryLot } from "./rank";
 
@@ -17,7 +18,7 @@ export function offlinePantryLots(data: {
     const item = data.catalogById.get(l.catalogItemId);
     if (!item || item.category !== "Gıda") continue;
     const product = l.productId ? data.productById.get(l.productId) : undefined;
-    const productName = product ? [product.brand, product.name].filter(Boolean).join(" ") : "";
+    const productName = product ? productTitle(product) : "";
     const detail = [productName, l.note ?? ""].filter(Boolean).join(" ").trim();
     out.push({
       id: l.id,

@@ -4,6 +4,7 @@
  */
 import { RECIPES } from "@/data/recipes.tr";
 import type { Db } from "@/lib/db/client";
+import { productTitle } from "@/lib/inventory/title";
 import { type PantryLot, type RankOptions, rankRecipes } from "@/lib/recipes/rank";
 import { listLots } from "./inventory";
 
@@ -12,7 +13,7 @@ export async function pantryLots(db: Db, householdId: string, today: string): Pr
   return rows
     .filter((r) => r.lot.status !== "in_bag" && r.item.category === "Gıda")
     .map((r) => {
-      const productName = r.product ? [r.product.brand, r.product.name].filter(Boolean).join(" ") : "";
+      const productName = r.product ? productTitle(r.product) : "";
       const detail = [productName, r.lot.note ?? ""].filter(Boolean).join(" ").trim();
       return {
         id: r.lot.id,

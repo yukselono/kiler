@@ -39,8 +39,9 @@ import {
   user,
 } from "@/lib/db/schema";
 import { sendEmail } from "@/lib/email/send";
-import { digestSubject, digestUse, remainingTile, tidyTitle } from "@/lib/email/digest";
+import { digestSubject, digestUse, remainingTile } from "@/lib/email/digest";
 import { DigestEmail, type DigestAutonomy, type DigestSection, type EmailAlertItem, type EmailLine, InstantAlertEmail } from "@/lib/email/templates/alerts";
+import { tidyTitle } from "@/lib/inventory/title";
 import { buildUsePlan } from "@/lib/inventory/use-plan";
 import { autonomyDigest, getAutonomy } from "@/lib/services/autonomy";
 import { emailActionKey, env } from "@/lib/env";

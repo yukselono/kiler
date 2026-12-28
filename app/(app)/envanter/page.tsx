@@ -15,13 +15,17 @@ import { aiEnabled } from "@/lib/ai/quota";
 import { canWrite, requireMember } from "@/lib/dal";
 import { formatLotDate, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
+import { mergeParams } from "@/lib/engine/params";
 import { formatQuantity } from "@/lib/i18n/tr";
+import { groupTotals, lotAmounts } from "@/lib/inventory/amounts";
 import { duplicateGroups, totalQuantity } from "@/lib/inventory/duplicates";
 import { fillRow } from "@/lib/inventory/fill";
 import { groupRows } from "@/lib/inventory/order";
 import type { DateStatus } from "@/lib/inventory/status";
 import { receiptTextOf } from "@/lib/paste/match";
+import { loadFoodFacts } from "@/lib/services/food-facts";
 import { consumeFirst, listLocations, listLots } from "@/lib/services/inventory";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Envanter" };
 
@@ -41,10 +45,13 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
     includeInactive: one(sp.hepsi) === "1",
   };
   const unfiltered = !filters.category && !filters.locationId && !filters.dateStatus && !filters.priority && !filters.q;
-  const [rows, locations] = await Promise.all([
+  const [rows, locations, facts] = await Promise.all([
     listLots(db, ctx.householdId, today, filters),
     listLocations(db, ctx.householdId),
+    loadFoodFacts(db, ctx.householdId),
   ]);
+  const params = mergeParams(ctx.household.params);
+  const amounts = new Map(rows.map((r) => [r.lot.id, lotAmounts(r, { facts, params, today })]));
 
   const groups = groupRows(rows, view, locations.map((l) => l.name));
   const fifo = unfiltered && !filters.includeInactive ? consumeFirst(rows, 3) : [];
@@ -143,7 +150,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
               ) : null}
             </div>
             <LotTableHead />
-            <LotList rows={expired.slice(0, 3)} writable={writable} />
+            <LotList rows={expired.slice(0, 3)} amounts={amounts} writable={writable} />
           </section>
         ) : null}
 
@@ -160,7 +167,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
               ) : null}
             </div>
             {expired.length ? null : <LotTableHead />}
-            <LotList rows={fifo} writable={writable} />
+            <LotList rows={fifo} amounts={amounts} writable={writable} />
           </section>
         ) : null}
 
@@ -181,22 +188,34 @@ export default async function InventoryPage({ searchParams }: PageProps<"/envant
             ) : null}
           </div>
         ) : (
-          groups.map(([group, items], i) => (
+          groups.map(([group, items], i) => {
+            const totals = groupTotals(items.flatMap((r) => amounts.get(r.lot.id) ?? []));
+            return (
             <section key={group} aria-label={group}>
-              <div className="sticky top-0 z-10 -mx-4 flex min-h-12 items-center bg-background/95 px-4 backdrop-blur lg:mx-0 lg:px-0">
+              <div className="sticky top-0 z-10 -mx-4 flex min-h-12 flex-wrap items-center gap-x-3 bg-background/95 px-4 backdrop-blur lg:mx-0 lg:px-0">
                 <h2 className="flex items-center gap-2.5 text-[1.1875rem] leading-tight font-semibold tracking-tight">
                   <KilerIcon name={view === "konum" ? "dolap" : categoryIcon(group)} />
                   <span>
                     {group} <span className="text-sm font-normal tracking-normal text-muted-foreground">{items.length}</span>
                   </span>
                 </h2>
+                {totals.length ? (
+                  <HideWhileSelecting>
+                    {/* Bir konumda su, gıda ve pil birlikte durur: telefonda adın altına, ad hizasına iner */}
+                    <p className={cn("ml-auto text-right text-sm font-medium tabular-nums xl:pr-6", view === "konum" && "max-sm:-mt-1 max-sm:basis-full max-sm:pb-2 max-sm:pl-[2.625rem] max-sm:text-left")} data-testid="group-total">
+                      <span className="sr-only">Toplam: </span>
+                      {totals.join(" · ")}
+                    </p>
+                  </HideWhileSelecting>
+                ) : null}
                 {writable ? <GroupSelectAll ids={items.map((r) => r.lot.id)} label={group} /> : null}
               </div>
               {/* Sütun başlıkları yalnızca ilk tabloda */}
               {i === 0 && !fifo.length && !expired.length ? <LotTableHead /> : null}
-              <LotList rows={items} writable={writable} />
+              <LotList rows={items} amounts={amounts} writable={writable} />
             </section>
-          ))
+            );
+          })
         )}
         {writable ? <BulkBar locations={locations.map((l) => ({ id: l.id, name: l.name }))} /> : null}
       </div>

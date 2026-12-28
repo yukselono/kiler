@@ -5,7 +5,6 @@
 import { formatDateTr, formatLotDate } from "@/lib/dates";
 import type { AlertRow } from "@/lib/db/schema";
 import { formatQuantity } from "@/lib/i18n/tr";
-import { normalizeForMatch } from "@/lib/import/mapping";
 import { remainingText } from "@/lib/inventory/status";
 import type { UseEntry } from "@/lib/inventory/use-plan";
 import type { InventoryRow } from "@/lib/services/inventory";
@@ -50,16 +49,6 @@ const MAX = { expired: 6, now: 8, replace: 5 } as const;
 /** "Şimdi" ile "Sırada" birlikte bu kadar satır: liste bir bakışta okunsun */
 const LIST_ROWS = 5;
 
-/** Marka hem marka alanında hem adın başında yazılıysa bir kez kalır: "Eti Eti Burçak" → "Eti Burçak" */
-export function tidyTitle(title: string): string {
-  const words = title.trim().split(/\s+/);
-  for (let n = Math.min(3, Math.floor(words.length / 2)); n > 0; n--) {
-    const key = (from: number) => normalizeForMatch(words.slice(from, from + n).join(" "));
-    if (key(0) && key(0) === key(n)) return words.slice(n).join(" ");
-  }
-  return words.join(" ");
-}
-
 /** "69 gün" → 69 / gün; "bugün" → Bugün; geçmişte "5 / gün geçti" */
 export function remainingTile(daysLeft: number, tone: EmailTone): EmailTile {
   if (daysLeft === 0) return { value: "Bugün", unit: "son gün", tone };
@@ -76,7 +65,7 @@ export function digestUse(lots: readonly InventoryRow[], plan: readonly UseEntry
     return [
       {
         lotId,
-        title: tidyTitle(r.title),
+        title: r.title,
         detail: [formatQuantity(r.lot.quantity, r.lot.unit), r.location?.name].filter(Boolean).join(" · "),
         date: [`Son tarih ${formatLotDate(r.effectiveExpiry, precision)}`, start ? `${formatDateTr(start)} gibi başlayın` : null].filter(Boolean).join("\n"),
         note,

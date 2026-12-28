@@ -1,7 +1,7 @@
 /** Haftalık özetin tüketim listesi (SPEC §7.4): sıra, tekrar etmeme, marka ve süre yazımı. */
 import { describe, expect, it } from "vitest";
 import type { AlertRow } from "@/lib/db/schema";
-import { digestPreview, digestSubject, digestUse, remainingTile, tidyTitle } from "@/lib/email/digest";
+import { digestPreview, digestSubject, digestUse, remainingTile } from "@/lib/email/digest";
 import type { UseEntry } from "@/lib/inventory/use-plan";
 import type { InventoryRow } from "@/lib/services/inventory";
 
@@ -16,15 +16,6 @@ const lot = (id: string, title: string, daysLeft: number, expiresOn: string, ext
 const entry = (lotId: string, daysLeft: number, expiry: string, start: string, extra: Partial<UseEntry> = {}) =>
   ({ lotId, kind: "consume", expiry, daysLeft, start, due: false, tooMany: false, ...extra }) as UseEntry;
 const alert = (rule: string, subjectId: string, payload = {}) => ({ rule, subjectId, payload }) as unknown as AlertRow;
-
-describe("tidyTitle", () => {
-  it("yinelenen markayı bir kez yazar, gerçek adı bozmaz", () => {
-    expect(tidyTitle("Tane Tane Yulaf Barı")).toBe("Tane Yulaf Barı");
-    expect(tidyTitle("Kuzey Çiftlik KUZEY ÇİFTLİK Bal")).toBe("KUZEY ÇİFTLİK Bal");
-    expect(tidyTitle("İçme suyu")).toBe("İçme suyu");
-    expect(tidyTitle("Bal")).toBe("Bal");
-  });
-});
 
 describe("remainingTile", () => {
   it("sayı ve birimi ayırır", () => {

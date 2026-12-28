@@ -30,18 +30,20 @@ export interface ComputeStockInput {
 }
 
 type PackSpec = { size: number; unit: string };
+/** Dönüşümde kullanılan katalog alanları: tipik paket ve kalorisi */
+type PackItem = Pick<CatalogItemInput, "packSize" | "packUnit" | "kcalPerPack">;
 
 function productPack(lot: LotInput): PackSpec | null {
   const p = lot.product;
   return p?.packSize && p.packSize > 0 && p.packUnit ? { size: p.packSize, unit: p.packUnit } : null;
 }
 
-function catalogPack(item: CatalogItemInput | undefined): PackSpec | null {
+function catalogPack(item: PackItem | undefined): PackSpec | null {
   return item?.packSize && item.packSize > 0 && item.packUnit ? { size: item.packSize, unit: item.packUnit } : null;
 }
 
 /** Kalori hedefi: sayım lotu × paket kalorisi; ölçü lotu (g, ml…) × paket kalorisi / paket boyutu. */
-function lotKcal(lot: LotInput, item: CatalogItemInput | undefined, nominalVoltage: number): number | null {
+function lotKcal(lot: LotInput, item: PackItem | undefined, nominalVoltage: number): number | null {
   const unit = normalizeUnit(lot.unit);
   const prodPack = productPack(lot);
   const catPack = catalogPack(item);
@@ -78,7 +80,7 @@ function lotKcal(lot: LotInput, item: CatalogItemInput | undefined, nominalVolta
 export function convertLotToTargetUnit(
   lot: LotInput,
   targetUnit: string,
-  item: CatalogItemInput | undefined,
+  item: PackItem | undefined,
   nominalVoltage = 3.7,
 ): number | null {
   const from = normalizeUnit(lot.unit);
@@ -155,7 +157,7 @@ interface LotEvaluation extends LotContribution {
 export function evaluateLot(
   lot: LotInput,
   target: Pick<Target, "unit">,
-  item: CatalogItemInput | undefined,
+  item: PackItem | undefined,
   opts: { today: string; planEnd: string; days: number; evacuation: boolean; params: Params },
 ): LotEvaluation {
   const expiry = effectiveExpiry(lot);

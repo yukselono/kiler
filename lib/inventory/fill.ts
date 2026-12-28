@@ -4,6 +4,7 @@
  */
 import { TASK_CATEGORY } from "@/lib/catalog/buyable";
 import { isCountUnit } from "@/lib/engine/units";
+import { productTitle } from "@/lib/inventory/title";
 import { receiptTextOf } from "@/lib/paste/match";
 import { packFromText } from "@/lib/paste/parse";
 import { fillFromLink, type LinkFill } from "@/lib/product-link";
@@ -45,7 +46,7 @@ export function fillRow(src: FillSource): FillRow | null {
   if (!isIncomplete(src)) return null;
   const { lot, item, product: p } = src;
   const receipt = receiptTextOf(lot.note);
-  const named = p ? [p.brand, p.name].filter(Boolean).join(" ") : item.householdId ? item.name : null;
+  const named = p ? productTitle(p) : item.householdId ? item.name : null;
   const text = receipt ?? named;
   if (!text) return null;
   const store = lot.note?.match(NOTE_STORE)?.[1].trim() || null;

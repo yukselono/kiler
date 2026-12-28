@@ -8,9 +8,11 @@ import type { Db } from "@/lib/db/client";
 import { catalogItem, lot, type Product, product } from "@/lib/db/schema";
 import { VALVE_TYPES } from "@/lib/engine/valve";
 import { normalizeForMatch } from "@/lib/import/mapping";
+import { receiptTextOf } from "@/lib/paste/match";
 import { RECEIPT_CATEGORIES, type ReceiptCategory } from "@/lib/receipt/lines";
 import { isHttpUrl } from "@/lib/security/url";
 import { PrefError, visibleCatalogItem } from "./catalog-prefs";
+import { updateLot } from "./lots";
 import { dateTypeForNewItem, ensureItems } from "./receipt";
 
 const emptyToNull = (s: unknown) => (typeof s === "string" && s.trim() === "" ? null : s);
@@ -97,6 +99,40 @@ export async function updateProduct(db: Db, householdId: string, productId: stri
     .where(eq(product.id, productId))
     .returning();
   return row;
+}
+
+export const UNIT_SIZE_UNITS = ["L", "ml", "kg", "g", "Wh", "mAh"] as const;
+export const unitSizeSchema = z.object({
+  size: z.number({ error: "Bir sayı yazın." }).positive("Sıfırdan büyük bir sayı yazın.").max(100_000, "Bu sayı çok büyük."),
+  unit: z.enum(UNIT_SIZE_UNITS, { error: "Birim geçersiz." }),
+});
+export type UnitSizeInput = z.input<typeof unitSizeSchema>;
+
+/**
+ * "Bir adet kaç litre?": boyu kaydın ürününe yazar, böylece toplam ve plan aynı miktarı sayar. Ürünü olmayan kayda
+ * ürün açılır; genel ürün değiştirilemez, hanenin kopyası açılır.
+ */
+export async function setLotUnitSize(db: Db, householdId: string, userId: string | null, lotId: string, raw: UnitSizeInput): Promise<void> {
+  const { size, unit } = unitSizeSchema.parse(raw);
+  const [row] = await db
+    .select({ lot, item: catalogItem, product })
+    .from(lot)
+    .innerJoin(catalogItem, eq(catalogItem.id, lot.catalogItemId))
+    .leftJoin(product, eq(product.id, lot.productId))
+    .where(and(eq(lot.id, lotId), eq(lot.householdId, householdId)));
+  if (!row) throw new PrefError("Kayıt bulunamadı. Sayfayı yenileyin.");
+  const pack = { packSize: size, packUnit: unit };
+  const p = row.product;
+  if (p?.householdId) {
+    await updateProduct(db, householdId, p.id, pack);
+    return;
+  }
+  await db.transaction(async (tx) => {
+    // Genel kalem adındaki örnekler ("Kuru gıda (pirinç, makarna)") ürünün adı sanılmasın
+    const name = p?.name ?? receiptTextOf(row.lot.note)?.slice(0, 120) ?? row.item.name.replace(/\s*\([^)]*\)/g, "").slice(0, 120);
+    const created = await createProduct(tx, householdId, { catalogItemId: row.item.id, name, brand: p?.brand, kcalPerPack: p?.kcalPerPack, ...pack });
+    await updateLot(tx, householdId, userId, lotId, { productId: created.id });
+  });
 }
 
 export const linkItemSchema = z.object({

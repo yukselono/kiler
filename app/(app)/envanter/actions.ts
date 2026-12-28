@@ -8,7 +8,9 @@ import { assertMember } from "@/lib/dal";
 import { todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
 import type { SettledListItem } from "@/lib/list-settle";
+import { locationSchema } from "@/lib/schemas";
 import { evaluateHousehold } from "@/lib/services/alerts";
+import { MAX_LOCATIONS, openLocation } from "@/lib/services/household";
 import { mergeDuplicateLots, type MergeResult, type MergeUndo, undoMerge } from "@/lib/services/merge-lots";
 import { setLotUseRate } from "@/lib/services/use-rates";
 import { linkBoughtItem, listItemTitle, settleListForLot } from "@/lib/services/list";
@@ -103,6 +105,18 @@ export async function bulkLotAction(input: BulkLotInput): Promise<ActionResult<B
     });
     refresh();
     return prev;
+  });
+}
+
+/** Taşırken yeni konum açar (düzenleyici); aynı adlı konum varsa onu döndürür. */
+export async function openLocationAction(input: { name: string; heated: boolean }): Promise<ActionResult<string>> {
+  return runAction(async () => {
+    const ctx = await assertMember("editor");
+    const form = locationSchema.pick({ name: true, heated: true }).safeParse(input);
+    if (!form.success) throw new UserError(form.error.issues[0].message);
+    const id = await openLocation(db, ctx.householdId, form.data, todayInTz(ctx.household.timezone));
+    if (!id) throw new UserError(`Bir hanede en fazla ${MAX_LOCATIONS} konum olabilir.`);
+    return id;
   });
 }
 

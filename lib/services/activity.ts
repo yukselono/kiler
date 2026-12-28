@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { ACTIVITY_ACTIONS, type ActivityEntry, type ActivityKind, describeActivity } from "@/lib/activity/describe";
 import type { Db } from "@/lib/db/client";
 import { auditLog, catalogItem, location, lot, membership, product, user } from "@/lib/db/schema";
+import { productTitle } from "@/lib/inventory/title";
 
 export const ACTIVITY_PAGE_SIZE = 50;
 
@@ -89,7 +90,7 @@ export async function listActivity(db: Db, householdId: string, q: ActivityQuery
         entityId: r.log.entityId,
         action: r.log.action,
         change: r.log.change,
-        title: r.productName ? [r.productBrand, r.productName].filter(Boolean).join(" ") : (r.itemName ?? null),
+        title: r.productName ? productTitle({ brand: r.productBrand, name: r.productName }) : (r.itemName ?? null),
         unit: r.unit ?? null,
       },
       { locationName: (id) => locName.get(id) ?? null },

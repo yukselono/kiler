@@ -22,6 +22,7 @@ import type { Plan } from "@/lib/db/schema";
 import { computeTargets } from "@/lib/engine";
 import type { Outage } from "@/lib/engine/types";
 import { CATEGORIES, DISCLAIMER, durationLabel, formatNumber, outageLabel, priorityOrder, seasonLabel } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 import { gapToListInput } from "@/lib/list-input";
 import { isVegetarian } from "@/lib/engine/needs";
 import { picksFor } from "@/lib/plan/picks";
@@ -118,7 +119,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
     },
     products: (productsByItem.get(entry.item.id) ?? []).map((p) => ({
       id: p.id,
-      label: [p.brand, p.name].filter(Boolean).join(" "),
+      label: productTitle(p),
       packSize: p.packSize,
       packUnit: p.packUnit,
       kcalPerPack: p.kcalPerPack,

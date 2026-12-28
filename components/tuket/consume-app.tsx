@@ -15,6 +15,7 @@ import { useSyncToasts } from "@/components/tur/sync-agent";
 import { Button } from "@/components/ui/button";
 import { formatLotDate, normalizeTr } from "@/lib/dates";
 import { formatNumber } from "@/lib/i18n/tr";
+import { productTitle } from "@/lib/inventory/title";
 import { findOfflineProduct } from "@/lib/offline/barcode";
 import { consumeCandidates } from "@/lib/offline/consume";
 import { getOfflineDb, type OfflineLot } from "@/lib/offline/db";
@@ -95,7 +96,7 @@ export function ConsumeApp({
         return;
       }
       setPacks(1);
-      setPicked({ productId: p.id, catalogItemId: p.catalogItemId, label: [p.brand, p.name].filter(Boolean).join(" ") || p.name, code });
+      setPicked({ productId: p.id, catalogItemId: p.catalogItemId, label: productTitle(p), code });
     } finally {
       setLooking(false);
     }
