@@ -10,6 +10,7 @@
 import { Download, EllipsisVertical, Share, SquarePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/app/logo";
+import { cardTitle } from "@/components/dashboard/pano-card";
 import { Button } from "@/components/ui/button";
 import { type InstallPlacement, installCardView } from "@/lib/pwa-install";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,8 @@ export function InstallCard({ placement, className }: { placement: InstallPlacem
   const view = installCardView({ ...state, dismissed: state.dismissed[placement] });
   if (!view) return null;
   const titleId = `yukleme-onerisi-${placement}`;
+  // Panoda diğer kartların ölçüsü; çarpı başlık satırıyla ortalı ve kartın iç kenarında
+  const pano = placement === "pano";
 
   async function install() {
     try {
@@ -32,11 +35,11 @@ export function InstallCard({ placement, className }: { placement: InstallPlacem
   }
 
   return (
-    <section aria-labelledby={titleId} className={cn("relative rounded-2xl border bg-card p-4 shadow-xs", className)} data-testid="install-card">
+    <section aria-labelledby={titleId} className={cn("relative bg-card", pano ? "rounded-[1.375rem] px-4 py-5 lg:p-6 dark:border" : "rounded-2xl border p-4 shadow-xs", className)} data-testid="install-card">
       <div className="flex items-start gap-3 pr-10">
         <LogoMark className="h-10 w-auto" id={`yukleme-logo-${placement}`} />
         <div className="min-w-0 space-y-1">
-          <h2 id={titleId} className="font-semibold">
+          <h2 id={titleId} className={pano ? cardTitle : "font-semibold"}>
             Kiler&apos;i ana ekrana ekleyin
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -48,11 +51,11 @@ export function InstallCard({ placement, className }: { placement: InstallPlacem
         type="button"
         variant="ghost"
         size="icon"
-        className="absolute right-1.5 top-1.5 size-11"
+        className={cn("absolute size-11", pano ? "top-2.5 right-0 lg:top-3.5 lg:right-2" : "top-1.5 right-1.5")}
         aria-label="Yükleme önerisini gizle"
         onClick={() => dismissInstallCard(placement)}
       >
-        <X aria-hidden />
+        <X className={pano ? "size-5" : undefined} aria-hidden />
       </Button>
 
       {view === "prompt" ? (

@@ -13,7 +13,7 @@ import { DateTimeline } from "@/components/dashboard/date-timeline";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
 import { FoodFactsLoader } from "@/components/dashboard/food-facts-loader";
 import { MoreDetails, MoreLink, MoreList } from "@/components/dashboard/more-list";
-import { CardHead, cardTitle, headLink, PanoCard, startCard } from "@/components/dashboard/pano-card";
+import { CardHead, cardTitle, headLink, noticeCard, PanoCard, quakeCard, startCard } from "@/components/dashboard/pano-card";
 import { QuickAdd } from "@/components/dashboard/quick-add";
 import { SetupChecklist } from "@/components/dashboard/setup-checklist";
 import { SupplyHero } from "@/components/dashboard/supply-hero";
@@ -150,12 +150,12 @@ export default async function DashboardPage() {
       {quakeAlert ? (
         <Link
           href={alertLink(quakeAlert).href ?? "/deprem"}
-          className="flex min-h-16 items-center gap-3 rounded-lg border-2 border-destructive/50 bg-destructive/10 p-4 hover:bg-destructive/15"
+          className={quakeCard}
           data-testid="quake-banner"
         >
           <Activity className="size-6 shrink-0 text-destructive" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{quakeAlert.title}</span>
+            <span className={`block ${cardTitle}`}>{quakeAlert.title}</span>
             <span className="block text-sm text-muted-foreground">Herkes iyi mi? Durumunuzu bildirin, gaz ve su kontrolü listesini açın.</span>
           </span>
           <ArrowRight className="size-5 shrink-0" aria-hidden />
@@ -188,7 +188,7 @@ export default async function DashboardPage() {
       ) : null}
 
       {autopilot && (autopilot.added > 0 || autopilot.updated > 0) ? (
-        <p role="status" className="rounded-lg border bg-muted p-3 text-sm">
+        <p role="status" className={noticeCard} data-testid="rotation-notice">
           Döner kiler: bu ayın yenileme miktarları alışveriş listesine eklendi ({autopilot.added + autopilot.updated} kalem).{" "}
           <Link href="/liste" className="font-medium text-primary underline-offset-2 hover:underline">
             Listeye git

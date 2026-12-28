@@ -14,11 +14,19 @@ export function PanoCard({ id, labelledBy, className, children }: { id?: string;
 export const ownCardFromMd = "md:flex md:flex-col md:rounded-[1.375rem] md:bg-card md:px-4 md:py-5 dark:md:border lg:p-6";
 
 /**
- * Yeni hanenin renkli başlangıç kartları ("İlk adımlar", "Stoğunuzu girin"). İç boşluk ve köşe PanoCard ile aynı; açık temada
- * çizgi yer kaplamaz, yazılar alttaki kartlarla aynı hizada başlar.
+ * Izgaranın üstündeki çizgili kutular. İç boşluk ve köşe PanoCard ile aynı; açık temada çizgi yer kaplamaz (iç gölge), yazılar
+ * alttaki kartlarla aynı hizada başlar.
  */
-export const startCard =
-  "space-y-3 rounded-[1.375rem] bg-primary/10 p-4 ring-1 ring-primary/40 ring-inset md:py-5 lg:p-6 dark:border dark:border-primary/40 dark:ring-0";
+const strip = "rounded-[1.375rem] p-4 ring-inset md:py-5 lg:p-6 dark:border";
+
+/** Yeni hanenin başlangıç kartları: "İlk adımlar", "Stoğunuzu girin". */
+export const startCard = `${strip} space-y-3 bg-primary/10 ring-1 ring-primary/40 dark:border-primary/40 dark:ring-0`;
+
+/** Tek cümlelik bilgi (döner kiler). */
+export const noticeCard = `${strip} bg-muted text-sm ring-1 ring-border dark:ring-0`;
+
+/** Yakın deprem: iki temada da 2 px çizgi (koyu temada 1 px kenar + 1 px iç gölge). */
+export const quakeCard = `${strip} flex min-h-16 items-center gap-3 bg-destructive/10 ring-2 ring-destructive/50 hover:bg-destructive/15 dark:border-destructive/50 dark:ring-1`;
 
 export const cardTitle = "text-[1.1875rem] leading-tight font-semibold tracking-tight";
 
