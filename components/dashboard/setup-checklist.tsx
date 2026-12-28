@@ -12,7 +12,12 @@ import { DismissSetupButton } from "./setup-dismiss";
 export function SetupChecklist({ state }: { state: SetupState }) {
   const total = state.steps.length;
   return (
-    <section aria-labelledby="setup-title" className="space-y-3 rounded-2xl border border-primary/40 bg-primary/10 p-4" data-testid="setup">
+    // İç boşluk ve köşe PanoCard ile aynı; açık temada çizgi yer kaplamaz, yazılar alttaki kartlarla aynı hizada başlar
+    <section
+      aria-labelledby="setup-title"
+      className="space-y-3 rounded-[1.375rem] bg-primary/10 p-4 ring-1 ring-primary/40 ring-inset md:py-5 lg:p-6 dark:border dark:border-primary/40 dark:ring-0"
+      data-testid="setup"
+    >
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 id="setup-title" className="font-semibold">
@@ -29,7 +34,7 @@ export function SetupChecklist({ state }: { state: SetupState }) {
         {state.steps.map((s) => {
           if (s.done) {
             return (
-              <li key={s.id} className="flex items-center gap-3 px-3 py-1 text-sm text-muted-foreground" data-testid={`setup-${s.id}`} data-done="true">
+              <li key={s.id} className="flex items-center gap-3 border-x border-transparent px-3 py-1 text-sm text-muted-foreground" data-testid={`setup-${s.id}`} data-done="true">
                 <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
                 <span className="line-through">{s.title}</span>
                 <span className="sr-only"> (tamam)</span>

@@ -18,7 +18,8 @@ export function DismissSetupButton() {
           undo: { action: () => dismissSetupAction(true), success: "İlk adımlar geri geldi." },
         })
       }
-      className="-mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-background/60 disabled:opacity-50"
+      // Çarpı başlık satırıyla ortalı, ucu kartın sağ iç kenarında
+      className="-mt-2.5 -mr-4 flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-background/60 disabled:opacity-50"
       data-testid="setup-dismiss"
     >
       <X className="size-5" aria-hidden />
