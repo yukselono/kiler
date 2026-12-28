@@ -1,5 +1,6 @@
 /** Pano: "Bugün" kartı. İlk işler açık durur; kalanlar ve bu haftanın kontrolleri tek dokunuşla açılır. */
 import type { TodoItem } from "@/lib/dashboard/today";
+import { cn } from "@/lib/utils";
 import { CardHead, PanoCard } from "./pano-card";
 import { TodayRow } from "./today-row";
 
@@ -10,10 +11,11 @@ export function TodayCard({ due, upcoming, writable, className }: { due: TodoIte
   const rest = due.slice(SHOWN);
   const more = [...rest, ...upcoming];
   return (
-    <PanoCard id="kontroller" labelledBy="bugun" className={className}>
+    <PanoCard id="kontroller" labelledBy="bugun" className={cn("md:flex md:flex-col", className)}>
       <CardHead id="bugun" title="Bugün" action={due.length ? <span className="text-sm text-muted-foreground">{due.length} iş</span> : null} />
       {shown.length ? (
-        <ul className="divide-y">
+        // Yandaki kart daha uzunsa satırlar kartı eşit doldurur
+        <ul className="divide-y md:flex md:grow md:flex-col md:*:shrink-0 md:*:grow md:*:content-center">
           {shown.map((i) => (
             <TodayRow key={i.key} item={i} writable={writable} />
           ))}

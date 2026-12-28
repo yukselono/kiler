@@ -38,3 +38,15 @@ export function timelineScale(today: string, expiries: readonly string[]): Timel
   }
   return { months, at, ticks };
 }
+
+/** Son 30 gün: "Gördüm" denmiş olsa da tüketilecekler arasında kalır */
+export const SOON_DAYS = 30;
+
+/** Çizelgenin altındaki iki liste: şimdi tüketilip yenilenecekler ve başlama gününe göre sıradakiler */
+export function splitTimeline<T extends { daysLeft: number; due: boolean; hidden: boolean; start: string }>(entries: readonly T[]): { due: T[]; next: T[] } {
+  const soon = (e: T) => e.daysLeft <= SOON_DAYS;
+  return {
+    due: entries.filter((e) => soon(e) || (e.due && !e.hidden)),
+    next: entries.filter((e) => !e.due && !soon(e)).sort((a, b) => a.start.localeCompare(b.start)),
+  };
+}

@@ -44,11 +44,11 @@ export function Jar({ view, size = "lg" }: { view: JarView; size?: "sm" | "lg" }
   const lg = size === "lg";
   return (
     <li className="min-w-0 text-center">
-      <Glass view={view} className={cn("mx-auto mb-1.5 block", lg ? "h-19 w-full lg:h-26" : "h-12 w-full lg:h-16")} />
+      <Glass view={view} className={cn("mx-auto mb-1.5 block", lg ? "h-19 w-full xl:h-26" : "h-12 w-full lg:h-16")} />
       <span
         className={cn(
           "block font-semibold tracking-tight whitespace-nowrap tabular-nums",
-          lg ? "text-[clamp(1rem,4.9vw,1.25rem)]/tight lg:text-2xl/tight" : "text-[clamp(0.9375rem,4.2vw,1.0625rem)]/tight lg:text-xl/tight",
+          lg ? "text-[clamp(1rem,4.9vw,1.25rem)]/tight md:text-[1.0625rem]/tight xl:text-2xl/tight" : "text-[clamp(0.9375rem,4.2vw,1.0625rem)]/tight lg:text-xl/tight",
           view.days <= 0 && "text-destructive",
         )}
       >

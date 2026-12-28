@@ -38,9 +38,13 @@ function TopLots({ top, lots }: { top: NonNullable<AutonomyResource["top"]>; lot
 }
 
 /** Miktarı gerçek görünmediği için sayılmayan gıdalar: hangisi olduğu ve ne yapılacağı. Yoksa hiç görünmez. */
-export function ImplausibleFoods({ rows, lots, className }: { rows: PlanAutonomy[]; lots: LotNames; className?: string }) {
+export function implausibleFoods(rows: PlanAutonomy[], lots: LotNames) {
   const list = rows[0]?.result.resources.find((r) => r.key === "food")?.implausible ?? [];
-  const found = list.flatMap((t) => (lots.has(t.lotId) ? [{ ...t, lot: lots.get(t.lotId)! }] : []));
+  return list.flatMap((t) => (lots.has(t.lotId) ? [{ ...t, lot: lots.get(t.lotId)! }] : []));
+}
+
+export function ImplausibleFoods({ rows, lots, className }: { rows: PlanAutonomy[]; lots: LotNames; className?: string }) {
+  const found = implausibleFoods(rows, lots);
   if (!found.length) return null;
   return (
     <PanoCard labelledBy="gida-kontrol" className={className}>

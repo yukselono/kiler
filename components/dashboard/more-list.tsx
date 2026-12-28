@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 const row = "flex min-h-16 w-full items-center gap-3 px-4 py-2.5 hover:bg-muted focus-visible:-outline-offset-2 lg:px-6";
 
@@ -28,11 +29,11 @@ export function MoreLink({ href, plain, ...text }: { href: string; plain?: boole
   return (
     <li>
       {plain ? (
-        <a href={href} className={row}>
+        <a href={href} className={`${row} md:h-full`}>
           {inner}
         </a>
       ) : (
-        <Link href={href} className={row}>
+        <Link href={href} className={`${row} md:h-full`}>
           {inner}
         </Link>
       )}
@@ -54,13 +55,26 @@ export function MoreDetails({ children, ...text }: { children: ReactNode; icon: 
   );
 }
 
+/**
+ * Telefonda tek kart; tablet ve masaüstünde üstteki kartlarla aynı iki sütunda kutular. Tek kalan son kutu ve açılan
+ * bölüm bütün satırı kaplar.
+ */
+const list = cn(
+  "divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border",
+  "md:grid md:grid-flow-row-dense md:grid-cols-2 md:gap-5 md:divide-y-0 md:rounded-none md:bg-transparent dark:md:border-0 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+  "md:[&>li]:content-center md:[&>li]:overflow-hidden md:[&>li]:rounded-[1.375rem] md:[&>li]:bg-card dark:md:[&>li]:border",
+  "md:[&>li:has(>details[open])]:col-span-full md:[&:not(:has(>li>details[open]))>li:last-child:nth-child(odd)]:col-span-full",
+  // Bir bölüm açıkken kalan kutular tek sayıya düşebilir
+  "md:[&:has(>li>details[open])>li:last-child:nth-child(even)]:col-span-full md:[&:has(>li:last-child:nth-child(even)>details[open])>li:nth-last-child(2)]:col-span-full",
+);
+
 export function MoreList({ children }: { children: ReactNode }) {
   return (
     <section aria-labelledby="daha-fazlasi">
-      <h2 id="daha-fazlasi" className="mb-3 px-1 text-[1.1875rem] font-semibold tracking-tight">
+      <h2 id="daha-fazlasi" className="mb-3 px-1 md:px-0 text-[1.1875rem] font-semibold tracking-tight">
         Daha fazlası
       </h2>
-      <ul className="divide-y overflow-hidden rounded-[1.375rem] bg-card dark:border">{children}</ul>
+      <ul className={list}>{children}</ul>
     </section>
   );
 }

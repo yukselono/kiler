@@ -284,6 +284,7 @@ Akış: dosya yükle → önizleme ve eşleme ekranı (kuru çalıştırma) → 
 - **Bu hafta:** Tarihi 30 gün içinde dolacaklar, zamanı gelen kontroller, kritik eksikler, mevsim kartı.
 - **Tarih çizelgesi:** Tarihli lotlar ortak bir zaman ekseninde; altında tüketmeye başlanacaklar ve sıradakiler (§5.21).
 - **Harcama:** Sipariş tutarlarının toplamı, kategoriye göre.
+- **Tablet ve masaüstü yerleşimi (768 px ve üstü):** kartlar satır satır hizalı iki sütundur (1280 px'e kadar eşit, sonra 7:5); aynı satırdaki kartlar aynı yerde başlar ve biter. Çizelge ile "Sıradakiler" ayrı kartlara bölünür. "Kritik eksik" kartının yerini, çizelgede ve "Sıradakiler"de kaç satır görüneceğini içeriğe göre `lib/dashboard/pano-layout.ts` seçer; telefonda görünenden az satır gösterilmez. Bir liste açılınca yanındaki kart esnemez. "Daha fazlası" aynı iki sütunda kutulardır.
 - **İlk adımlar:** Yeni hanede panonun en üstünde altı adımlık kart (ilerleme çubuğuyla): stoğu girin, eksikleri alışveriş listesine ekleyin, aile kartını doldurun, konumlara QR etiketi yapıştırın, telefon bildirimlerini açın, hane üyesi davet edin. Her adımın tamamı veriden çıkarılır (lot var mı, liste kullanıldı mı, kart dolu mu, etiket PDF'i en az bir kez indirildi mi, bu kullanıcının anlık bildirim aboneliği var mı, haneye ikinci üye ya da davet var mı). Hepsi bitince ya da kart kapatılınca görünmez (kapatma "Geri al" ile geri alınır). İzleyicilere gösterilmez.
 
 ### 5.14 Aile tatbikatı
@@ -765,7 +766,7 @@ erDiagram
 
 ## 11. Ekranlar
 
-Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano, kesinti modu, plan, liste ve ayarlar iki sütun olur.
+Mobil öncelikli; alt sekme çubuğu: **Pano · Envanter · Kesinti · Tur · Liste** (Ayarlar panonun sağ üstünde). Geniş ekranda aynı bölümler sol yan menüdedir; pano, kesinti modu, plan, liste ve ayarlar iki sütun olur (pano 768 px'ten itibaren).
 
 1. **Karşılama (ilk kurulum):** hane adı ve yeri → kişiler → ev özellikleri → konum şablonları (Mutfak dolabı, Mutfak üst dolap, Merdiven altı, Çalışma odası, Kapalı balkon dolabı) → riskler ve süre → ilk öneriler. İsteğe bağlı: "Mevcut tablomu içe aktar".
 2. **Pano:** yeni hanede "İlk adımlar" kartı; su ve gıdanın kaç gün yeteceği (kavanozlar) ile hazırlık skoru (genel ve yalnızca Kritik); "Bugün" (tarihi geçenler, zamanı gelen kontroller, önemli uyarılar), tarih çizelgesi (altında tüketilecek ve yenilenecekler) ve kritik eksik kartları; "Daha fazlası" listesinde uyarılar, aile kartı, tarifler, hesabın gerekçesi ve mevsim; arama (büyüteç) ve "+" menüsü (fotoğraf, barkod, elle, fişten toplu ekleme).

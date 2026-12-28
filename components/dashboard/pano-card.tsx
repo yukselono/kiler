@@ -10,6 +10,9 @@ export function PanoCard({ id, labelledBy, className, children }: { id?: string;
   );
 }
 
+/** Telefonda bir kartın bölümü, tablet ve masaüstünde kendi kartı (dış kart `md:contents` ile kaybolur). */
+export const ownCardFromMd = "md:flex md:flex-col md:rounded-[1.375rem] md:bg-card md:px-4 md:py-5 dark:md:border lg:p-6";
+
 export function CardHead({ id, title, action }: { id: string; title: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-2 flex min-h-7 items-center justify-between gap-3">

@@ -18,13 +18,13 @@ export function SupplyHero({
 }) {
   const jars = autonomy ? autonomyJars(autonomy.result, autonomy.plan.days) : [];
   return (
-    <section className="kiler-hero rounded-[1.375rem] px-4 pt-5 pb-2 lg:px-6 lg:pt-6 lg:pb-3" aria-label="Hazırlık skoru">
-      <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance lg:text-4xl">
+    <section className="kiler-hero rounded-[1.375rem] px-4 pt-5 pb-2 md:flex md:flex-col md:[grid-area:hero] lg:px-6 lg:pt-6 lg:pb-3" aria-label="Hazırlık skoru">
+      <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance xl:text-4xl">
         {autonomy ? supplyHeadline(autonomy.result) : "Hazırlık durumu"}
       </h1>
       {autonomy ? <p className="mt-1">{supplyNote(autonomy.result, autonomy.plan.days)}</p> : null}
       {jars.length ? (
-        <ul className="mt-5 grid gap-2" style={{ gridTemplateColumns: `repeat(${jars.length}, minmax(0, 1fr))` }}>
+        <ul className="mt-5 grid gap-2 md:flex-1 md:content-center" style={{ gridTemplateColumns: `repeat(${jars.length}, minmax(0, 1fr))` }}>
           {jars.map((j) => (
             <Jar key={j.key} view={j} />
           ))}

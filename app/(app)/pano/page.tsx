@@ -1,12 +1,13 @@
 import { Activity, ArrowRight, Bell, ChefHat, Hourglass, IdCard, ListChecks, Printer, ReceiptText, ScanLine, Search, Settings, Snowflake, Sun, Upload } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { AppBadge } from "@/components/app/app-badge";
 import { InstallCard } from "@/components/app/install-card";
 import { LogoMark } from "@/components/app/logo";
 import { ProgressBar } from "@/components/app/score";
 import { alertLink } from "@/components/dashboard/alert-link";
-import { AutonomyDetails, ImplausibleFoods } from "@/components/dashboard/autonomy-card";
+import { AutonomyDetails, ImplausibleFoods, implausibleFoods } from "@/components/dashboard/autonomy-card";
 import { Sparkline, SpendingBars } from "@/components/dashboard/charts";
 import { DateTimeline } from "@/components/dashboard/date-timeline";
 import { EmergencyWarmup } from "@/components/dashboard/emergency-warmup";
@@ -23,6 +24,8 @@ import { aiEnabled } from "@/lib/ai/quota";
 import type { AlertRule, SeasonPayload } from "@/lib/alerts";
 import { badgeCount } from "@/lib/alerts/badge";
 import { canWrite, requireMember } from "@/lib/dal";
+import { panoLayout } from "@/lib/dashboard/pano-layout";
+import { splitTimeline } from "@/lib/dashboard/timeline";
 import { todoItems } from "@/lib/dashboard/today";
 import { formatDateTr, todayInTz } from "@/lib/dates";
 import { db } from "@/lib/db/client";
@@ -106,14 +109,27 @@ export default async function DashboardPage() {
   });
   const ps = d.primaryStock;
   const mainAutonomy = autonomy.find((r) => r.plan.id === ps?.plan.id) ?? null;
+  const buyable = d.criticalGaps.filter((g) => g.buyable);
+  const { due: consume, next } = splitTimeline(d.timeline);
+  const layout = panoLayout({
+    hero: !!ps,
+    check: implausibleFoods(autonomy, d.lotById).length > 0,
+    today: due.length,
+    upcoming: upcoming.length,
+    gaps: d.criticalGaps.length,
+    gapButton: writable && buyable.length > 0,
+    entries: d.timeline.length,
+    consume: consume.length,
+    next: next.length,
+  });
   // Büyük başlığı "kaç gün yeter" kartı taşır; plan yoksa hane adı
   const HouseholdName = ps ? "p" : "h1";
   const SeasonIcon = (seasonPayload?.season ?? d.season.next) === "winter" ? Snowflake : Sun;
 
   return (
-    <div className="space-y-3 lg:space-y-5" data-wide>
+    <div className="space-y-3 md:space-y-5" data-wide="tablet">
       <FoodFactsLoader householdId={ctx.householdId} missing={foods.length} />
-      <header className="mb-4 flex min-h-12 items-center gap-2.5 lg:mb-5">
+      <header className="mb-4 flex min-h-12 items-center gap-2.5 md:mb-5">
         <LogoMark className="h-10 w-auto lg:hidden" />
         <div className="min-w-0 flex-1">
           <HouseholdName className="line-clamp-2 text-lg leading-tight font-semibold break-words lg:text-2xl">{d.model.household.name}</HouseholdName>
@@ -180,19 +196,18 @@ export default async function DashboardPage() {
         </p>
       ) : null}
 
-      {/* Telefonda tek sütun ve öncelik sırası (kaç gün → bugün → çizelge ve tüketilecekler → eksik); geniş ekranda iki sütun. */}
-      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[7fr_5fr] lg:items-start lg:gap-5">
-        <div className="contents lg:grid lg:gap-5">
-          {ps ? <SupplyHero autonomy={mainAutonomy} plan={ps.plan} score={ps.score} /> : null}
-          <ImplausibleFoods rows={autonomy} lots={d.lotById} className="order-1" />
+      {/* Telefonda tek sütun ve öncelik sırası (kaç gün → bugün → çizelge ve tüketilecekler → eksik). Tablet ve masaüstünde
+          kartlar satır satır hizalı iki sütun; yerlerini ve satır sayılarını `panoLayout` seçer. Bir liste açılınca kartlar esnemez. */}
+      <div
+        className="flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-5 md:[grid-template-areas:var(--pano)] md:has-[details[open]]:items-start xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+        style={{ "--pano": layout.areas } as CSSProperties}
+      >
+        {ps ? <SupplyHero autonomy={mainAutonomy} plan={ps.plan} score={ps.score} /> : null}
+        <ImplausibleFoods rows={autonomy} lots={d.lotById} className="md:[grid-area:check]" />
+        <TodayCard due={due} upcoming={upcoming} writable={writable} className="md:[grid-area:today]" />
+        <DateTimeline entries={d.timeline} today={today} writable={writable} layout={layout} />
 
-          <DateTimeline entries={d.timeline} today={today} writable={writable} className="order-3" />
-        </div>
-
-        <div className="contents lg:grid lg:gap-5">
-          <TodayCard due={due} upcoming={upcoming} writable={writable} className="order-2" />
-
-          <PanoCard labelledBy="kritik-eksik" className="order-4">
+          <PanoCard labelledBy="kritik-eksik" className="md:flex md:flex-col md:[grid-area:gaps]">
             <CardHead
               id="kritik-eksik"
               title={d.criticalGaps.length ? `${d.criticalGaps.length} kritik eksik` : "Kritik eksik yok"}
@@ -208,9 +223,9 @@ export default async function DashboardPage() {
               <p className="text-muted-foreground">{ps ? "Kritik kalemlerin hepsi tamam." : "Henüz plan yok."}</p>
             ) : (
               <>
-                <ul className="divide-y">
+                <ul className="divide-y md:flex md:flex-1 md:flex-col">
                   {d.criticalGaps.slice(0, 3).map((g) => (
-                    <li key={g.catalogItemId} className="flex min-h-12 items-center justify-between gap-3 py-2">
+                    <li key={g.catalogItemId} className="flex min-h-12 items-center justify-between gap-3 py-2 md:shrink-0 md:grow">
                       <span className="min-w-0 break-words">{g.name}</span>
                       <span className="shrink-0 font-medium tabular-nums">
                         {formatNumber(g.gap, 2)} {g.unit}
@@ -218,15 +233,14 @@ export default async function DashboardPage() {
                     </li>
                   ))}
                 </ul>
-                {writable ? (
+                {writable && buyable.length ? (
                   <div className="mt-2">
-                    <AddGapsButton label="Hepsini listeye ekle" items={d.criticalGaps.filter((g) => g.buyable).map((g) => gapToListInput(g))} />
+                    <AddGapsButton label="Hepsini listeye ekle" items={buyable.map((g) => gapToListInput(g))} />
                   </div>
                 ) : null}
               </>
             )}
           </PanoCard>
-        </div>
       </div>
 
       <InstallCard placement="pano" />
@@ -331,7 +345,7 @@ export default async function DashboardPage() {
         </MoreList>
       </div>
 
-      <p className="px-1 text-sm text-muted-foreground">{DISCLAIMER}</p>
+      <p className="px-1 text-sm text-muted-foreground md:px-0">{DISCLAIMER}</p>
     </div>
   );
 }
