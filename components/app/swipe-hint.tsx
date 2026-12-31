@@ -2,9 +2,8 @@
 
 import { X } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { SWIPE_LEARNED_KEY as KEY } from "@/lib/swipe-hint";
 
-/** Kaydırmayı bir kez kullanan ya da ipucunu kapatan kişiye bir daha gösterilmez (bu cihazda). */
-const KEY = "kiler:kaydirma-ogrenildi";
 const listeners = new Set<() => void>();
 
 function learned(): boolean {
@@ -25,7 +24,7 @@ export function markSwipeLearned() {
   for (const l of listeners) l();
 }
 
-/** Dokunmatik ekranda tek satırlık ipucu */
+/** Dokunmatik ekranda tek satırlık ipucu. Sunucuda da çizilir ki sonradan belirip sayfayı kaydırmasın (lib/swipe-hint.ts). */
 export function SwipeHint({ right, left }: { right: string; left: string }) {
   const hidden = useSyncExternalStore(
     (l) => {
@@ -33,11 +32,11 @@ export function SwipeHint({ right, left }: { right: string; left: string }) {
       return () => listeners.delete(l);
     },
     learned,
-    () => true,
+    () => false,
   );
   if (hidden) return null;
   return (
-    <div className="hidden items-center justify-between gap-2 rounded-xl bg-muted py-1 pr-1 pl-4 text-sm pointer-coarse:flex" data-testid="swipe-hint">
+    <div className="hidden items-center justify-between gap-2 rounded-xl bg-muted py-1 pr-1 pl-4 text-sm pointer-coarse:flex in-data-swipe-learned:hidden!" data-testid="swipe-hint">
       <p>
         Sağa kaydırın: <span className="font-medium">{right}</span>. Sola: <span className="font-medium">{left}</span>.
       </p>

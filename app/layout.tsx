@@ -4,6 +4,7 @@ import { SiteAnalytics } from "@/components/app/site-analytics";
 import { Providers } from "@/components/providers";
 import { env, isProductionDeployment } from "@/lib/env";
 import { startupImages } from "@/lib/splash";
+import { swipeLearnedScript } from "@/lib/swipe-hint";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="tr" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-dvh bg-background text-foreground">
+        <script dangerouslySetInnerHTML={{ __html: swipeLearnedScript }} />
         <Providers>{children}</Providers>
         {/* Yalnızca Vercel üretim dağıtımında; önizleme ve yerelde yüklenmez (CSP: /_vercel/insights aynı köken). */}
         {isProductionDeployment() && <SiteAnalytics />}

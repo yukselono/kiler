@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
+import { SWIPE_LEARNED_KEY } from "@/lib/swipe-hint";
 import { openDb, waitForHydration } from "./helpers";
 
 async function touchDrag(page: Page, row: Locator, dx: number, dy = 0) {
@@ -177,4 +178,14 @@ test("ürün sayfası: sola sonraki, sağa önceki ürün; süzülmüş listede 
     await db.delete(schema.product).where(inArray(schema.product.id, products.map((p) => p.id)));
     await pool.end();
   }
+});
+
+test("kaydırma ipucu ilk HTML'de yerini alır, sonradan belirip sayfayı kaydırmaz; öğrenmiş kişide baştan gizlidir", async ({ page }) => {
+  expect(await (await page.request.get("/envanter")).text()).toContain('data-testid="swipe-hint"');
+  await page.goto("/envanter");
+  await expect(page.getByTestId("swipe-hint")).toBeVisible();
+  await page.evaluate((key) => localStorage.setItem(key, "1"), SWIPE_LEARNED_KEY);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-swipe-learned", "");
+  await expect(page.getByTestId("swipe-hint")).toBeHidden();
 });
